@@ -2,7 +2,7 @@
 
 Rastro é um diário pessoal de trabalho com IA. Ele ajuda a registrar acontecimentos, decisões e tarefas ao longo do dia, recuperar o contexto das pendências no próximo dia de trabalho e preparar atualizações a partir do próprio diário.
 
-A experiência central é simples. Você escreve no diário, revisa o que vale guardar no fechamento e retoma cada pendência com a pergunta e a anotação que explicam sua origem. A interface é em português brasileiro e foi implementada em HTML, CSS e JavaScript puro. A POC web e o aplicativo macOS compartilham essa interface.
+A experiência central é simples. Você escreve no diário, revisa o que vale guardar no fechamento e retoma cada pendência com a pergunta e a anotação que explicam sua origem. A interface é em português brasileiro e foi implementada em HTML, CSS e JavaScript puro. A POC web e o aplicativo desktop compartilham essa interface.
 
 ## Fluxo de uso
 
@@ -25,7 +25,7 @@ A experiência central é simples. Você escreve no diário, revisa o que vale g
 | Assistente de trabalho | Transforma um relato em nota revisável e extrai até uma tarefa ou lembrete. A nota fica no dia aberto. A tarefa fica na data confirmada, com o dia aberto como padrão quando o relato não indica data. Se a opção de lembrar estiver marcada, a tarefa entra na fila de retomada na data confirmada. |
 | Próximos passos do dia | Sugere até três ações, explica por que merecem atenção e oferece links para as anotações ou tarefas que serviram de base. |
 | Trazer para este dia | Cria uma tarefa no dia aberto e marca a original como **Reprogramada**. O histórico mantém a referência ao novo dia. Bloqueio, pessoa relacionada e fonte acompanham a tarefa quando aplicável. |
-| Detecção de resoluções com IA | Analisa a anotação do dia e procura evidência de conclusão ou desbloqueio em tarefas pendentes. Pode sugerir também uma tarefa de acompanhamento. Na POC web a análise roda após uma pausa na digitação ou pelo botão **Analisar anotações**. No macOS usa-se o botão. |
+| Detecção de resoluções com IA | Analisa a anotação do dia e procura evidência de conclusão ou desbloqueio em tarefas pendentes. Pode sugerir também uma tarefa de acompanhamento. Na POC web a análise roda após uma pausa na digitação ou pelo botão **Analisar anotações**. No desktop usa-se o botão. |
 | Perguntas para destravar | Após três adiamentos, a retomada pergunta o que impede o avanço. A ação **Pensar no próximo passo** também aparece em tarefas bloqueadas. A IA usa a resposta para propor uma tarefa curta e uma data, com confirmação antes de criar. |
 | Perguntar ao diário | A IA responde perguntas sobre acontecimentos, decisões, entregas e bloqueios. As respostas têm links para registros usados como fonte e abrem o trecho original quando ele ainda existe na anotação. Se faltam fontes, a interface informa que o diário é insuficiente para responder. |
 | Captura em linguagem natural | Uma frase como “Na sexta, cobrar o parecer do Bruno” vira uma proposta com título, pessoa relacionada e data. Os três campos podem ser revisados antes de salvar. |
@@ -58,17 +58,17 @@ A interface valida IDs de fontes, datas e evidências antes de usar uma resposta
 
 ## Ambientes e dados
 
-| | POC web | Aplicativo macOS |
+| | POC web | Aplicativo desktop |
 | --- | --- | --- |
 | Entrada | `node server.mjs` em `127.0.0.1:8765` por padrão. | Tauri 2 e Vite. O servidor de desenvolvimento do frontend usa a porta `1420`. |
 | Persistência | `localStorage`, chave `rastro.diario.v1`, vinculada à origem e ao perfil do navegador. Em um perfil novo, carrega dados de exemplo. | SQLite local no diretório de dados do aplicativo, arquivo `rastro.sqlite3`. Um banco novo começa vazio. |
 | IA | Node encaminha `POST /api/intelligence` ao Ollama local em `127.0.0.1:11434`. Modelo padrão `qwen3.5:9b`. | O comando Rust `run_intelligence` usa a API Responses da OpenAI. O usuário escolhe o modelo em **Configurações**. O padrão é `gpt-6-luna`. O seletor também oferece `gpt-5.4-mini` e `gpt-5.4-nano`. Perfis com um modelo retirado da lista passam a usar Luna. |
 | Privacidade | O diário e as solicitações enviadas ao modelo local ficam no dispositivo. | O diário fica no SQLite local. Ações de IA enviam o contexto selecionado à OpenAI, com `store: false` na solicitação. |
-| Configuração | `RASTRO_PORT` e `RASTRO_MODEL`. | Perfil da OpenAI em **Configurações**, com chave de projeto e modelo guardados no Chaves do macOS. |
+| Configuração | `RASTRO_PORT` e `RASTRO_MODEL`. | Perfil da OpenAI em **Configurações**, com chave de projeto e modelo guardados no cofre de credenciais do sistema. |
 
 Os ambientes têm armazenamento independente. No macOS, o caminho de dados padrão é `~/Library/Application Support/com.rafhael.rastro/rastro.sqlite3`. Para migrar da POC, salve o valor de `rastro.diario.v1` em um arquivo JSON e use **Histórico → Importar diário da POC** enquanto o banco estiver vazio. O banco aplica a importação e os lotes de edição em transações. O botão **Tentar salvar** aparece quando o salvamento falha.
 
-A paleta de cores usa a preferência `rastro.paleta` no `localStorage` do navegador ou do WebView do aplicativo macOS.
+A paleta de cores usa a preferência `rastro.paleta` no `localStorage` do navegador ou do WebView do aplicativo desktop.
 
 ### Contrato do diário
 
@@ -117,6 +117,12 @@ npm run dev
 ```
 
 `npm run build` produz o pacote nativo. `npm run build:web` gera os assets Vite destinados ao Tauri. Para a POC de navegador com Ollama, use o servidor Node descrito acima.
+
+### Builds e releases
+
+O workflow `.github/workflows/desktop.yml` testa e empacota a aplicação em runners nativos. Pull requests para a `main`, pushes nessa branch e execuções manuais disponibilizam os três instaladores como artefatos no GitHub Actions.
+
+Para publicar, atualize a versão em `package.json`, `src-tauri/Cargo.toml` e `src-tauri/tauri.conf.json`, atualize os lockfiles e envie as mudanças à `main`. Crie a tag no commit desejado e envie-a ao GitHub (por exemplo, `git tag v0.1.0` e `git push origin v0.1.0` para a versão 0.1.0). O workflow confere a versão da tag e publica os pacotes Debian x64, macOS Apple Silicon e Windows x64 juntos após o sucesso da matriz. A publicação usa o token temporário do GitHub Actions. As chaves pessoais de IA ficam no computador de cada usuário.
 
 ### Verificações úteis
 

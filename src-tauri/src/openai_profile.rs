@@ -1,7 +1,6 @@
 use std::sync::{Mutex, MutexGuard};
 
-use security_framework::passwords::{get_generic_password, set_generic_password};
-use security_framework_sys::base::errSecItemNotFound;
+use keyring::Entry;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -90,20 +89,25 @@ impl ProfileStore {
         self.session()?.load(|| self.read_keychain())
     }
 
+    fn credential(&self) -> Result<Entry, String> {
+        Entry::new(&self.service, ACCOUNT)
+            .map_err(|_| "Não foi possível acessar o cofre de credenciais do sistema.".into())
+    }
+
     fn read_keychain(&self) -> Result<Profile, String> {
-        match get_generic_password(&self.service, ACCOUNT) {
+        match self.credential()?.get_secret() {
             Ok(bytes) => serde_json::from_slice(&bytes)
-                .map_err(|_| "Não foi possível ler o perfil da OpenAI no Chaves do macOS.".into()),
-            Err(error) if error.code() == errSecItemNotFound => Ok(Profile::default()),
-            Err(_) => Err("Não foi possível acessar o Chaves do macOS.".into()),
+                .map_err(|_| "Não foi possível ler o perfil da OpenAI no cofre de credenciais do sistema.".into()),
+            Err(keyring::Error::NoEntry) => Ok(Profile::default()),
+            Err(_) => Err("Não foi possível acessar o cofre de credenciais do sistema.".into()),
         }
     }
 
     fn write_keychain(&self, profile: &Profile) -> Result<(), String> {
         let bytes = serde_json::to_vec(profile)
             .map_err(|_| "Não foi possível preparar o perfil da OpenAI.")?;
-        set_generic_password(&self.service, ACCOUNT, &bytes)
-            .map_err(|_| "Não foi possível salvar o perfil no Chaves do macOS.".into())
+        self.credential()?.set_secret(&bytes)
+            .map_err(|_| "Não foi possível salvar o perfil no cofre de credenciais do sistema.".into())
     }
 
     pub fn draft(&self, model: String, api_key: Option<String>) -> Result<Profile, String> {

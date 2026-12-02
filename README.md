@@ -1,6 +1,10 @@
 # Rastro
 
-O Rastro é um diário de trabalho para macOS. Registre o que aconteceu durante o dia, acompanhe tarefas e retome pendências com a anotação que explica cada uma delas. O diário salva automaticamente no seu Mac e funciona offline. A inteligência artificial é opcional.
+O Rastro é um diário de trabalho para Linux, macOS e Windows. Registre o que aconteceu durante o dia, acompanhe tarefas e retome pendências com a anotação que explica cada uma delas. O diário salva automaticamente no seu computador e funciona offline. A inteligência artificial é opcional.
+
+## Baixar um instalador
+
+Em [Releases](https://github.com/Rafhael1/rastro/releases), escolha o arquivo do seu sistema. Para Ubuntu 24.04 x64, use o pacote `.deb`. No Windows x64, execute o instalador `.exe`. No macOS 14 ou posterior com Apple Silicon, abra o `.dmg`. Os builds de macOS usam assinatura ad hoc, sem notarização, e o instalador Windows não tem assinatura de publicador.
 
 ## Instalar no Mac
 
@@ -37,7 +41,7 @@ Para fazer perguntas ao diário ou gerar um resumo semanal, você precisa de con
 2. Escolha o modelo e cole a chave em **Chave da API**.
 3. Clique em **Testar conexão**. O teste usa um texto fixo. Quando a conexão funcionar, clique em **Salvar**.
 
-A chave fica no Chaves do macOS. Quando você aciona um recurso de IA, o Rastro envia à OpenAI os trechos do diário usados naquela ação. Você revisa as sugestões antes de aplicá-las ao diário.
+A chave fica no cofre do sistema operacional (Chaves no macOS, Gerenciador de Credenciais no Windows e Secret Service no Linux). Quando você aciona um recurso de IA, o Rastro envia à OpenAI os trechos do diário usados naquela ação. Você revisa as sugestões antes de aplicá-las ao diário.
 
 ## Onde ficam meus registros?
 

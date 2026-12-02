@@ -1,0 +1,92 @@
+name: Build e release do Rastro
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build · ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x64
+            runner: ubuntu-24.04
+            bundle: deb
+            installer: deb/*.deb
+          - platform: macos-arm64
+            runner: macos-15
+            bundle: dmg
+            installer: dmg/*.dmg
+          - platform: windows-x64
+            runner: windows-2025
+            bundle: nsis
+            installer: nsis/*.exe
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Conferir versão da tag
+        if: github.ref_type == 'tag'
+        shell: python
+        run: |
+          import json, os, tomllib
+          from pathlib import Path
+          versions = [
+              json.loads(Path("package.json").read_text())["version"],
+              json.loads(Path("src-tauri/tauri.conf.json").read_text())["version"],
+              tomllib.loads(Path("src-tauri/Cargo.toml").read_text(encoding="utf-8"))["package"]["version"],
+          ]
+          if any("v" + version != os.environ["GITHUB_REF_NAME"] for version in versions):
+              raise SystemExit("A tag deve corresponder à versão do app em todos os manifestos.")
+      - name: Instalar dependências Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libdbus-1-dev
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build:web
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: Empacotar instalador
+        env:
+          APPLE_SIGNING_IDENTITY: '-'
+        run: npm run build -- --bundles ${{ matrix.bundle }} -- --locked
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rastro-${{ matrix.platform }}
+          path: src-tauri/target/release/bundle/${{ matrix.installer }}
+          if-no-files-found: error
+
+  release:
+    name: Publicar release
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: rastro-*
+          path: instaladores
+          merge-multiple: true
+      - name: Publicar os três instaladores
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" instaladores/*.deb instaladores/*.dmg instaladores/*.exe \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "Rastro $GITHUB_REF_NAME"
