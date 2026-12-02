@@ -96,8 +96,9 @@ impl ProfileStore {
 
     fn read_keychain(&self) -> Result<Profile, String> {
         match self.credential()?.get_secret() {
-            Ok(bytes) => serde_json::from_slice(&bytes)
-                .map_err(|_| "Não foi possível ler o perfil da OpenAI no cofre de credenciais do sistema.".into()),
+            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| {
+                "Não foi possível ler o perfil da OpenAI no cofre de credenciais do sistema.".into()
+            }),
             Err(keyring::Error::NoEntry) => Ok(Profile::default()),
             Err(_) => Err("Não foi possível acessar o cofre de credenciais do sistema.".into()),
         }
@@ -106,8 +107,9 @@ impl ProfileStore {
     fn write_keychain(&self, profile: &Profile) -> Result<(), String> {
         let bytes = serde_json::to_vec(profile)
             .map_err(|_| "Não foi possível preparar o perfil da OpenAI.")?;
-        self.credential()?.set_secret(&bytes)
-            .map_err(|_| "Não foi possível salvar o perfil no cofre de credenciais do sistema.".into())
+        self.credential()?.set_secret(&bytes).map_err(|_| {
+            "Não foi possível salvar o perfil no cofre de credenciais do sistema.".into()
+        })
     }
 
     pub fn draft(&self, model: String, api_key: Option<String>) -> Result<Profile, String> {
