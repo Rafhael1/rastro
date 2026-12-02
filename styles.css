@@ -347,7 +347,9 @@ dialog label span { color: var(--muted); font-weight: 400; }
 .source-chip:hover { color: var(--accent); border-color: var(--accent-border); }
 .source-chip svg { width: 11px; height: 11px; }
 .intel-group { margin-top: 12px; }
-.intel-group h3 { margin: 0 0 4px; color: var(--accent); font-size: 13px; }
+.intel-group .week-highlights { list-style: disc; padding-inline-start: 18px; }
+.week-highlights li { border-left: 0; padding-inline-start: 0; }
+.week-highlights li::marker { color: var(--accent); }
 .intel-form { display: grid; gap: 8px; }
 #intel-form { margin-top: 13px; }
 .work-assistant-actions { display: flex; flex-wrap: wrap; gap: 8px; }

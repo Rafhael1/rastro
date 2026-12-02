@@ -126,11 +126,6 @@ function weeklyEvidence(start, end) {
   return sources;
 }
 
-function orderedGroups(items) {
-  return sectionOrder.map((section) => ({ section, items: items.filter((item) => item.section === section) }))
-    .filter((group) => group.items.length);
-}
-
 function clearWeekOutput() {
   weekJob?.abort();
   draftJob?.abort();
@@ -187,11 +182,9 @@ function openIntelligence() {
 }
 
 function renderWeekSummary(target, items, sources) {
-  target.innerHTML = orderedGroups(items).map(({ section, items: rows }) =>
-    '<section class="intel-group"><h3>' + section + '</h3><ul>' + rows.map((item) =>
-      '<li><p>' + escapeHTML(item.text) + '</p><div class="source-list">' + evidenceButtons(sources, item.sources) + '</div></li>',
-    ).join('') + '</ul></section>',
-  ).join('');
+  target.innerHTML = '<div class="intel-group"><ul class="week-highlights">' + items.map(({ text, sources: ids }) =>
+    '<li><p>' + escapeHTML(text) + '</p><div class="source-list">' + evidenceButtons(sources, ids) + '</div></li>',
+  ).join('') + '</ul></div>';
 }
 
 function draftText() {
@@ -227,7 +220,7 @@ async function generateWeekly(mode) {
     if (controller.signal.aborted) return;
     const items = citedItems(result, sources);
     if (!items.length) {
-      statusMessage(target, 'A IA não encontrou fatos com fonte nesta semana.');
+      statusMessage(target, isDraft ? 'A IA não encontrou fatos com fonte nesta semana.' : 'Nenhum acontecimento relevante encontrado nos registros desta semana.');
     } else if (isDraft) renderDraft(target, items, sources);
     else renderWeekSummary(target, items, sources);
   } catch (error) {

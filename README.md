@@ -6,7 +6,7 @@ O Rastro é um diário de trabalho para Linux, macOS e Windows. Registre o que a
 
 Em [Releases](https://github.com/Rafhael1/rastro/releases), escolha o arquivo do seu sistema. Para Ubuntu 24.04 x64, use o pacote `.deb`. No Windows x64, execute o instalador `.exe`. No macOS 14 ou posterior com Apple Silicon, abra o `.dmg`. Os builds de macOS usam assinatura ad hoc, sem notarização, e o instalador Windows não tem assinatura de publicador.
 
-## Instalar no Mac
+## Instalar no macOS
 
 Você precisa do **macOS 14 (Sonoma) ou posterior**. No menu Apple , abra **Sobre Este Mac** para conferir a versão do sistema e o chip.
 
@@ -45,13 +45,15 @@ A chave fica no cofre do sistema operacional (Chaves no macOS, Gerenciador de Cr
 
 ## Onde ficam meus registros?
 
-O aplicativo guarda anotações, tarefas e fechamentos em um banco SQLite local. Para encontrar o arquivo, abra o Finder, pressione **⌘⇧G** e cole o caminho:
+O diário fica no armazenamento local de cada sistema. As chaves de IA ficam no cofre nativo do sistema operacional.
+
+No macOS, o aplicativo guarda anotações, tarefas e fechamentos em um banco SQLite local. Para encontrar o arquivo, abra o Finder, pressione **⌘⇧G** e cole o caminho:
 
 ```text
 ~/Library/Application Support/com.rafhael.rastro/
 ```
 
-O arquivo se chama `rastro.sqlite3`. Se você usava o protótipo no navegador, exporte o valor de `rastro.diario.v1` do armazenamento local para um arquivo JSON. Com o diário do Mac ainda vazio, abra **Histórico → Importar diário da POC** e selecione esse arquivo.
+O arquivo se chama `rastro.sqlite3`. No Windows e no Linux, o banco fica na pasta de dados local da aplicação. Se você usava o protótipo no navegador, exporte o valor de `rastro.diario.v1` do armazenamento local para um arquivo JSON. Com o diário do Mac ainda vazio, abra **Histórico → Importar diário da POC** e selecione esse arquivo.
 
 ## Desenvolvimento
 

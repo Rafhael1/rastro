@@ -30,7 +30,7 @@ A experiência central é simples. Você escreve no diário, revisa o que vale g
 | Perguntar ao diário | A IA responde perguntas sobre acontecimentos, decisões, entregas e bloqueios. As respostas têm links para registros usados como fonte e abrem o trecho original quando ele ainda existe na anotação. Se faltam fontes, a interface informa que o diário é insuficiente para responder. |
 | Captura em linguagem natural | Uma frase como “Na sexta, cobrar o parecer do Bruno” vira uma proposta com título, pessoa relacionada e data. Os três campos podem ser revisados antes de salvar. |
 | Inteligência | Exibe semanas de segunda a domingo, indicadores de dias com atividade, entregas, decisões registradas e bloqueios, além da linha do tempo por data. Os indicadores e a linha do tempo são calculados a partir dos registros. |
-| Resumo semanal com IA | **Resumir com IA** organiza acontecimentos, entregas, decisões, bloqueios e próximos passos da semana selecionada. Cada item exibido aponta para pelo menos um registro do diário. |
+| Resumo semanal com IA | **Resumir com IA** destaca até quatro acontecimentos da semana em tópicos curtos, por ordem de relevância. Cada item aponta para pelo menos um registro do diário. |
 | Rascunhos de atualização | Gera rascunho para reunião 1:1 ou atualização ao time, com fontes e seleção de itens. O texto final pode ser editado e copiado. O usuário decide onde compartilhar. |
 | Interface responsiva | Na web, a navegação lateral vira uma gaveta em telas estreitas e a retomada ganha um atalho com a contagem de pendências. |
 | Paletas de cores | Em **Configurações → Aparência**, escolha Terracota (padrão), Oceano, Floresta ou Lavanda. A troca é imediata e a escolha é restaurada ao reabrir o Rastro. |
@@ -49,7 +49,7 @@ Você escreve “A validação depende da lista que a Ana vai enviar” e confir
 | `capture` | Capturar uma tarefa | Título, pessoa, data ou uma pergunta de esclarecimento. |
 | `record` | Preparar um registro de trabalho | Anotação, eventual tarefa ou lembrete com pessoa e data, ou pergunta de esclarecimento. |
 | `plan` | Sugerir próximos passos para o dia | Ações curtas com justificativa e identificadores de fonte. |
-| `week` | Resumir a semana | Itens classificados por seção com identificadores de fonte. |
+| `week` | Resumir a semana | Até quatro fatos em ordem de relevância, com identificadores de fonte. |
 | `draft` | Preparar uma atualização | Itens para a audiência escolhida com identificadores de fonte. |
 
 A busca no diário seleciona até 24 registros por relevância textual. O resumo e o rascunho usam até 28 registros distribuídos entre os dias da semana. A análise de resoluções prioriza até 24 pendências e usa um trecho recente da anotação do dia. As sugestões do dia usam até 24 fontes, entre tarefas que já podem ser retomadas e registros dos últimos sete dias até a data aberta. A captura envia apenas o relato digitado e a referência de calendário.

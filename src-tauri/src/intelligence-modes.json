@@ -201,7 +201,7 @@
     }
   },
   "week": {
-    "instruction": "Resuma a semana selecionada. Produza de 1 a 7 fatos úteis em português, classificados nas seções. Cada item precisa ter ao menos um ID fidedigno de fonte da lista. Separe avanços, decisões, bloqueios e próximos passos. Conte o que aconteceu, o que está travado e o que merece acompanhamento. Nunca transforme uma intenção em entrega. Evite repetir os mesmos fatos.",
+    "instruction": "Selecione até 4 acontecimentos que mais marcaram a semana, do mais relevante ao menos relevante. Escreva uma frase direta de até 20 palavras por item, com um fato por tópico. Priorize entregas, decisões e bloqueios de impacto. Inclua próximos passos apenas se forem compromissos relevantes registrados no diário. Preserve o estado que a fonte registra: realizado, combinado, pendente ou bloqueado. Por exemplo, 'combinamos testar a mudança' vira 'A equipe combinou testar a mudança'. Só afirme uma conclusão quando a fonte registrar a conclusão. Use apenas detalhes sustentados pelos registros, sem inferir dependências entre fatos. Evite repetir o mesmo fato. Coloque pelo menos um ID correspondente no campo sources e mantenha o campo text livre de IDs. Omita rotinas, introduções e conclusões gerais. Se nenhum fato relevante estiver documentado, retorne items vazio.",
     "format": {
       "type": "object",
       "properties": {
@@ -210,16 +210,6 @@
           "items": {
             "type": "object",
             "properties": {
-              "section": {
-                "type": "string",
-                "enum": [
-                  "Acontecimentos",
-                  "Entregas",
-                  "Decisões",
-                  "Bloqueios",
-                  "Próximos passos"
-                ]
-              },
               "text": {
                 "type": "string"
               },
@@ -232,13 +222,12 @@
               }
             },
             "required": [
-              "section",
               "text",
               "sources"
             ],
             "additionalProperties": false
           },
-          "maxItems": 7
+          "maxItems": 4
         }
       },
       "required": [
