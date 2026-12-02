@@ -121,9 +121,9 @@ npm run dev
 
 ### Builds e releases
 
-O workflow `.github/workflows/desktop.yml` testa e empacota a aplicação em runners nativos. Pull requests para a `main`, tags de versão e execuções manuais disponibilizam os três instaladores como artefatos no GitHub Actions.
+O workflow `.github/workflows/desktop.yml` testa e empacota a aplicação em runners nativos somente quando uma release é publicada no GitHub.
 
-Para publicar, atualize a versão em `package.json`, `src-tauri/Cargo.toml` e `src-tauri/tauri.conf.json`, atualize os lockfiles e envie as mudanças à `main`. Crie a tag no commit desejado e envie-a ao GitHub (por exemplo, `git tag v0.1.0` e `git push origin v0.1.0` para a versão 0.1.0). O workflow confere a versão da tag e publica os pacotes Debian x64, macOS Apple Silicon e Windows x64 juntos após o sucesso da matriz. A publicação usa o token temporário do GitHub Actions. As chaves pessoais de IA ficam no computador de cada usuário.
+Para publicar, atualize a versão em `package.json`, `src-tauri/Cargo.toml` e `src-tauri/tauri.conf.json`, atualize os lockfiles e envie as mudanças à `main`. No GitHub, publique uma release com a tag da versão apontando para o commit desejado (por exemplo, `v0.1.0` para a versão 0.1.0). O workflow confere a versão da tag e anexa os instaladores Debian x64, macOS Apple Silicon e Windows x64 à release após o sucesso dos três builds. O upload usa o token temporário do GitHub Actions. As chaves pessoais de IA ficam no computador de cada usuário.
 
 ### Verificações úteis
 

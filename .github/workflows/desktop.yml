@@ -1,11 +1,8 @@
 name: Build e release do Rastro
 
 on:
-  pull_request:
-    branches: [main]
-  push:
-    tags: ['v*']
-  workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
   contents: read
@@ -39,7 +36,6 @@ jobs:
           node-version: '24'
           cache: npm
       - name: Conferir versão da tag
-        if: github.ref_type == 'tag'
         shell: python
         run: |
           import json, os, tomllib
@@ -71,9 +67,8 @@ jobs:
           if-no-files-found: error
 
   release:
-    name: Publicar release
+    name: Anexar instaladores à release
     needs: build
-    if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -87,5 +82,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" instaladores/*.deb instaladores/*.dmg instaladores/*.exe \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "Rastro $GITHUB_REF_NAME"
+          gh release upload "$GITHUB_REF_NAME" instaladores/*.deb instaladores/*.dmg instaladores/*.exe \
+            --repo "$GITHUB_REPOSITORY"
