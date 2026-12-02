@@ -328,14 +328,17 @@ function renderDay() {
 }
 
 function showWorkspace(view) {
-  const inDiary = view === 'diary';
-  $('diary-view').hidden = !inDiary;
-  $('intelligence-view').hidden = inDiary;
-  for (const [element, selected] of [[$('go-today'), inDiary], [$('go-intelligence'), !inDiary]]) {
+  const settingsView = $('settings-view');
+  const leavingSettings = view !== 'settings' && !settingsView.hidden;
+  for (const [name, navId] of [['diary', 'go-today'], ['intelligence', 'go-intelligence'], ['settings', 'open-settings']]) {
+    const selected = view === name;
+    $(name + '-view').hidden = !selected;
+    const element = $(navId);
     element.classList.toggle('nav-active', selected);
     if (selected) element.setAttribute('aria-current', 'page');
     else element.removeAttribute('aria-current');
   }
+  if (leavingSettings) settingsView.dispatchEvent(new Event('rastro:settings-close'));
 }
 
 function navigate(key) {
@@ -411,7 +414,6 @@ function setNavigation(open) {
   $('mobile-menu').setAttribute('aria-expanded', open);
 }
 
-const settingsDialog = $('settings-dialog');
 const palettePicker = $('color-palette');
 const paletteStatus = $('palette-status');
 const paletteKey = 'rastro.paleta';
@@ -425,13 +427,11 @@ try {
 }
 document.documentElement.dataset.palette = palettePicker.value;
 
-let settingsReturnFocus;
-$('open-settings').addEventListener('click', (event) => {
-  settingsReturnFocus = $('nav-scrim').hidden ? event.currentTarget : $('mobile-menu');
+$('open-settings').addEventListener('click', () => {
   setNavigation(false);
-  settingsDialog.showModal();
+  showWorkspace('settings');
+  $('settings-title').focus();
 });
-settingsDialog.addEventListener('close', () => settingsReturnFocus.focus());
 palettePicker.addEventListener('change', () => {
   try {
     localStorage.setItem(paletteKey, palettePicker.value);
