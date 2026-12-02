@@ -10,6 +10,7 @@ A experiência central é simples. Você escreve no diário, revisa o que vale g
 2. **Em Fechar o dia**, revise as sugestões de decisões, tarefas e bloqueios. Selecione o que vai guardar e defina quando revisar cada bloqueio. Você também pode confirmar o fechamento sem selecionar sugestões.
 3. **Abra Retomadas e lembretes** para ver os acompanhamentos agendados e retomar pendências anteriores. Você pode concluir, desbloquear, trazer uma tarefa de outro dia ou reagendar a revisão. Na **Assistente de trabalho**, use **Sugerir próximos passos** para pedir até três ações baseadas nas pendências e anotações recentes.
 4. **Em Inteligência**, consulte o histórico, gere um resumo semanal, capture tarefas em linguagem natural ou prepare um texto para compartilhar.
+5. **Em Configurações**, escolha a paleta de cores em **Aparência**. No desktop, use **Gerenciar OpenAI** para abrir os campos de modelo e chave da API.
 
 ## Funcionalidades planejadas e implementadas
 
@@ -107,9 +108,9 @@ O servidor aceita requisições para `127.0.0.1` ou `localhost` na porta configu
 
 ### Aplicativo macOS
 
-Com as ferramentas Rust e macOS disponíveis, instale as dependências e inicie o aplicativo. Abra **Configurações**, selecione o modelo e informe uma chave de API de projeto. A chave salva fica no Chaves do macOS. A tela recebe o modelo e o estado da configuração.
+Com as ferramentas Rust e macOS disponíveis, instale as dependências e inicie o aplicativo. Em **Configurações → Gerenciar OpenAI**, selecione o modelo e informe uma chave de API de projeto. A chave salva fica no Chaves do macOS. A tela recebe o modelo e o estado da configuração.
 
-O Rastro lê o perfil do Chaves no primeiro acesso e mantém o resultado na memória do processo enquanto o aplicativo está aberto. As ações de IA, o teste de conexão e as configurações usam o mesmo perfil nessa sessão. Depois que uma troca ou remoção de chave é salva no Chaves, o perfil em memória é atualizado. Ao instalar um novo build local, o macOS pode pedir autorização novamente.
+O acesso ao Chaves começa ao clicar em **Gerenciar OpenAI** ou ao usar um recurso de IA que precisa da chave. O Rastro lê o perfil no primeiro acesso e mantém o resultado na memória do processo enquanto o aplicativo está aberto. Depois que uma troca ou remoção de chave é salva no Chaves, o perfil em memória é atualizado. Ao instalar um novo build local, o macOS pode pedir autorização novamente.
 
 ```sh
 npm ci
@@ -120,7 +121,7 @@ npm run dev
 
 ### Builds e releases
 
-O workflow `.github/workflows/desktop.yml` testa e empacota a aplicação em runners nativos. Pull requests para a `main`, pushes nessa branch e execuções manuais disponibilizam os três instaladores como artefatos no GitHub Actions.
+O workflow `.github/workflows/desktop.yml` testa e empacota a aplicação em runners nativos. Pull requests para a `main`, tags de versão e execuções manuais disponibilizam os três instaladores como artefatos no GitHub Actions.
 
 Para publicar, atualize a versão em `package.json`, `src-tauri/Cargo.toml` e `src-tauri/tauri.conf.json`, atualize os lockfiles e envie as mudanças à `main`. Crie a tag no commit desejado e envie-a ao GitHub (por exemplo, `git tag v0.1.0` e `git push origin v0.1.0` para a versão 0.1.0). O workflow confere a versão da tag e publica os pacotes Debian x64, macOS Apple Silicon e Windows x64 juntos após o sucesso da matriz. A publicação usa o token temporário do GitHub Actions. As chaves pessoais de IA ficam no computador de cada usuário.
 
