@@ -75,3 +75,7 @@ Os fluxos do diário, a arquitetura e os contratos de IA estão na [documentaç�
 O servidor local encaminha as solicitações de IA ao Ollama em `127.0.0.1:11434`. Use `RASTRO_MODEL` para indicar outro modelo local com suporte a respostas estruturadas. O [guia do Ollama](https://docs.ollama.com/capabilities/structured-outputs) descreve o formato usado.
 
 O armazenamento é vinculado ao endereço do app. Use o mesmo endereço e navegador para continuar com os mesmos registros.
+
+## Licença
+
+O Rastro é disponibilizado para uso não comercial sob a [PolyForm Strict License 1.0.0](LICENSE). A licença reserva ao titular dos direitos a autorização para revenda, redistribuição e modificações.
