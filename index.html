@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rastro — Diário de trabalho</title>
+  <script type="module" src="/src/main.ts"></script>
+</head>
+<body>
+  <svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="logo" viewBox="0 0 24 24"><path d="M3 16.5 8.5 11l4 4 8-8M15.5 7h5v5"/></symbol>
+    <symbol id="book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2ZM8 7h8M8 11h5"/></symbol>
+    <symbol id="history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 1 2.5 6.2M3 12V6m0 6h6m3-4v4l3 2"/></symbol>
+    <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18m-13 5h2m4 0h2"/></symbol>
+    <symbol id="left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="pen" viewBox="0 0 24 24"><path d="m15 5 4 4M4 20l4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20Z"/></symbol>
+    <symbol id="list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+    <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="spark" viewBox="0 0 24 24"><path d="M12 2c.8 6.2 3.8 9.2 10 10-6.2.8-9.2 3.8-10 10-.8-6.2-3.8-9.2-10-10 6.2-.8 9.2-3.8 10-10Z"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+    <symbol id="return" viewBox="0 0 24 24"><path d="M19 6v6a3 3 0 0 1-3 3H5m5-5-5 5 5 5"/></symbol>
+    <symbol id="menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="settings" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.5" fill="var(--sidebar)"/><circle cx="15" cy="17" r="2.5" fill="var(--sidebar)"/></symbol>
+    <symbol id="dots" viewBox="0 0 24 24"><path d="M6 12h.01M12 12h.01M18 12h.01" stroke-width="3"/></symbol>
+    <symbol id="shield" viewBox="0 0 24 24"><path d="M12 22s7-3.5 7-10V5l-7-3-7 3v7c0 6.5 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/></symbol>
+  </svg>
+  <div class="shell" id="rastro-app" inert>
+    <aside class="sidebar" id="sidebar" aria-label="Navegação">
+      <div class="brand"><span class="brand-mark"><svg aria-hidden="true"><use href="#logo"/></svg></span><span>rastro<span class="brand-period">.</span></span></div>
+      <nav class="main-nav" aria-label="Área de trabalho">
+        <button class="nav-link nav-active" id="go-today" type="button" aria-current="page"><svg aria-hidden="true"><use href="#book"/></svg> Diário</button>
+        <button class="nav-link" id="go-intelligence" type="button"><svg aria-hidden="true"><use href="#spark"/></svg> Inteligência</button>
+        <button class="nav-link" id="open-history" type="button"><svg aria-hidden="true"><use href="#history"/></svg> Histórico</button>
+        <button class="nav-link" id="open-settings" type="button"><svg aria-hidden="true"><use href="#settings"/></svg> Configurações</button>
+      </nav>
+      <nav class="recent-nav" aria-label="Registros recentes">
+        <p class="nav-label">Recentes</p>
+        <div id="recent-days"></div>
+      </nav>
+    </aside>
+    <button type="button" id="nav-scrim" class="nav-scrim" aria-label="Fechar navegação" hidden></button>
+    <div class="workspace">
+      <header class="topbar">
+        <button type="button" class="icon-button mobile-menu" id="mobile-menu" aria-label="Abrir navegação" aria-controls="sidebar" aria-expanded="false"><svg aria-hidden="true"><use href="#menu"/></svg></button>
+        <div class="save-status" id="save-status"><svg aria-hidden="true"><use href="#check"/></svg> <span role="status">Abrindo diário…</span><button class="button button-quiet" id="retry-save" type="button" hidden>Tentar salvar</button></div>
+      </header>
+      <main class="main-content">
+        <div id="diary-view">
+        <header class="date-header">
+          <div>
+            <h1 id="day-title">Hoje</h1>
+            <p id="date-label"></p>
+          </div>
+          <div class="day-actions">
+            <div class="day-controls" aria-label="Navegar entre dias">
+              <button type="button" class="icon-button" id="previous-day" aria-label="Dia anterior" title="Dia anterior"><svg aria-hidden="true"><use href="#left"/></svg></button>
+              <button type="button" class="date-button" id="open-calendar" aria-label="Escolher uma data" title="Escolher uma data"><svg aria-hidden="true"><use href="#calendar"/></svg><span id="date-short"></span></button>
+              <button type="button" class="icon-button" id="next-day" aria-label="Dia seguinte" title="Dia seguinte"><svg aria-hidden="true"><use href="#right"/></svg></button>
+            </div>
+            <button type="button" class="button button-secondary" id="review-shortcut" hidden><svg aria-hidden="true"><use href="#return"/></svg><span id="review-shortcut-label"></span></button>
+          </div>
+        </header>
+        <div class="day-grid">
+          <div class="day-column">
+            <section class="panel journal" aria-labelledby="journal-heading">
+              <div class="section-heading"><h2 id="journal-heading">Anotações</h2><button type="button" class="button editor-size" id="expand-notes" aria-controls="notes" aria-expanded="false">Ampliar</button></div>
+              <div class="editor">
+                <textarea id="notes" aria-label="Anotações do dia" placeholder="O que aconteceu hoje?" spellcheck="true"></textarea>
+                <div class="editor-footer"><div class="editor-tools"><button type="button" class="icon-button" id="insert-bullet" aria-label="Inserir item de lista" title="Inserir item de lista"><svg aria-hidden="true"><use href="#list"/></svg>Lista</button><button type="button" class="icon-button" id="insert-time" aria-label="Inserir horário atual" title="Inserir horário atual"><svg aria-hidden="true"><use href="#clock"/></svg>Horário</button></div><span id="word-count"></span></div>
+              </div>
+              <div class="journal-actions"><button class="button button-quiet" type="button" id="scan-notes" aria-describedby="privacy-note"><svg aria-hidden="true"><use href="#spark"/></svg> <span id="scan-action">Analisar anotações</span></button></div>
+            </section>
+            <section class="panel ai-updates" id="ai-updates" aria-labelledby="ai-updates-heading" hidden>
+              <div class="section-heading"><h2 id="ai-updates-heading">Atualizações sugeridas</h2></div>
+              <div id="ai-scan-result" aria-live="polite"></div>
+            </section>
+            <section class="panel tasks" aria-labelledby="tasks-heading">
+              <div class="section-heading"><div><h2 id="tasks-heading">Tarefas do dia</h2><p id="task-summary" hidden></p></div><button type="button" class="button button-primary" id="add-task"><svg aria-hidden="true"><use href="#plus"/></svg> Nova tarefa</button></div>
+              <ul class="task-list" id="task-list"></ul>
+            </section>
+          </div>
+          <aside class="assistant-column" aria-label="Acompanhamento do dia">
+            <details class="panel work-assistant">
+              <summary class="disclosure" aria-describedby="privacy-note"><svg aria-hidden="true"><use href="#spark"/></svg> Assistente de trabalho <svg class="disclosure-chevron" aria-hidden="true"><use href="#right"/></svg></summary>
+              <div class="work-assistant-body">
+                <form id="work-assistant-form" class="intel-form">
+                  <label class="sr-only" for="work-assistant-input">Relato ou pedido de lembrete</label>
+                  <textarea id="work-assistant-input" rows="3" maxlength="1600" required placeholder="Conte o que aconteceu ou peça um lembrete."></textarea>
+                  <div class="work-assistant-actions">
+                    <button type="submit" class="button button-primary" id="prepare-record">Preparar registro</button>
+                    <button type="button" class="button button-secondary" id="suggest-next">Sugerir próximos passos</button>
+                  </div>
+                </form>
+                <div id="work-assistant-result" aria-live="polite"></div>
+              </div>
+            </details>
+            <details class="panel assistant-panel" id="review-panel">
+              <summary class="disclosure" id="assistant-heading">
+                <svg aria-hidden="true"><use href="#return"/></svg>
+                <span class="review-title">Retomadas e lembretes <small id="assistant-count"></small></span>
+                <svg class="disclosure-chevron" aria-hidden="true"><use href="#right"/></svg>
+              </summary>
+              <div class="assistant-content" id="assistant-content"></div>
+            </details>
+            <section class="panel tomorrow-panel" aria-label="Fechamento do dia">
+              <button class="button button-secondary closing-button" type="button" id="open-closing"><svg aria-hidden="true"><use href="#check"/></svg> <span id="closing-action">Fechar o dia</span></button>
+              <ul class="closing-decisions" id="closing-decisions" hidden></ul>
+              <div class="tomorrow-details"><span id="tomorrow-label"></span><button class="icon-button" type="button" id="go-tomorrow" aria-label="Ver o próximo dia" title="Ver o próximo dia"><svg aria-hidden="true"><use href="#arrow"/></svg></button></div>
+            </section>
+          </aside>
+        </div>
+        </div>
+        <div id="intelligence-view" hidden>
+          <header class="date-header">
+            <h1 id="intelligence-title" tabindex="-1">Inteligência</h1>
+            <div class="day-controls week-controls" aria-label="Navegar entre semanas">
+              <button type="button" class="icon-button" id="previous-week" aria-label="Semana anterior"><svg aria-hidden="true"><use href="#left"/></svg></button>
+              <span id="week-range"></span>
+              <button type="button" class="icon-button" id="next-week" aria-label="Semana seguinte"><svg aria-hidden="true"><use href="#right"/></svg></button>
+            </div>
+          </header>
+          <dl class="panel week-stats" id="week-stats" aria-label="Indicadores da semana"></dl>
+          <div class="day-grid intelligence-grid">
+            <div class="day-column">
+              <section class="panel intel-panel" aria-labelledby="week-heading">
+                <div class="section-heading intel-heading"><h2 id="week-heading">Resumo semanal</h2><button type="button" class="button button-secondary" id="generate-week" aria-describedby="privacy-note">Resumir com IA</button></div>
+                <div id="week-summary" aria-live="polite"></div>
+                <h3 class="intel-subheading">Registros da semana</h3>
+                <div id="week-timeline"></div>
+              </section>
+            </div>
+            <div class="assistant-column">
+              <section class="panel intel-panel" aria-labelledby="chat-heading">
+                <div class="section-heading"><h2 id="chat-heading">Converse com o Rastro</h2></div>
+                <form id="intel-form" class="intel-form">
+                  <label class="sr-only" for="intel-mode">O que você quer fazer?</label>
+                  <div class="select-field"><select id="intel-mode"><option value="ask">Perguntar ao diário</option><option value="capture">Capturar tarefa</option></select></div>
+                  <label class="sr-only" for="intel-input">Mensagem</label><textarea id="intel-input" rows="3" maxlength="800" required placeholder="Por que mudamos o fluxo de permissões?"></textarea>
+                  <button class="button button-primary" type="submit" id="send-intel" aria-describedby="privacy-note">Enviar</button>
+                </form>
+                <div id="intel-answer" aria-live="polite"></div>
+              </section>
+              <section class="panel intel-panel" aria-labelledby="draft-heading">
+                <div class="section-heading"><h2 id="draft-heading">Preparar atualização</h2></div>
+                <div class="draft-controls">
+                  <label class="sr-only" for="draft-audience">Audiência</label>
+                  <div class="select-field"><select id="draft-audience"><option>Reunião 1:1</option><option>Atualização para o time</option></select></div>
+                  <button class="button button-secondary" type="button" id="generate-draft" aria-describedby="privacy-note">Gerar rascunho</button>
+                </div>
+                <div id="draft-result" aria-live="polite"></div>
+              </section>
+            </div>
+          </div>
+        </div>
+        <p class="privacy-note" id="privacy-note"><svg aria-hidden="true"><use href="#shield"/></svg><span>Dados no dispositivo. As ações de IA enviam trechos à OpenAI.</span></p>
+      </main>
+    </div>
+  </div>
+  <p id="startup-error" class="startup-error" role="alert" hidden>Não foi possível abrir o diário. Feche e reabra o Rastro.</p>
+  <dialog id="settings-dialog" aria-labelledby="settings-title">
+    <div class="dialog-heading"><h2 id="settings-title">Configurações</h2><button type="button" class="icon-button close-dialog" id="close-settings" aria-label="Fechar"><svg aria-hidden="true"><use href="#close"/></svg></button></div>
+    <section aria-labelledby="appearance-title">
+      <h3 id="appearance-title">Aparência</h3>
+      <label for="color-palette">Paleta de cores</label>
+      <div class="palette-field">
+        <div class="select-field">
+          <select id="color-palette" autofocus>
+            <option value="terracota">Terracota (padrão)</option>
+            <option value="oceano">Oceano</option>
+            <option value="floresta">Floresta</option>
+            <option value="lavanda">Lavanda</option>
+          </select>
+        </div>
+        <div class="palette-preview" aria-hidden="true"><span></span><span></span><span></span></div>
+      </div>
+      <p class="intel-message" id="palette-status" role="status" data-state="error"></p>
+    </section>
+    <form id="settings-form" hidden>
+      <h3>OpenAI</h3>
+      <p class="dialog-description">Use uma chave de projeto da plataforma OpenAI. O Rastro guarda a chave no Chaves do macOS.</p>
+      <fieldset id="settings-fields" class="settings-fields" disabled>
+        <label for="openai-model">Modelo da OpenAI</label>
+        <div class="select-field"><select id="openai-model" required></select></div>
+        <label for="openai-key">Chave da API</label>
+        <input type="password" id="openai-key" autocomplete="off" spellcheck="false" maxlength="512" placeholder="sk-proj-…" aria-describedby="openai-key-status">
+        <p class="intel-message" id="openai-key-status"></p>
+        <div class="dialog-actions settings-actions">
+          <button type="button" class="button button-quiet" id="remove-openai-key" hidden>Remover chave</button>
+          <button type="button" class="button button-secondary" id="test-openai">Testar conexão</button>
+          <button type="submit" class="button button-primary">Salvar</button>
+        </div>
+      </fieldset>
+      <p class="intel-message" id="settings-status" role="status"></p>
+    </form>
+  </dialog>
+  <dialog id="task-dialog" aria-labelledby="task-dialog-title">
+    <form id="task-form">
+      <div class="dialog-heading"><h2 id="task-dialog-title">Nova tarefa</h2><button type="button" class="icon-button close-dialog" aria-label="Fechar"><svg aria-hidden="true"><use href="#close"/></svg></button></div>
+      <label for="task-title">Tarefa</label><input id="task-title" name="title" maxlength="100" placeholder="O que você precisa fazer?" required>
+      <label for="task-category">Etiqueta <span>(opcional)</span></label><input id="task-category" name="category" maxlength="24" placeholder="Ex.: Produto">
+      <div id="task-details">
+        <label for="task-status">Status</label>
+        <div class="select-field"><select id="task-status"></select></div>
+        <div id="task-blocked-fields" hidden><label for="blocked-reason">Motivo do bloqueio <span>(opcional)</span></label><input id="blocked-reason" maxlength="160" placeholder="O que impede o avanço?"></div>
+      </div>
+      <div class="dialog-actions"><button type="button" class="button button-quiet" id="remove-task" hidden>Excluir tarefa</button><button type="submit" class="button button-primary" id="save-task">Adicionar tarefa</button></div>
+    </form>
+  </dialog>
+  <dialog id="ai-action-dialog" aria-labelledby="ai-action-title">
+    <form id="ai-action-form">
+      <div class="dialog-heading"><h2 id="ai-action-title">Revisar ações da IA</h2><button type="button" class="icon-button close-dialog" aria-label="Fechar"><svg aria-hidden="true"><use href="#close"/></svg></button></div>
+      <div id="ai-action-content"></div><div id="ai-action-error" role="alert"></div>
+      <div class="dialog-actions"><button class="button button-primary" type="submit" id="save-ai-actions">Aplicar ações</button></div>
+    </form>
+  </dialog>
+  <dialog id="unblock-dialog" aria-labelledby="unblock-title">
+    <form id="unblock-form" class="intel-form">
+      <div class="dialog-heading"><h2 id="unblock-title">Destravar tarefa</h2><button type="button" class="icon-button close-dialog" aria-label="Fechar"><svg aria-hidden="true"><use href="#close"/></svg></button></div>
+      <p class="dialog-description" id="unblock-task"></p>
+      <label for="unblock-reply" id="unblock-question">O que está impedindo o avanço?</label><textarea id="unblock-reply" rows="3" maxlength="600" required></textarea>
+      <div id="unblock-status" aria-live="polite"></div>
+      <div class="dialog-actions"><button class="button button-primary" type="submit" id="send-unblock">Sugerir próximo passo</button></div>
+    </form>
+  </dialog>
+  <dialog id="closing-dialog" aria-labelledby="closing-title">
+    <form id="closing-form">
+      <div class="dialog-heading"><h2 id="closing-title">Fechamento do dia</h2><button type="button" class="icon-button close-dialog" aria-label="Fechar"><svg aria-hidden="true"><use href="#close"/></svg></button></div>
+      <p class="dialog-description" id="closing-instructions">Escolha quais sugestões guardar. Tarefas entram na lista do dia e bloqueios voltam na data que você indicar.</p>
+      <div id="closing-suggestions"></div>
+      <div class="dialog-actions"><button type="submit" class="button button-primary" id="confirm-closing">Confirmar fechamento</button></div>
+    </form>
+  </dialog>
+  <dialog id="waiting-dialog" aria-labelledby="waiting-title">
+    <form id="waiting-form">
+      <div class="dialog-heading"><h2 id="waiting-title">Reagendar retomada</h2><button type="button" class="icon-button close-dialog" aria-label="Fechar"><svg aria-hidden="true"><use href="#close"/></svg></button></div>
+      <p class="dialog-description" id="waiting-task"></p>
+      <label for="waiting-date">Quando retomar?</label><input type="date" id="waiting-date" required>
+      <div class="dialog-actions"><button type="submit" class="button button-primary">Agendar retomada</button></div>
+    </form>
+  </dialog>
+  <dialog id="history-dialog" aria-labelledby="history-title"><div class="dialog-heading"><h2 id="history-title">Histórico</h2><button type="button" class="icon-button close-dialog" aria-label="Fechar"><svg aria-hidden="true"><use href="#close"/></svg></button></div><div id="history-days"></div><label id="import-file" for="import-diary">Importar diário da POC<input type="file" id="import-diary" accept=".json,application/json"></label><p id="import-status" role="status"></p></dialog>
+  <dialog id="calendar-dialog" aria-labelledby="calendar-title"><form id="calendar-form"><div class="dialog-heading"><h2 id="calendar-title">Escolher uma data</h2><button type="button" class="icon-button close-dialog" aria-label="Fechar"><svg aria-hidden="true"><use href="#close"/></svg></button></div><label for="calendar-date">Data do registro</label><input type="date" id="calendar-date" name="date" min="0001-01-02" max="9999-12-30" required><div class="dialog-actions"><button type="submit" class="button button-primary">Abrir registro</button></div></form></dialog>
+  <div class="toast" id="toast" role="status" hidden></div>
+</body>
+</html>

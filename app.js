@@ -1,0 +1,723 @@
+import { initializeStorage } from './src/desktop';
+
+const $ = (id) => document.getElementById(id);
+const icon = (name) => `<svg aria-hidden="true"><use href="#${name}"/></svg>`;
+const dayFormat = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+const monthFormat = new Intl.DateTimeFormat('pt-BR', { month: 'short' });
+const clockFormat = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const firstDate = '0001-01-02';
+const lastDate = '9999-12-30';
+
+function dateKey(date) {
+  return [String(date.getFullYear()).padStart(4, '0'), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
+}
+
+function dateFromKey(key) {
+  return new Date(`${key}T12:00:00`);
+}
+
+function shiftDate(key, days) {
+  const date = dateFromKey(key);
+  date.setDate(date.getDate() + days);
+  return dateKey(date);
+}
+
+function shortDate(key) {
+  const date = dateFromKey(key);
+  return `${String(date.getDate()).padStart(2, '0')} ${monthFormat.format(date).replace('.', '')}`;
+}
+
+function dateLabel(key) {
+  const label = dayFormat.format(dateFromKey(key));
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+let today = dateKey(new Date());
+let yesterday = shiftDate(today, -1);
+let tomorrow = shiftDate(today, 1);
+let activeDate = today;
+let editingTaskId = null;
+let selectedReviewId = null;
+let waitingTask = null;
+let closingSuggestions = [];
+let toastTimeout;
+const closingKinds = { decision: 'Decisão', task: 'Tarefa', blocker: 'Bloqueio' };
+
+function newTask(title, category, status = 'open') {
+  const id = Array.from(crypto.getRandomValues(new Uint32Array(4)), (part) => part.toString(16).padStart(8, '0')).join('');
+  return { id, title, category, status };
+}
+
+function setTaskStatus(task, status, onDate, reason = '') {
+  const previous = task.status;
+  task.status = status;
+  if (status === 'done' && previous !== 'done') task.completedOn = onDate;
+  if (status !== 'done') delete task.completedOn;
+  if (status === 'blocked') {
+    if (previous !== 'blocked') {
+      task.blockedOn = onDate;
+      delete task.unblockedOn;
+    }
+    task.blockerReason = reason;
+  }
+  if (status !== 'blocked' && previous === 'blocked') task.unblockedOn = onDate;
+  if (status === 'open' && previous === 'blocked') delete task.question;
+  if (status !== previous) delete task.reviewOn;
+}
+
+function isPending(task) {
+  return task.status === 'open' || task.status === 'blocked';
+}
+
+/** @type {import('./src/desktop').Diary} */
+const days = {};
+const storage = initializeStorage(days, (status) => {
+  const labels = {
+    loading: 'Abrindo diário…',
+    saving: 'Salvando…',
+    saved: 'Salvo neste dispositivo',
+    error: 'Alterações pendentes',
+  };
+  $('save-status').dataset.state = status;
+  $('save-status').querySelector('span').textContent = labels[status];
+  $('retry-save').hidden = status !== 'error';
+});
+
+function persist() {
+  void storage.flush().catch(() => {
+    // The status and retry control stay visible until the save succeeds.
+  });
+}
+
+async function startDiary() {
+  try {
+    await storage.load();
+    renderDay();
+    $('rastro-app').inert = false;
+  } catch {
+    $('startup-error').hidden = false;
+  }
+}
+
+function activeDay() {
+  return days[activeDate] ??= { notes: '', tasks: [] };
+}
+
+function dayName(key) {
+  if (key === today) return 'Hoje';
+  if (key === yesterday) return 'Ontem';
+  if (key === tomorrow) return 'Amanhã';
+  return dateLabel(key).split(',')[0];
+}
+
+function escapeHTML(value) {
+  return value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+}
+
+function renderRecent() {
+  const records = Object.keys(days).filter((key) => days[key].notes.trim() || days[key].tasks.length || days[key].closing);
+  const ordered = [...new Set([today, ...records])].sort().reverse();
+  const renderLinks = (keys) => keys.map((key) => `
+    <button class="recent-link" type="button" data-date="${escapeHTML(key)}" ${key === activeDate ? 'aria-current="date"' : ''}>
+      <span>${dayName(key)}</span><span class="recent-date">${shortDate(key)}${key.slice(0, 4) === today.slice(0, 4) ? '' : ` ${escapeHTML(key.slice(0, 4))}`}</span>
+    </button>`).join('');
+  $('recent-days').innerHTML = renderLinks(ordered.slice(0, 4));
+  $('history-days').innerHTML = renderLinks(ordered);
+}
+
+function renderWordCount() {
+  const notes = $('notes').value.trim();
+  const words = notes ? notes.split(/\s+/).length : 0;
+  $('word-count').textContent = `${words} ${words === 1 ? 'palavra' : 'palavras'}`;
+}
+
+const statusLabels = { open: 'Em aberto', blocked: 'Bloqueada', done: 'Concluída' };
+
+function statusOptions(current) {
+  return Object.entries(statusLabels).map(([value, label]) =>
+    `<option value="${value}" ${current === value ? 'selected' : ''}>${label}</option>`).join('');
+}
+
+$('task-status').innerHTML = statusOptions('open');
+
+function renderTasks() {
+  const { tasks } = activeDay();
+  const done = tasks.filter((task) => task.status === 'done').length;
+  const blocked = tasks.filter((task) => task.status === 'blocked').length;
+  const total = tasks.filter((task) => task.status !== 'moved').length;
+  const summary = `${done} de ${total} ${total === 1 ? 'tarefa concluída' : 'tarefas concluídas'}`;
+  $('task-summary').hidden = !total;
+  $('task-summary').textContent = blocked ? `${summary} · ${blocked} ${blocked === 1 ? 'bloqueada' : 'bloqueadas'}` : summary;
+  $('task-list').innerHTML = tasks.map(({ id, title, category, status, movedTo, reviewOn, blockerReason, person }) => {
+    const safeTitle = escapeHTML(title);
+    const tone = [...category.toLocaleLowerCase('pt-BR')].reduce((sum, char) => sum + char.codePointAt(0), 0) % 3;
+    return `
+      <li class="task-row ${escapeHTML(status)}" data-id="${escapeHTML(id)}">
+        ${status === 'moved' ? `<span class="task-marker" role="img" aria-label="Reprogramada">${icon('return')}</span>` : `<button type="button" class="task-check" data-action="toggle" aria-label="Conclusão de ${safeTitle}" aria-pressed="${status === 'done'}"><span>${status === 'done' ? icon('check') : ''}</span></button>`}
+        <div class="task-copy">
+          <span class="task-name">${safeTitle}</span>
+          <div class="task-meta">
+            ${category ? `<span class="task-tag" data-tone="${tone}">${escapeHTML(category)}</span>` : ''}
+            ${person ? `<span>${escapeHTML(person)}</span>` : ''}
+            ${isPending({ status }) && reviewOn ? `<span>Retomar em ${shortDate(reviewOn)}</span>` : ''}
+            ${status === 'moved' ? `<span>Reprogramada para ${shortDate(movedTo)}</span>` : ''}
+          </div>
+          ${status === 'blocked' ? blockerReason
+            ? `<span class="blocker-note">${escapeHTML(blockerReason)}</span>`
+            : '<button type="button" class="reason-link" data-action="reason">Adicionar motivo</button>' : ''}
+        </div>
+        ${status === 'moved' ? '' : `<select class="row-status" aria-label="Status de ${safeTitle}">${statusOptions(status)}</select>`}
+        <button type="button" class="icon-button task-edit" data-action="edit" aria-label="Editar ${safeTitle}" title="Editar tarefa">${icon('pen')}</button>
+      </li>`;
+  }).join('') || '<li class="empty-tasks">Nenhuma tarefa neste dia.</li>';
+}
+
+function pendingReview(onDate = activeDate) {
+  return Object.keys(days).filter((key) => key <= onDate).sort().reverse().flatMap((key) =>
+    days[key].tasks
+      .filter((task) => isPending(task) && (task.reviewOn ? task.reviewOn <= onDate : key < onDate))
+      .map((task) => ({ key, task })),
+  ).sort((a, b) => {
+    const dueNow = Number(b.task.reviewOn === onDate) - Number(a.task.reviewOn === onDate);
+    return dueNow || (a.task.reviewOn ?? '9999-12-31').localeCompare(b.task.reviewOn ?? '9999-12-31');
+  });
+}
+
+function reviewDeck(pending) {
+  const deck = pending.slice(0, 3);
+  const selected = deck.find(({ task }) => task.id === selectedReviewId) ?? deck[0];
+  return { selected, others: deck.filter((entry) => entry !== selected) };
+}
+
+function reviewReason({ key, task }) {
+  if (task.reviewOn) return `Retomada agendada · ${shortDate(task.reviewOn)}`;
+  if (task.status === 'blocked') return `Bloqueada · ${shortDate(task.blockedOn ?? key)}`;
+  return key === shiftDate(activeDate, -1) ? `Em aberto desde ontem · ${shortDate(key)}` : `Em aberto desde ${shortDate(key)}`;
+}
+
+function reviewPrompt(entry, others) {
+  const { key, task } = entry;
+  const question = task.question ?? (task.deferrals >= 3 ? 'O que está impedindo esta tarefa de avançar?'
+    : task.status === 'blocked' ? 'Esta tarefa ainda está bloqueada?' : 'Você conseguiu concluir esta tarefa?');
+  return `
+    <div class="prompt">
+      <div class="prompt-header">${reviewReason(entry)}</div>
+      <h3 tabindex="-1">${escapeHTML(question)}</h3>
+      ${task.source?.text.replace(/[.!?]+$/u, '') === task.title ? '' : `<p>${escapeHTML(task.title)}</p>`}
+      ${task.source ? `<blockquote>${escapeHTML(task.source.text)}</blockquote>` : ''}
+      ${task.status === 'blocked' && task.blockerReason && task.blockerReason !== task.source?.text ? `<p class="review-blocker">${escapeHTML(task.blockerReason)}</p>` : ''}
+      <button class="source-link" type="button" data-review-source>${icon('book')} Ver anotação de ${shortDate(task.source?.date ?? key)}</button>
+      <div class="prompt-actions">
+        <button class="button button-primary" type="button" data-review="done">${icon('check')} ${task.question ? 'Sim, foi resolvido' : task.status === 'blocked' ? 'Marcar concluída' : 'Sim, concluí'}</button>
+        ${task.status === 'blocked' && !task.question ? '<button class="button button-secondary" type="button" data-review="open">Desbloquear</button>' : ''}
+        ${key < activeDate ? `<button class="button button-secondary" type="button" data-review="carry">${icon('return')} Trazer para este dia</button>` : ''}
+        <button class="button button-quiet wait-button" type="button" data-review="wait" ${activeDate === lastDate ? 'disabled' : ''}>${icon('clock')} Reagendar retomada</button>
+        ${task.status === 'blocked' || task.deferrals >= 3 ? `<button class="button button-new next-step-button" type="button" data-unblock="${escapeHTML(task.id)}">${icon('spark')} Pensar no próximo passo</button>` : ''}
+      </div>
+    </div>
+    ${others.length ? `<ul class="review-queue">${others.map((item) => `
+      <li><button type="button" data-review-select="${escapeHTML(item.task.id)}"><span><small>${reviewReason(item)}</small>${escapeHTML(item.task.title)}</span>${icon('right')}</button></li>`).join('')}</ul>` : ''}`;
+}
+
+function renderAssistant() {
+  const pending = pendingReview();
+  const { selected, others } = reviewDeck(pending);
+  const remaining = pending.length;
+  const reviewCount = `${remaining} ${remaining === 1 ? 'pendência' : 'pendências'}`;
+  $('assistant-count').textContent = remaining ? reviewCount : 'Nenhuma pendência';
+  $('review-shortcut').hidden = !remaining;
+  $('review-shortcut-label').textContent = reviewCount;
+  $('assistant-content').innerHTML = selected ? reviewPrompt(selected, others) : '<p class="assistant-empty" tabindex="-1">Nenhuma pendência para revisar.</p>';
+}
+
+function renderClosing() {
+  const { closing } = activeDay();
+  const decisions = closing?.filter(({ kind }) => kind === 'decision') ?? [];
+  $('closing-action').textContent = closing ? 'Revisar fechamento' : 'Fechar o dia';
+  $('closing-decisions').hidden = !decisions.length;
+  $('closing-decisions').innerHTML = decisions.map(({ text }) => `<li><small>Decisão</small>${escapeHTML(text)}</li>`).join('');
+  const next = shiftDate(activeDate, 1);
+  const count = pendingReview(next).length;
+  $('tomorrow-label').textContent = activeDate === lastDate ? 'Última data do diário' : `${next === tomorrow ? 'Amanhã' : shortDate(next)} · ${count} ${count === 1 ? 'pendência' : 'pendências'}`;
+}
+
+function classifyNote(text) {
+  const sentence = text.replace(/[.!?]+$/u, '');
+  if (/\b(?:depende|dependemos|aguardando|aguardo|bloquead[oa]s?|bloqueio)\b/iu.test(sentence)) {
+    const handoff = sentence.match(/\bdepende\s+d([ao]s?)\s+(.+?)\s+que\s+([oa])\s+(.+?)\s+vai\s+enviar$/iu);
+    let question = 'O bloqueio foi resolvido?';
+    if (handoff) {
+      const [, article, item, personArticle, person] = handoff;
+      question = `${personArticle.toUpperCase()} ${person} enviou ${article} ${item}?`;
+    }
+    return { kind: 'blocker', text, title: sentence, question };
+  }
+  if (/^(?:decisão\s*:|decidimos\b|ficou combinad[oa]\b|acordamos\b|definimos\b)/iu.test(sentence)) {
+    return { kind: 'decision', text };
+  }
+  const action = sentence.match(/^(?:tarefa\s*:|(?:ainda\s+)?(?:precisamos|preciso|falta|vou|vamos)\s+|próximo passo\s*:)\s*(.+)$/iu);
+  if (action) {
+    const title = action[1][0].toLocaleUpperCase('pt-BR') + action[1].slice(1);
+    return { kind: 'task', text, title };
+  }
+  return null;
+}
+
+function suggestClosing() {
+  const { notes, tasks, closing = [] } = activeDay();
+  const saved = new Set(closing.map(({ text }) => text));
+  const titles = new Set(tasks.map(({ title }) => title.toLocaleLowerCase('pt-BR')));
+  const excerpts = new Set(notes.split(/\n+|(?<=[.!?])\s+/u)
+    .map((line) => line.trim().replace(/^(?:[-•]\s+|\d{1,2}:\d{2}\s+)/u, '')));
+  return [...excerpts].filter((text) => !saved.has(text)).map(classifyNote).filter((item) => {
+    if (!item || (item.kind === 'blocker' && activeDate === lastDate)) return false;
+    if (!item.title) return true;
+    const key = item.title.toLocaleLowerCase('pt-BR');
+    if (titles.has(key)) return false;
+    titles.add(key);
+    return true;
+  });
+}
+
+function openClosing() {
+  closingSuggestions = suggestClosing();
+  const next = shiftDate(activeDate, 1);
+  $('closing-instructions').hidden = !closingSuggestions.length;
+  $('closing-suggestions').innerHTML = closingSuggestions.map(({ kind, text, title }, index) => `
+    <div class="closing-item" data-closing-item>
+      <label class="closing-choice"><input type="checkbox" name="suggestion" value="${index}" checked>
+        <span><small data-kind="${kind}">${closingKinds[kind]}</small><strong>${escapeHTML(title ?? text)}</strong></span>
+      </label>
+      ${kind === 'task' ? `<p>${escapeHTML(text)}</p>` : ''}
+      ${kind === 'blocker' ? `
+        <div class="closing-date"><label for="closing-date-${index}">Retomar em</label>
+        <input type="date" id="closing-date-${index}" min="${next}" max="${lastDate}" value="${next}" required></div>` : ''}
+    </div>`).join('') || (activeDay().closing
+    ? '<p class="closing-empty">Fechamento confirmado. Nenhuma sugestão nova.</p>'
+    : '<p class="closing-empty">Nenhuma sugestão nova. Você pode confirmar o fechamento com os registros que já tem.</p>');
+  renderClosingAction();
+  $('closing-dialog').showModal();
+}
+
+function renderClosingAction() {
+  const hasSelection = $('closing-suggestions').querySelector('input:checked');
+  $('confirm-closing').textContent = activeDay().closing
+    ? (hasSelection ? 'Salvar sugestões' : 'Voltar')
+    : 'Confirmar fechamento';
+}
+
+function renderNotes() {
+  const notes = activeDay().notes;
+  if ($('notes').value !== notes) $('notes').value = notes;
+  renderWordCount();
+}
+
+function renderDay() {
+  $('day-title').textContent = activeDate >= yesterday && activeDate <= tomorrow ? dayName(activeDate) : 'Diário';
+  $('date-label').textContent = dateFromKey(activeDate).toLocaleDateString('pt-BR', { dateStyle: 'full' });
+  $('date-short').textContent = shortDate(activeDate);
+  renderNotes();
+  $('previous-day').disabled = activeDate === firstDate;
+  $('next-day').disabled = activeDate === lastDate;
+  $('go-tomorrow').disabled = activeDate === lastDate;
+  renderRecent();
+  renderTasks();
+  renderAssistant();
+  renderClosing();
+  document.dispatchEvent(new Event('rastro:day'));
+}
+
+function showWorkspace(view) {
+  const inDiary = view === 'diary';
+  $('diary-view').hidden = !inDiary;
+  $('intelligence-view').hidden = inDiary;
+  for (const [element, selected] of [[$('go-today'), inDiary], [$('go-intelligence'), !inDiary]]) {
+    element.classList.toggle('nav-active', selected);
+    if (selected) element.setAttribute('aria-current', 'page');
+    else element.removeAttribute('aria-current');
+  }
+}
+
+function navigate(key) {
+  activeDate = key;
+  selectedReviewId = null;
+  showWorkspace('diary');
+  renderDay();
+  setNavigation(false);
+}
+
+function refreshToday() {
+  const current = dateKey(new Date());
+  if (current === today) return;
+  const isEditing = document.activeElement === $('notes') || document.querySelector('dialog[open]');
+  if (activeDate === today && !isEditing) activeDate = current;
+  today = current;
+  yesterday = shiftDate(today, -1);
+  tomorrow = shiftDate(today, 1);
+  renderDay();
+}
+
+function showToast(message) {
+  clearTimeout(toastTimeout);
+  $('toast').innerHTML = `${icon('check')}<span></span>`;
+  $('toast').lastElementChild.textContent = message;
+  $('toast').hidden = false;
+  toastTimeout = setTimeout(() => { $('toast').hidden = true; }, 2800);
+}
+
+function editTask(task, focusField = 'task-title') {
+  editingTaskId = task?.id ?? null;
+  $('task-dialog-title').textContent = task ? 'Editar tarefa' : 'Nova tarefa';
+  $('task-title').value = task?.title ?? '';
+  $('task-title').setCustomValidity('');
+  $('task-category').value = task?.category ?? '';
+  $('task-details').hidden = task?.status === 'moved';
+  $('task-status').value = task?.status === 'moved' ? 'open' : task?.status ?? 'open';
+  $('blocked-reason').value = task?.status === 'blocked' ? task.blockerReason ?? '' : '';
+  $('task-blocked-fields').hidden = $('task-status').value !== 'blocked';
+  $('remove-task').hidden = !task;
+  $('save-task').textContent = task ? 'Salvar alterações' : 'Adicionar tarefa';
+  $('task-dialog').showModal();
+  $(focusField).focus();
+}
+
+function updateDiary(note = '') {
+  if (note) {
+    const day = activeDay();
+    if (day.notes && !day.notes.endsWith('\n\n')) day.notes += day.notes.endsWith('\n') ? '\n' : '\n\n';
+    day.notes += note;
+    renderNotes();
+    document.dispatchEvent(new Event('rastro:notes'));
+  }
+  persist();
+  renderTasks();
+  renderAssistant();
+  renderClosing();
+  renderRecent();
+  document.dispatchEvent(new Event('rastro:change'));
+}
+
+function finishReview(message) {
+  selectedReviewId = null;
+  updateDiary();
+  $('assistant-content').querySelector('[tabindex]').focus();
+  showToast(message);
+}
+
+function setNavigation(open) {
+  $('sidebar').classList.toggle('is-open', open);
+  $('nav-scrim').hidden = !open;
+  document.querySelector('.workspace').inert = open;
+  $('mobile-menu').setAttribute('aria-expanded', open);
+}
+
+const settingsDialog = $('settings-dialog');
+const palettePicker = $('color-palette');
+const paletteStatus = $('palette-status');
+const paletteKey = 'rastro.paleta';
+try {
+  const storedPalette = localStorage.getItem(paletteKey);
+  if (Array.from(palettePicker.options).some((option) => option.value === storedPalette)) {
+    palettePicker.value = storedPalette;
+  }
+} catch {
+  paletteStatus.textContent = 'Não foi possível carregar a paleta salva.';
+}
+document.documentElement.dataset.palette = palettePicker.value;
+
+let settingsReturnFocus;
+$('open-settings').addEventListener('click', (event) => {
+  settingsReturnFocus = $('nav-scrim').hidden ? event.currentTarget : $('mobile-menu');
+  setNavigation(false);
+  settingsDialog.showModal();
+});
+settingsDialog.addEventListener('close', () => settingsReturnFocus.focus());
+palettePicker.addEventListener('change', () => {
+  try {
+    localStorage.setItem(paletteKey, palettePicker.value);
+    document.documentElement.dataset.palette = palettePicker.value;
+    paletteStatus.textContent = '';
+  } catch {
+    palettePicker.value = document.documentElement.dataset.palette;
+    paletteStatus.textContent = 'Não foi possível salvar a paleta. Tente novamente.';
+  }
+});
+
+$('notes').addEventListener('input', () => {
+  activeDay().notes = $('notes').value;
+  persist();
+  renderWordCount();
+  renderRecent();
+  document.dispatchEvent(new Event('rastro:notes'));
+});
+
+function insertNote(text) {
+  const notes = $('notes');
+  notes.setRangeText(text, notes.selectionStart, notes.selectionEnd, 'end');
+  notes.focus();
+  notes.dispatchEvent(new Event('input'));
+}
+
+$('expand-notes').addEventListener('click', () => {
+  const button = $('expand-notes');
+  const expanded = button.getAttribute('aria-expanded') !== 'true';
+  button.setAttribute('aria-expanded', String(expanded));
+  button.textContent = expanded ? 'Reduzir' : 'Ampliar';
+  $('notes').focus();
+});
+
+$('notes').addEventListener('keydown', (event) => {
+  const field = event.currentTarget;
+  if (event.key !== 'Enter' || event.isComposing || event.shiftKey || event.metaKey || event.ctrlKey ||
+      event.altKey || field.selectionStart !== field.selectionEnd) return;
+  const caret = field.selectionStart;
+  const line = field.value.slice(0, caret).split('\n').pop();
+  if (!line.startsWith('• ')) return;
+  if (line === '• ' && field.value[caret] && field.value[caret] !== '\n') return;
+  event.preventDefault();
+  if (line === '• ') {
+    field.setSelectionRange(caret - 2, caret);
+    insertNote('');
+  } else {
+    insertNote('\n• ');
+  }
+});
+
+$('insert-bullet').addEventListener('click', () => {
+  const notes = $('notes');
+  const previous = notes.value.slice(0, notes.selectionStart);
+  insertNote(`${previous && !previous.endsWith('\n') ? '\n' : ''}• `);
+});
+$('insert-time').addEventListener('click', () => insertNote(`${clockFormat.format(new Date())} `));
+$('add-task').addEventListener('click', () => editTask());
+$('task-status').addEventListener('change', () => {
+  $('task-blocked-fields').hidden = $('task-status').value !== 'blocked';
+});
+$('task-title').addEventListener('input', () => $('task-title').setCustomValidity(''));
+$('task-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const title = $('task-title').value.trim();
+  const category = $('task-category').value.trim();
+  if (!title) {
+    $('task-title').setCustomValidity('Digite o nome da tarefa.');
+    $('task-title').reportValidity();
+    return;
+  }
+  const existingTask = activeDay().tasks.find((task) => task.id === editingTaskId);
+  const task = existingTask ?? newTask(title, category);
+  Object.assign(task, { title, category });
+  if (task.status !== 'moved') setTaskStatus(task, $('task-status').value, activeDate, $('blocked-reason').value.trim());
+  if (!existingTask) activeDay().tasks.push(task);
+  $('task-dialog').close();
+  updateDiary();
+  if (existingTask) $('task-list').querySelector(`[data-id="${CSS.escape(existingTask.id)}"] .task-edit`).focus();
+  showToast(existingTask ? 'Tarefa atualizada' : 'Tarefa adicionada');
+});
+$('remove-task').addEventListener('click', () => {
+  activeDay().tasks = activeDay().tasks.filter((task) => task.id !== editingTaskId);
+  $('task-dialog').close();
+  updateDiary();
+  $('add-task').focus();
+  showToast('Tarefa excluída');
+});
+$('task-list').addEventListener('change', (event) => {
+  const select = event.target.closest('.row-status');
+  if (!select) return;
+  const task = activeDay().tasks.find((item) => item.id === select.closest('[data-id]').dataset.id);
+  setTaskStatus(task, select.value, activeDate);
+  updateDiary();
+  $('task-list').querySelector(`[data-id="${CSS.escape(task.id)}"] .row-status`).focus();
+  showToast(`Status atualizado · ${statusLabels[task.status]}`);
+});
+
+$('task-list').addEventListener('click', (event) => {
+  const action = event.target.closest('[data-action]');
+  if (!action) return;
+  const task = activeDay().tasks.find((item) => item.id === action.closest('[data-id]').dataset.id);
+  if (action.dataset.action !== 'toggle') {
+    editTask(task, action.dataset.action === 'reason' ? 'blocked-reason' : 'task-title');
+    return;
+  }
+  setTaskStatus(task, task.status === 'done' ? 'open' : 'done', activeDate);
+  updateDiary();
+  $('task-list').querySelector(`[data-id="${CSS.escape(task.id)}"] .task-check`).focus();
+});
+
+$('open-closing').addEventListener('click', openClosing);
+$('closing-suggestions').addEventListener('change', (event) => {
+  const checkbox = event.target.closest('input[type="checkbox"]');
+  if (!checkbox) return;
+  const date = checkbox.closest('[data-closing-item]').querySelector('input[type="date"]');
+  if (date) date.disabled = !checkbox.checked;
+  renderClosingAction();
+});
+$('closing-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const day = activeDay();
+  const chosen = new FormData(event.currentTarget).getAll('suggestion');
+  $('closing-dialog').close();
+  if (day.closing && !chosen.length) return;
+  day.closing ??= [];
+  for (const index of chosen) {
+    const { kind, text, title, question } = closingSuggestions[index];
+    day.closing.push({ kind, text });
+    if (kind === 'decision') continue;
+    const task = newTask(title, '');
+    task.source = { date: activeDate, text };
+    if (kind === 'blocker') {
+      setTaskStatus(task, 'blocked', activeDate, text);
+      task.reviewOn = $(`closing-date-${index}`).value;
+      task.question = question;
+    }
+    day.tasks.push(task);
+  }
+  updateDiary();
+  showToast('Fechamento confirmado');
+});
+
+$('assistant-content').addEventListener('click', (event) => {
+  const selection = event.target.closest('[data-review-select]');
+  const answer = event.target.closest('[data-review]');
+  const sourceLink = event.target.closest('[data-review-source]');
+  if (selection) {
+    selectedReviewId = selection.dataset.reviewSelect;
+    renderAssistant();
+    $('assistant-content').querySelector('h3').focus();
+    return;
+  }
+  if (!answer && !sourceLink) return;
+  const { selected: { key, task } } = reviewDeck(pendingReview());
+  if (sourceLink) {
+    navigate(task.source?.date ?? key);
+    const notes = $('notes');
+    const text = task.source?.text;
+    notes.focus();
+    if (text) {
+      const start = notes.value.indexOf(text);
+      if (start !== -1) notes.setSelectionRange(start, start + text.length);
+    }
+    return;
+  }
+  const action = answer.dataset.review;
+  if (action === 'wait') {
+    waitingTask = task;
+    const date = $('waiting-date');
+    date.min = shiftDate(activeDate, 1);
+    date.max = lastDate;
+    date.value = date.min;
+    $('waiting-task').textContent = task.title;
+    $('waiting-dialog').showModal();
+    date.focus();
+    return;
+  }
+  if (action === 'carry') {
+    const carried = newTask(task.title, task.category, task.status);
+    carried.deferrals = (task.deferrals ?? 0) + 1;
+    if (task.person) carried.person = task.person;
+    if (task.status === 'blocked') {
+      carried.blockedOn = task.blockedOn ?? key;
+      carried.blockerReason = task.blockerReason;
+    }
+    if (task.source) carried.source = task.source;
+    if (task.question) carried.question = task.question;
+    activeDay().tasks.unshift(carried);
+    task.status = 'moved';
+    task.movedTo = activeDate;
+  } else {
+    setTaskStatus(task, action === 'open' ? 'open' : 'done', activeDate);
+  }
+  finishReview(action === 'carry' ? 'Tarefa trazida para este dia' : action === 'open' ? 'Tarefa desbloqueada' : 'Tarefa marcada como concluída');
+});
+$('waiting-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  waitingTask.reviewOn = $('waiting-date').value;
+  waitingTask.deferrals = (waitingTask.deferrals ?? 0) + 1;
+  $('waiting-dialog').close();
+  finishReview(`Retomada agendada para ${shortDate(waitingTask.reviewOn)}`);
+  waitingTask = null;
+});
+
+$('go-today').addEventListener('click', () => {
+  const fromDrawer = !$('nav-scrim').hidden;
+  navigate(today);
+  if (fromDrawer) $('mobile-menu').focus();
+});
+$('previous-day').addEventListener('click', () => navigate(shiftDate(activeDate, -1)));
+$('next-day').addEventListener('click', () => navigate(shiftDate(activeDate, 1)));
+$('go-tomorrow').addEventListener('click', () => navigate(shiftDate(activeDate, 1)));
+$('review-shortcut').addEventListener('click', () => {
+  $('review-panel').open = true;
+  $('assistant-heading').focus();
+});
+$('open-history').addEventListener('click', () => {
+  $('import-file').hidden = Object.values(days).some((entry) => entry.notes || entry.tasks.length || entry.closing);
+  $('import-status').textContent = '';
+  $('history-dialog').showModal();
+});
+$('retry-save').addEventListener('click', persist);
+$('import-diary').addEventListener('change', async (event) => {
+  const picker = event.currentTarget;
+  const file = picker.files[0];
+  if (!file) return;
+  picker.disabled = true;
+  try {
+    await storage.importFile(file);
+    renderDay();
+    $('import-file').hidden = true;
+    $('import-status').textContent = 'Diário importado.';
+  } catch {
+    $('import-status').textContent = 'Não foi possível importar. Use um arquivo JSON válido e um diário vazio.';
+  } finally {
+    picker.value = '';
+    picker.disabled = false;
+  }
+});
+$('open-calendar').addEventListener('click', () => {
+  $('calendar-date').value = activeDate;
+  $('calendar-dialog').showModal();
+  $('calendar-date').focus();
+});
+$('calendar-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  $('calendar-dialog').close();
+  navigate($('calendar-date').value);
+});
+$('mobile-menu').addEventListener('click', () => {
+  const open = $('nav-scrim').hidden;
+  setNavigation(open);
+  if (open) $('go-today').focus();
+});
+$('nav-scrim').addEventListener('click', () => {
+  setNavigation(false);
+  $('mobile-menu').focus();
+});
+window.matchMedia('(max-width: 960px)').addEventListener('change', ({ matches }) => {
+  if (!matches) setNavigation(false);
+});
+document.addEventListener('visibilitychange', refreshToday);
+setInterval(refreshToday, 60_000);
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !$('nav-scrim').hidden && !document.querySelector('dialog[open]')) {
+    setNavigation(false);
+    $('mobile-menu').focus();
+  }
+});
+
+document.addEventListener('click', (event) => {
+  const link = event.target.closest('[data-date]');
+  if (link) {
+    const dialog = link.closest('dialog');
+    if (dialog) dialog.close();
+    const focusTarget = $('nav-scrim').hidden ? $('open-calendar') : $('mobile-menu');
+    navigate(link.dataset.date);
+    focusTarget.focus();
+  }
+  const close = event.target.closest('.close-dialog');
+  if (close) close.closest('dialog').close();
+});
+
+export {
+  $, activeDate, activeDay, dateFromKey, dateKey, dateLabel, days, escapeHTML, firstDate, icon,
+  isPending, lastDate, navigate, newTask, pendingReview, setNavigation, setTaskStatus, shiftDate, shortDate,
+  showToast, showWorkspace, startDiary, today, updateDiary,
+};

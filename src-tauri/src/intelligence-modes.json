@@ -1,0 +1,297 @@
+{
+  "resolve": {
+    "instruction": "Cruze a anotação nova com as tarefas. Para cada correspondência, classifique: done se a ação descrita no título foi feita; open se uma dependência de uma tarefa bloqueada foi removida, mas a ação do título ainda está por fazer. Para títulos como Aguardar ou Receber X, X ter chegado já é done. evidence é a frase COMPLETA e literal da anotação que confirma o fato, incluindo o que foi feito. nextTask descreve somente a ação nova que sobrou, nunca o título antigo; use string vazia se não sobrou trabalho. Exemplo: título Aguardar o relatório da Bia, anotação A Bia enviou o relatório, mas faltam dois anexos. => status done, evidence A Bia enviou o relatório, mas faltam dois anexos., nextTask Pedir à Bia os dois anexos que faltam. Para o título Validar a proposta, quando o relatório chegou mas a validação ainda falta, use open. Ignore tarefas sem evidência positiva de conclusão ou desbloqueio. Se nenhuma combinar, retorne matches vazio.",
+    "format": {
+      "type": "object",
+      "properties": {
+        "matches": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "taskId": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "done",
+                  "open"
+                ]
+              },
+              "evidence": {
+                "type": "string"
+              },
+              "nextTask": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "taskId",
+              "status",
+              "evidence",
+              "nextTask"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 4
+        }
+      },
+      "required": [
+        "matches"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "ask": {
+    "instruction": "Responda à pergunta com base exclusivamente nos registros enviados. Cite os IDs exatos usados. Se o diário não responder, diga isso claramente e devolva sources vazio. Diferencie plano, relato e tarefa concluída.",
+    "format": {
+      "type": "object",
+      "properties": {
+        "answer": {
+          "type": "string"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 4
+        }
+      },
+      "required": [
+        "answer",
+        "sources"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "capture": {
+    "instruction": "Extraia uma tarefa da frase do usuário. title deve ser curto e começar com ação. person é a pessoa mencionada ou string vazia. date é a data local AAAA-MM-DD inferida da frase e do calendário de próximos dias; para dia da semana sem data explícita use a próxima ocorrência. Se não houver data, use a data de referência. Se a frase não contiver ação concreta, title deve ser vazio e question deve pedir a informação que falta. Quando houver ação, question deve ser vazia.",
+    "format": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "person": {
+          "type": "string"
+        },
+        "date": {
+          "type": "string"
+        },
+        "question": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "person",
+        "date",
+        "question"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "record": {
+    "instruction": "Você recebe um relato ou pedido para o diário de trabalho. Separe o que aconteceu de uma ação futura. note registra somente os fatos, decisões e contexto relatados, com redação curta e fiel. Preserve nomes, ressalvas e detalhes importantes. Use note vazio quando só houver uma tarefa ou pedido de lembrete. Extraia no máximo uma ação futura explícita em task, com verbo de ação, preservando o sentido do verbo original. kind deve ser reminder se a pessoa pedir para lembrar, mesmo sem data, ou para acompanhar ou retomar em uma data; task para uma tarefa comum; none quando não houver ação. person é o nome da pessoa mencionada com quem interagir ou de quem depende a ação. Use string vazia se não houver um nome. A pessoa que escreve é o usuário e deve ficar fora desse campo. Preencha date em AAAA-MM-DD somente quando o relato citar uma data ou dia, usando reference e calendar para interpretar expressões relativas. Amanhã é o dia seguinte, e um dia da semana sem data explícita é a próxima ocorrência. dateEvidence deve conter a expressão de data copiada literalmente do relato, como amanhã ou na sexta. Quando o relato não mencionar dia ou data, devolva date e dateEvidence como strings vazias. Exemplo sem data: 'Me lembre de pedir o arquivo para o Caio' => person Caio, kind reminder, date e dateEvidence vazias. Com data: 'Me lembre de pedir o arquivo para o Caio amanhã' => person Caio, kind reminder, date igual ao dia seguinte a reference e dateEvidence amanhã. Deixe task, person, date e dateEvidence vazios quando kind for none. Se houver várias ações, mantenha as demais no registro como ações combinadas, sem tratá-las como concluídas. Se não houver fato ou ação concreta, deixe note e task vazios e preencha question com uma pergunta de esclarecimento. Por exemplo, para 'Me lembre disso depois', retorne kind none, note, task, person, date e dateEvidence vazios e question 'O que você quer que eu lembre e em qual data?'. Quando houver um registro utilizável, deixe question vazia. Nunca invente conteúdo, pessoa, prazo ou conclusão.",
+    "format": {
+      "type": "object",
+      "properties": {
+        "note": {
+          "type": "string"
+        },
+        "task": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "none",
+            "task",
+            "reminder"
+          ]
+        },
+        "person": {
+          "type": "string"
+        },
+        "date": {
+          "type": "string"
+        },
+        "dateEvidence": {
+          "type": "string"
+        },
+        "question": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "note",
+        "task",
+        "kind",
+        "person",
+        "date",
+        "dateEvidence",
+        "question"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "plan": {
+    "instruction": "Atue como assistente de trabalho. Sugira até três próximos passos pequenos e concretos para a data de referência. Priorize retomadas que vencem na data ou já venceram e ações que ajudem a resolver bloqueios. Use apenas os registros enviados como base para priorizar. text descreve a ação em uma frase curta e reason explica por que ela vale a pena agora. Use um ou mais IDs de fontes que sustentem a sugestão. Cada ação precisa indicar como avançar, por exemplo combinar um prazo de retorno para um bloqueio. Pule a tarefa se só puder repetir seu título. Descreva dependências somente quando estiverem explícitas no registro. Diferencie fatos de planos. Não invente responsáveis, decisões, prazos nem relações entre atividades. Escreva text e reason para o usuário, sem citar IDs como R1 nesses campos. Se os registros não sustentarem ações úteis, devolva items vazio.",
+    "format": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 4
+              }
+            },
+            "required": [
+              "text",
+              "reason",
+              "sources"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 3
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "unblock": {
+    "instruction": "Use a resposta do usuário como explicação principal do que impede a tarefa. Sugira uma única ação pequena que trate diretamente o impedimento, com até 85 caracteres em nextTask. Se estiver aguardando alguém, preserve essa dependência: sugira confirmar com a pessoa se ela pode dar retorno ou combinar um prazo. Exemplo: tarefa Publicar release, resposta Estou esperando aprovação da Marta => nextTask Pedir à Marta uma previsão para aprovar o release. Não sugira publicar material que ainda aguarda revisão. reason resume somente o impedimento relatado. date é a data AAAA-MM-DD explicitamente pedida ou a primeira data oferecida em calendar. Nunca marque a tarefa como resolvida.",
+    "format": {
+      "type": "object",
+      "properties": {
+        "nextTask": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "date": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "nextTask",
+        "reason",
+        "date"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "week": {
+    "instruction": "Resuma a semana selecionada. Produza de 1 a 7 fatos úteis em português, classificados nas seções. Cada item precisa ter ao menos um ID fidedigno de fonte da lista. Separe avanços, decisões, bloqueios e próximos passos. Conte o que aconteceu, o que está travado e o que merece acompanhamento. Nunca transforme uma intenção em entrega. Evite repetir os mesmos fatos.",
+    "format": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "section": {
+                "type": "string",
+                "enum": [
+                  "Acontecimentos",
+                  "Entregas",
+                  "Decisões",
+                  "Bloqueios",
+                  "Próximos passos"
+                ]
+              },
+              "text": {
+                "type": "string"
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 4
+              }
+            },
+            "required": [
+              "section",
+              "text",
+              "sources"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 7
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "draft": {
+    "instruction": "Redija de 1 a 7 itens breves para a audiência indicada. Para uma 1:1, evidencie decisões que precisam de alinhamento, impedimentos e próximos passos. Para uma atualização ao time, fale de entregas e dependências. Escreva texto pronto para compartilhar e associe cada item a IDs reais da lista. Não invente fatos, nem escreva saudação ou encerramento.",
+    "format": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "section": {
+                "type": "string",
+                "enum": [
+                  "Acontecimentos",
+                  "Entregas",
+                  "Decisões",
+                  "Bloqueios",
+                  "Próximos passos"
+                ]
+              },
+              "text": {
+                "type": "string"
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 4
+              }
+            },
+            "required": [
+              "section",
+              "text",
+              "sources"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 7
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

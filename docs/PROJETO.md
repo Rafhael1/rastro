@@ -1,0 +1,137 @@
+# Rastro
+
+Rastro é um diário pessoal de trabalho com IA. Ele ajuda a registrar acontecimentos, decisões e tarefas ao longo do dia, recuperar o contexto das pendências no próximo dia de trabalho e preparar atualizações a partir do próprio diário.
+
+A experiência central é simples. Você escreve no diário, revisa o que vale guardar no fechamento e retoma cada pendência com a pergunta e a anotação que explicam sua origem. A interface é em português brasileiro e foi implementada em HTML, CSS e JavaScript puro. A POC web e o aplicativo macOS compartilham essa interface.
+
+## Fluxo de uso
+
+1. **Durante o dia**, escreva nas anotações e acompanhe as tarefas na tela principal. Abra **Assistente de trabalho** para transformar um relato em anotação e, quando houver uma ação explícita, em tarefa ou lembrete. Revise o texto, a data e os itens antes de salvar. Use **Bloqueada** para registrar um impedimento e, se houver, seu motivo.
+2. **Em Fechar o dia**, revise as sugestões de decisões, tarefas e bloqueios. Selecione o que vai guardar e defina quando revisar cada bloqueio. Você também pode confirmar o fechamento sem selecionar sugestões.
+3. **Abra Retomadas e lembretes** para ver os acompanhamentos agendados e retomar pendências anteriores. Você pode concluir, desbloquear, trazer uma tarefa de outro dia ou reagendar a revisão. Na **Assistente de trabalho**, use **Sugerir próximos passos** para pedir até três ações baseadas nas pendências e anotações recentes.
+4. **Em Inteligência**, consulte o histórico, gere um resumo semanal, capture tarefas em linguagem natural ou prepare um texto para compartilhar.
+
+## Funcionalidades planejadas e implementadas
+
+| Funcionalidade | Comportamento na versão atual |
+| --- | --- |
+| Diário por data | Anotações livres com salvamento automático, contagem de palavras e controles para ampliar o editor, inserir lista e horário. Em uma lista, Enter continua os marcadores e Enter em um item vazio encerra a lista. |
+| Histórico e calendário | Registros recentes, lista de datas com conteúdo, seletor de data e navegação entre dias. A referência de hoje é atualizada pela data do dispositivo. |
+| Tarefas do dia | Criar, editar, excluir e concluir tarefas. Uma tarefa tem título, etiqueta opcional e status. O seletor na própria lista muda o status e a caixa de conclusão permite concluir ou reabrir em um clique. O motivo do bloqueio e a data de revisão aparecem junto ao título quando disponíveis. |
+| Tarefas bloqueadas | Uma tarefa pode ser marcada como **Bloqueada** ao criar ou editar. O motivo é opcional. Desbloquear coloca a tarefa **Em aberto**. Concluir marca o trabalho como realizado. |
+| Fechamento do dia | Regras locais identificam decisões, tarefas e bloqueios nas anotações. O usuário pode fechar o dia com os registros que já tem e escolher quais sugestões salvar. Tarefas entram na lista do dia, decisões ficam no fechamento e bloqueios recebem data de retomada. Reabrir o fechamento mantém as sugestões já confirmadas fora da lista. |
+| Retomadas e lembretes | Mostra um cartão ativo e até dois itens adicionais. Prioriza revisões marcadas para a data aberta, inclusive lembretes criados para o próprio dia, depois revisões vencidas. Mostra a data, o motivo e o trecho de origem quando disponível. |
+| Reagendar retomada | Define uma nova data de revisão e retira a pendência da fila até essa data. A agenda funciona dentro do Rastro. |
+| Assistente de trabalho | Transforma um relato em nota revisável e extrai até uma tarefa ou lembrete. A nota fica no dia aberto. A tarefa fica na data confirmada, com o dia aberto como padrão quando o relato não indica data. Se a opção de lembrar estiver marcada, a tarefa entra na fila de retomada na data confirmada. |
+| Próximos passos do dia | Sugere até três ações, explica por que merecem atenção e oferece links para as anotações ou tarefas que serviram de base. |
+| Trazer para este dia | Cria uma tarefa no dia aberto e marca a original como **Reprogramada**. O histórico mantém a referência ao novo dia. Bloqueio, pessoa relacionada e fonte acompanham a tarefa quando aplicável. |
+| Detecção de resoluções com IA | Analisa a anotação do dia e procura evidência de conclusão ou desbloqueio em tarefas pendentes. Pode sugerir também uma tarefa de acompanhamento. Na POC web a análise roda após uma pausa na digitação ou pelo botão **Analisar anotações**. No macOS usa-se o botão. |
+| Perguntas para destravar | Após três adiamentos, a retomada pergunta o que impede o avanço. A ação **Pensar no próximo passo** também aparece em tarefas bloqueadas. A IA usa a resposta para propor uma tarefa curta e uma data, com confirmação antes de criar. |
+| Perguntar ao diário | A IA responde perguntas sobre acontecimentos, decisões, entregas e bloqueios. As respostas têm links para registros usados como fonte e abrem o trecho original quando ele ainda existe na anotação. Se faltam fontes, a interface informa que o diário é insuficiente para responder. |
+| Captura em linguagem natural | Uma frase como “Na sexta, cobrar o parecer do Bruno” vira uma proposta com título, pessoa relacionada e data. Os três campos podem ser revisados antes de salvar. |
+| Inteligência | Exibe semanas de segunda a domingo, indicadores de dias com atividade, entregas, decisões registradas e bloqueios, além da linha do tempo por data. Os indicadores e a linha do tempo são calculados a partir dos registros. |
+| Resumo semanal com IA | **Resumir com IA** organiza acontecimentos, entregas, decisões, bloqueios e próximos passos da semana selecionada. Cada item exibido aponta para pelo menos um registro do diário. |
+| Rascunhos de atualização | Gera rascunho para reunião 1:1 ou atualização ao time, com fontes e seleção de itens. O texto final pode ser editado e copiado. O usuário decide onde compartilhar. |
+| Interface responsiva | Na web, a navegação lateral vira uma gaveta em telas estreitas e a retomada ganha um atalho com a contagem de pendências. |
+| Paletas de cores | Em **Configurações → Aparência**, escolha Terracota (padrão), Oceano, Floresta ou Lavanda. A troca é imediata e a escolha é restaurada ao reabrir o Rastro. |
+
+### Exemplo ponta a ponta
+
+Você escreve “A validação depende da lista que a Ana vai enviar” e confirma o bloqueio no fechamento para o dia seguinte. A retomada pergunta “A Ana enviou a lista?” e mostra a frase original. Depois, você registra “A Ana mandou a lista, mas faltam dois nomes”. A análise pode propor concluir a espera pela lista e criar a tarefa de confirmar os nomes faltantes. Você revisa cada ação, edita o status ou a nova tarefa e decide o que aplicar.
+
+## Como a IA funciona
+
+| Modo | Uso | Resultado utilizado pela interface |
+| --- | --- | --- |
+| `resolve` | Analisar anotações e pendências | ID da tarefa, status proposto, trecho literal e eventual tarefa de acompanhamento. |
+| `unblock` | Pensar em um próximo passo | Próxima ação, motivo resumido e data sugerida. |
+| `ask` | Perguntar ao diário | Resposta com identificadores de fontes da consulta. |
+| `capture` | Capturar uma tarefa | Título, pessoa, data ou uma pergunta de esclarecimento. |
+| `record` | Preparar um registro de trabalho | Anotação, eventual tarefa ou lembrete com pessoa e data, ou pergunta de esclarecimento. |
+| `plan` | Sugerir próximos passos para o dia | Ações curtas com justificativa e identificadores de fonte. |
+| `week` | Resumir a semana | Itens classificados por seção com identificadores de fonte. |
+| `draft` | Preparar uma atualização | Itens para a audiência escolhida com identificadores de fonte. |
+
+A busca no diário seleciona até 24 registros por relevância textual. O resumo e o rascunho usam até 28 registros distribuídos entre os dias da semana. A análise de resoluções prioriza até 24 pendências e usa um trecho recente da anotação do dia. As sugestões do dia usam até 24 fontes, entre tarefas que já podem ser retomadas e registros dos últimos sete dias até a data aberta. A captura envia apenas o relato digitado e a referência de calendário.
+
+A interface valida IDs de fontes, datas e evidências antes de usar uma resposta. Na aplicação de uma sugestão, ela confere se a tarefa e o trecho de origem ainda correspondem ao que foi analisado. O modelo propõe mudanças. A confirmação do usuário aplica as mudanças ao diário.
+
+## Ambientes e dados
+
+| | POC web | Aplicativo macOS |
+| --- | --- | --- |
+| Entrada | `node server.mjs` em `127.0.0.1:8765` por padrão. | Tauri 2 e Vite. O servidor de desenvolvimento do frontend usa a porta `1420`. |
+| Persistência | `localStorage`, chave `rastro.diario.v1`, vinculada à origem e ao perfil do navegador. Em um perfil novo, carrega dados de exemplo. | SQLite local no diretório de dados do aplicativo, arquivo `rastro.sqlite3`. Um banco novo começa vazio. |
+| IA | Node encaminha `POST /api/intelligence` ao Ollama local em `127.0.0.1:11434`. Modelo padrão `qwen3.5:9b`. | O comando Rust `run_intelligence` usa a API Responses da OpenAI. O usuário escolhe o modelo em **Configurações**. O padrão é `gpt-6-luna`. O seletor também oferece `gpt-5.4-mini` e `gpt-5.4-nano`. Perfis com um modelo retirado da lista passam a usar Luna. |
+| Privacidade | O diário e as solicitações enviadas ao modelo local ficam no dispositivo. | O diário fica no SQLite local. Ações de IA enviam o contexto selecionado à OpenAI, com `store: false` na solicitação. |
+| Configuração | `RASTRO_PORT` e `RASTRO_MODEL`. | Perfil da OpenAI em **Configurações**, com chave de projeto e modelo guardados no Chaves do macOS. |
+
+Os ambientes têm armazenamento independente. No macOS, o caminho de dados padrão é `~/Library/Application Support/com.rafhael.rastro/rastro.sqlite3`. Para migrar da POC, salve o valor de `rastro.diario.v1` em um arquivo JSON e use **Histórico → Importar diário da POC** enquanto o banco estiver vazio. O banco aplica a importação e os lotes de edição em transações. O botão **Tentar salvar** aparece quando o salvamento falha.
+
+A paleta de cores usa a preferência `rastro.paleta` no `localStorage` do navegador ou do WebView do aplicativo macOS.
+
+### Contrato do diário
+
+- O diário é um objeto indexado por data local em `AAAA-MM-DD`. Cada dia contém `notes` e `tasks`. A confirmação do fechamento inclui `closing`, com uma lista vazia quando nenhuma sugestão foi aceita.
+- Uma tarefa tem ID hexadecimal de 32 caracteres, título, etiqueta e um dos estados `open`, `blocked`, `done` ou `moved`.
+- Metadados incluem a data de conclusão ou bloqueio, motivo, data de revisão, número de adiamentos, data de destino, pessoa relacionada e fonte com data e trecho. A interface também registra a data de desbloqueio em `unblockedOn`.
+- Os itens de fechamento têm tipo `decision`, `task` ou `blocker` e o texto revisado. No SQLite, `days` guarda a confirmação do fechamento, enquanto `closing_items` guarda os itens escolhidos em ordem. A migração preserva como confirmados os fechamentos que já tinham itens gravados.
+
+## Mapa do código
+
+| Arquivo | Responsabilidade |
+| --- | --- |
+| [`index.html`](../index.html) e [`styles.css`](../styles.css) | Interface compartilhada, navegação, diálogos, responsividade e estilos. |
+| [`app.js`](../app.js) | Datas, notas, operações de tarefas, fechamento, fila de retomada e navegação entre vistas. |
+| [`intelligence.js`](../intelligence.js) | Catálogo de fontes, seleção de contexto, interface da Central e revisão e aplicação das propostas. |
+| [`browser-entry.js`](../browser-entry.js) e [`browser-runtime.js`](../browser-runtime.js) | Inicialização web, agendamento da análise local, armazenamento do navegador e cliente de IA. |
+| [`server.mjs`](../server.mjs) | Servidor web local, rotas de assets, envio ao Ollama e validação com os mesmos esquemas de IA usados no macOS. |
+| [`src/main.ts`](../src/main.ts) e [`src/desktop.ts`](../src/desktop.ts) | Inicialização Tauri, ponte IPC, salvamento e invocação da IA. |
+| [`src-tauri/src/diary.rs`](../src-tauri/src/diary.rs) e [migração inicial](../src-tauri/migrations/001_initial.sql) | Contrato Rust, persistência SQLite, migração e importação. |
+| [`src-tauri/src/intelligence.rs`](../src-tauri/src/intelligence.rs) e [esquemas](../src-tauri/src/intelligence-modes.json) | Cliente da OpenAI, instruções e respostas estruturadas do macOS. |
+| [`src/settings.ts`](../src/settings.ts) e [`src-tauri/src/openai_profile.rs`](../src-tauri/src/openai_profile.rs) | Tela de configurações, seleção de modelo e armazenamento do perfil da OpenAI no Chaves. |
+| [`src-tauri/tauri.conf.json`](../src-tauri/tauri.conf.json) | Janela, CSP e empacotamento macOS em `.app` e `.dmg`, com macOS 14 como mínimo configurado. |
+
+## Executar e validar
+
+### POC web
+
+Com Node.js 22 ou mais recente e Ollama instalado, inicie o Ollama em um terminal caso ele esteja desligado. Em outro terminal, execute os comandos abaixo e abra [o Rastro local](http://127.0.0.1:8765).
+
+```sh
+ollama pull qwen3.5:9b
+node server.mjs
+```
+
+O servidor aceita requisições para `127.0.0.1` ou `localhost` na porta configurada. Mantenha o mesmo endereço para acessar o diário salvo no navegador.
+
+### Aplicativo macOS
+
+Com as ferramentas Rust e macOS disponíveis, instale as dependências e inicie o aplicativo. Abra **Configurações**, selecione o modelo e informe uma chave de API de projeto. A chave salva fica no Chaves do macOS. A tela recebe o modelo e o estado da configuração.
+
+O Rastro lê o perfil do Chaves no primeiro acesso e mantém o resultado na memória do processo enquanto o aplicativo está aberto. As ações de IA, o teste de conexão e as configurações usam o mesmo perfil nessa sessão. Depois que uma troca ou remoção de chave é salva no Chaves, o perfil em memória é atualizado. Ao instalar um novo build local, o macOS pode pedir autorização novamente.
+
+```sh
+npm ci
+npm run dev
+```
+
+`npm run build` produz o pacote nativo. `npm run build:web` gera os assets Vite destinados ao Tauri. Para a POC de navegador com Ollama, use o servidor Node descrito acima.
+
+### Verificações úteis
+
+- `npm run check` verifica a tipagem e `npm run build:web` compila o frontend Tauri.
+- `cargo test --locked --manifest-path src-tauri/Cargo.toml` cobre o contrato da API de IA e a integridade dos lotes de gravação.
+- Teste a jornada web com dados de exemplo. Crie um bloqueio, defina quando retomar, avance a data, registre a resolução, revise as ações, consulte uma fonte e recarregue para conferir o estado persistido.
+- Na assistente, registre um fato junto com um lembrete para amanhã. Confira a anotação no dia de origem, a tarefa e o lembrete na data prevista após recarregar, e o link de uma sugestão para o registro usado. Teste também um relato sem detalhes ou uma data sem registros.
+- Para mudanças na Central, confira uma semana sem dados, uma semana com registros e a navegação por fonte em tela estreita. Para mudanças de armazenamento, teste também um registro criado antes da alteração.
+
+A checagem de tipos, o build do frontend e os testes Rust passaram. O WebView nativo foi testado com uma anotação e uma tarefa fictícias, abertura da Central, tratamento de chave ausente e recarga dos dados após reabrir. O teste autenticado com a OpenAI depende de uma chave válida. O botão **Testar conexão** usa a mesma API das ações de IA com um texto fixo, sem acessar o diário. Os fluxos de IA web foram exercitados com o Ollama local na implementação da POC.
+
+## Limites atuais e pontos em aberto
+
+- **Histórico de mudanças.** A Central deriva resultados do estado salvo e das datas registradas na tarefa. Ela ainda não mantém uma trilha completa de todas as transições nem uma análise de bloqueios recorrentes entre semanas.
+- **Consulta ao diário.** Cada pergunta é independente. A busca é textual e limitada aos registros selecionados para a resposta.
+- **Saídas geradas.** Respostas, resumos e rascunhos são exibidos na sessão. Tarefas, notas e itens confirmados do fechamento são persistidos. Salvar ou versionar os textos gerados permanece em aberto.
+- **Retomada na data combinada.** A revisão aparece ao abrir o dia no Rastro. Notificações do sistema estão fora do escopo atual.
+- **Adoção.** Contas, sincronização entre dispositivos, publicação e distribuição do aplicativo ficaram fora do escopo definido até aqui.
