@@ -7,6 +7,7 @@ type Task = {
   id: string;
   title: string;
   category: string;
+  project?: string;
   status: 'open' | 'blocked' | 'done' | 'moved';
   completedOn?: DateKey | null;
   blockedOn?: DateKey | null;

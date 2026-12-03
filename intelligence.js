@@ -39,7 +39,7 @@ function statusMessage(target, message, state = '') {
   target.innerHTML = '<p class="intel-message" data-state="' + state + '">' + escapeHTML(message) + '</p>';
 }
 
-function sourceCatalog(start = firstDate, end = lastDate) {
+function sourceCatalog(start = firstDate, end = lastDate, forChat = false) {
   const sources = [];
   const seen = new Set();
   function add(date, eventDate, section, text, quote = '', taskId = '') {
@@ -59,23 +59,25 @@ function sourceCatalog(start = firstDate, end = lastDate) {
     for (const task of day.tasks) {
       const reference = task.source?.date ?? date;
       const quote = task.source?.text ?? '';
-      const person = task.person ? ' · Pessoa relacionada: ' + task.person : '';
+      const context = (task.person ? ' · Pessoa relacionada: ' + task.person : '')
+        + (forChat && task.project ? ' · Projeto: ' + task.project : '')
+        + (forChat && task.category ? ' · Assunto: ' + task.category : '');
       if (task.status === 'moved') continue;
-      if (task.status === 'done') add(reference, task.completedOn ?? date, 'Entregas', 'Concluída: ' + task.title + person, quote, task.id);
+      if (task.status === 'done') add(reference, task.completedOn ?? date, 'Entregas', 'Concluída: ' + task.title + context, quote, task.id);
       if (task.blockedOn || task.status === 'blocked') {
         const reason = task.blockerReason ? ' · Motivo: ' + task.blockerReason : '';
         const review = task.reviewOn ? ' · Retomar em ' + task.reviewOn : '';
         const blockedDate = task.blockedOn ?? date;
         const resolved = task.unblockedOn ? ' · Resolvida em ' + task.unblockedOn : '';
         if (task.status === 'blocked' && blockedDate < start && today >= start && today <= end) {
-          add(reference, today, 'Bloqueios', 'Continua bloqueada: ' + task.title + person + reason + review, quote, task.id);
+          add(reference, today, 'Bloqueios', 'Continua bloqueada: ' + task.title + context + reason + review, quote, task.id);
         } else {
-          add(reference, blockedDate, 'Bloqueios', 'Bloqueio registrado: ' + task.title + person + reason + review + resolved, quote, task.id);
+          add(reference, blockedDate, 'Bloqueios', 'Bloqueio registrado: ' + task.title + context + reason + review + resolved, quote, task.id);
         }
       }
       if (task.status === 'open') {
         const review = task.reviewOn ? ' · Retomar em ' + task.reviewOn : '';
-        add(reference, task.unblockedOn ?? date, 'Próximos passos', (task.unblockedOn ? 'Desbloqueada, em aberto: ' : 'Em aberto: ') + task.title + person + review, quote, task.id);
+        add(reference, task.unblockedOn ?? date, 'Próximos passos', (task.unblockedOn ? 'Desbloqueada, em aberto: ' : 'Em aberto: ') + task.title + context + review, quote, task.id);
       }
     }
   }
@@ -86,7 +88,7 @@ function relevantSources(question) {
   const normalize = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   const terms = [...new Set(normalize(question).match(/[\p{L}\d]{4,}/gu) ?? [])];
   const score = ({ text }) => terms.filter((term) => normalize(text).includes(term)).length;
-  return sourceCatalog().sort((a, b) => score(b) - score(a)).slice(0, 24);
+  return sourceCatalog(firstDate, lastDate, true).sort((a, b) => score(b) - score(a)).slice(0, 24);
 }
 
 function sourcePayload(sources) {

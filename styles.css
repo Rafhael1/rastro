@@ -306,9 +306,18 @@ h2 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -.025em; }
 .task-name { font-size: 14px; overflow-wrap: anywhere; }
 .task-row.done .task-name { color: var(--dim); text-decoration: line-through; text-decoration-color: #777780; }
 .task-row.moved .task-name { color: var(--muted); }
-.task-tag { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #beb8ce; background: #292732; border: 1px solid #3a3545; font-size: 10px; padding: 3px 7px; border-radius: 5px; }
-.task-tag[data-tone='1'] { color: #a9c8dc; background: #252d38; border-color: #344457; }
-.task-tag[data-tone='2'] { color: #e0b097; background: #332822; border-color: #48362b; }
+.task-project, .task-subject { max-width: 100%; font-size: 10px; padding: 3px 7px; border: 1px solid; border-radius: 5px; }
+.task-project { color: var(--accent); background: var(--accent-surface); border-color: var(--accent-border); font-weight: 600; }
+.task-subject { color: #beb8ce; background: #292732; border-color: #3a3545; }
+.task-subject[data-tone='1'] { color: #a9c8dc; background: #252d38; border-color: #344457; }
+.task-subject[data-tone='2'] { color: #e0b097; background: #332822; border-color: #48362b; }
+.project-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; margin-top: 16px; }
+.project-filters label { display: block; margin-bottom: 6px; font-size: 12px; font-weight: 550; }
+.project-task-list li + li { border-top: 1px solid var(--line); }
+.project-task-link { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 7px 5px; width: 100%; border: 0; border-radius: var(--control-radius); background: transparent; text-align: left; }
+.project-task-link:hover { background: var(--surface); }
+.project-task-link time { color: var(--muted); font: 11px var(--mono); }
+.project-task-link svg { width: 14px; height: 14px; color: var(--accent); }
 .task-edit { margin-right: -6px; }
 .task-edit svg { width: 15px; height: 15px; }
 .empty-tasks { padding: 14px 0 0; color: var(--muted); font-size: 13px; }
