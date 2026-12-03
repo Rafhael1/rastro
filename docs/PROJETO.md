@@ -17,6 +17,7 @@ A experiência central é simples. Você escreve no diário, revisa o que vale g
 | Funcionalidade | Comportamento na versão atual |
 | --- | --- |
 | Diário por data | Anotações livres com salvamento automático, contagem de palavras e controles para ampliar o editor, inserir lista e horário. Em uma lista, Enter continua os marcadores e Enter em um item vazio encerra a lista. |
+| Anexos | Use **Anexar arquivos** nas anotações ou ao criar e editar uma tarefa. Cada arquivo pode ter até 2 MB. Clique no nome para visualizar imagens, PDFs e textos, ou use **Baixar arquivo** para qualquer formato. Os anexos das anotações são salvos com o dia. Nas tarefas, as alterações são aplicadas ao salvar a edição, e os anexos acompanham a tarefa quando ela é trazida para outro dia. |
 | Histórico e calendário | Registros recentes, lista de datas com conteúdo, seletor de data e navegação entre dias. A referência de hoje é atualizada pela data do dispositivo. |
 | Tarefas do dia | Criar, editar, excluir e concluir tarefas. Uma tarefa tem título, etiqueta opcional e status. O seletor na própria lista muda o status e a caixa de conclusão permite concluir ou reabrir em um clique. O motivo do bloqueio e a data de revisão aparecem junto ao título quando disponíveis. |
 | Tarefas bloqueadas | Uma tarefa pode ser marcada como **Bloqueada** ao criar ou editar. O motivo é opcional. Desbloquear coloca a tarefa **Em aberto**. Concluir marca o trabalho como realizado. |
@@ -69,12 +70,15 @@ A interface valida IDs de fontes, datas e evidências antes de usar uma resposta
 
 Os ambientes têm armazenamento independente. No macOS, o caminho de dados padrão é `~/Library/Application Support/com.rafhael.rastro/rastro.sqlite3`. Para migrar da POC, salve o valor de `rastro.diario.v1` em um arquivo JSON e use **Histórico → Importar diário da POC** enquanto o banco estiver vazio. O banco aplica a importação e os lotes de edição em transações. O botão **Tentar salvar** aparece quando o salvamento falha.
 
+Os anexos ficam no armazenamento local do diário e são incluídos na importação. Na POC, eles compartilham a cota de armazenamento do navegador com as anotações e tarefas. As ações de IA usam apenas os campos textuais selecionados pelo fluxo, sem incluir os anexos.
+
 A paleta de cores usa a preferência `rastro.paleta` no `localStorage` do navegador ou do WebView do aplicativo desktop.
 
 ### Contrato do diário
 
 - O diário é um objeto indexado por data local em `AAAA-MM-DD`. Cada dia contém `notes` e `tasks`. A confirmação do fechamento inclui `closing`, com uma lista vazia quando nenhuma sugestão foi aceita.
 - Uma tarefa tem ID hexadecimal de 32 caracteres, título, etiqueta e um dos estados `open`, `blocked`, `done` ou `moved`.
+- Cada dia e cada tarefa podem ter `attachments`, uma lista de arquivos com nome, tipo MIME e conteúdo em Base64. A migração do SQLite inicializa os anexos das anotações como lista vazia.
 - Metadados incluem a data de conclusão ou bloqueio, motivo, data de revisão, número de adiamentos, data de destino, pessoa relacionada e fonte com data e trecho. A interface também registra a data de desbloqueio em `unblockedOn`.
 - Os itens de fechamento têm tipo `decision`, `task` ou `blocker` e o texto revisado. No SQLite, `days` guarda a confirmação do fechamento, enquanto `closing_items` guarda os itens escolhidos em ordem. A migração preserva como confirmados os fechamentos que já tinham itens gravados.
 

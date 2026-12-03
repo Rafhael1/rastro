@@ -9,6 +9,7 @@ const files = new Map([
   ['/', ['index.html', 'text/html']],
   ['/index.html', ['index.html', 'text/html']],
   ['/app.js', ['app.js', 'text/javascript']],
+  ['/attachments.js', ['attachments.js', 'text/javascript']],
   ['/intelligence.js', ['intelligence.js', 'text/javascript']],
   ['/src/main.ts', ['browser-entry.js', 'text/javascript']],
   ['/src/desktop', ['browser-runtime.js', 'text/javascript']],
@@ -99,7 +100,7 @@ createServer(async (request, response) => {
     json(response, 403, { error: 'Use o endereço local do Rastro.' });
     return;
   }
-  response.setHeader('Content-Security-Policy', "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  response.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' blob:; frame-src blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   response.setHeader('X-Content-Type-Options', 'nosniff');
   try {
     const path = request.url.split('?')[0];

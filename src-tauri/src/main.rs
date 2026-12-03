@@ -4,7 +4,7 @@ mod diary;
 mod intelligence;
 mod openai_profile;
 
-use tauri::Manager;
+use tauri::{webview::DownloadEvent, Manager, WebviewWindowBuilder};
 
 fn main() {
     tauri::Builder::default()
@@ -16,6 +16,17 @@ fn main() {
             app.manage(openai_profile::ProfileStore::new(
                 app.config().identifier.clone(),
             ));
+            WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
+                .on_download(|webview, event| match event {
+                    DownloadEvent::Requested { url, destination } => {
+                        url.scheme() == "blob"
+                            && webview.path().download_dir().is_ok_and(|directory| {
+                                destination.parent() == Some(directory.as_path())
+                            })
+                    }
+                    _ => true,
+                })
+                .build()?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
