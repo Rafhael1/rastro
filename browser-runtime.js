@@ -1,4 +1,5 @@
 import { newTask, shiftDate, today } from '/app.js';
+import { validAttachments } from '/attachments.js';
 
 const storageKey = 'rastro.diario.v1';
 
@@ -35,7 +36,7 @@ export function initializeStorage(diary, showStatus) {
       localStorage.setItem(storageKey, JSON.stringify(diary));
       showStatus('saved');
     } catch (error) {
-      showStatus('error');
+      showStatus(error.name === 'QuotaExceededError' ? 'full' : 'error');
       throw error;
     }
   }
@@ -50,7 +51,8 @@ export function initializeStorage(diary, showStatus) {
     async importFile(file) {
       const entries = JSON.parse(await file.text());
       if (!entries || Array.isArray(entries) || typeof entries !== 'object' || Object.entries(entries).some(([key, day]) =>
-        !/^\d{4}-\d{2}-\d{2}$/.test(key) || typeof day?.notes !== 'string' || !Array.isArray(day.tasks))) {
+        !/^\d{4}-\d{2}-\d{2}$/.test(key) || typeof day?.notes !== 'string' || !Array.isArray(day.tasks)
+        || !validAttachments(day.attachments) || day.tasks.some((task) => !task || !validAttachments(task.attachments)))) {
         throw new Error('Diário inválido.');
       }
       Object.assign(diary, entries);

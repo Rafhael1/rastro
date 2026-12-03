@@ -12,6 +12,8 @@ pub type Diary = BTreeMap<NaiveDate, Day>;
 pub struct Day {
     notes: String,
     tasks: Vec<Task>,
+    #[serde(default)]
+    attachments: Vec<Attachment>,
     #[serde(skip_serializing_if = "Option::is_none")]
     closing: Option<Vec<ClosingItem>>,
 }
@@ -33,6 +35,30 @@ struct Task {
     source: Option<Source>,
     question: Option<String>,
     person: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    attachments: Vec<Attachment>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct Attachment {
+    name: String,
+    #[serde(rename = "type")]
+    media_type: String,
+    data: String,
+}
+
+impl Attachment {
+    fn valid(&self) -> bool {
+        let data = self.data.as_bytes();
+        let unpadded = self.data.trim_end_matches('=').as_bytes();
+        !self.name.is_empty()
+            && data.len() % 4 == 0
+            && data.len() - unpadded.len() <= 2
+            && unpadded.len().saturating_mul(3) / 4 <= 2 * 1024 * 1024
+            && unpadded
+                .iter()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/'))
+    }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -68,7 +94,7 @@ impl Database {
         let migration = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let version =
             migration.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))?;
-        if version > 2 {
+        if version > 3 {
             return Err(rusqlite::Error::InvalidQuery);
         }
         if version == 0 {
@@ -77,6 +103,10 @@ impl Database {
         if version < 2 {
             migration.execute_batch(include_str!("../migrations/002_closing_confirmation.sql"))?;
             migration.pragma_update(None, "user_version", 2)?;
+        }
+        if version < 3 {
+            migration.execute_batch(include_str!("../migrations/003_attachments.sql"))?;
+            migration.pragma_update(None, "user_version", 3)?;
         }
         migration.commit()?;
         Ok(Self(Mutex::new(connection)))
@@ -98,12 +128,20 @@ impl Database {
             transaction.execute("DELETE FROM closing_items WHERE day = ?1", [&date])?;
         }
         for (date, entry) in changes {
+            if !entry
+                .attachments
+                .iter()
+                .chain(entry.tasks.iter().flat_map(|task| &task.attachments))
+                .all(Attachment::valid)
+            {
+                return Err("Anexo inválido.".into());
+            }
             let date = date.to_string();
             transaction.execute(
-                "INSERT INTO days (date, notes, closing_confirmed) VALUES (?1, ?2, ?3)
+                "INSERT INTO days (date, notes, closing_confirmed, attachments) VALUES (?1, ?2, ?3, ?4)
                  ON CONFLICT(date) DO UPDATE SET notes = excluded.notes,
-                     closing_confirmed = excluded.closing_confirmed",
-                params![date, entry.notes, entry.closing.is_some()],
+                     closing_confirmed = excluded.closing_confirmed, attachments = excluded.attachments",
+                params![date, entry.notes, entry.closing.is_some(), serde_json::to_string(&entry.attachments)?],
             )?;
             for (position, task) in entry.tasks.iter().enumerate() {
                 if task.id.len() != 32 || !task.id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
@@ -132,6 +170,7 @@ impl Database {
         let data: String = connection.query_row(
             "SELECT json_group_object(date, json_patch(json_object(
                 'notes', notes,
+                'attachments', json(attachments),
                 'tasks', json((SELECT json_group_array(json(data) ORDER BY position) FROM tasks WHERE day = days.date))
              ), CASE WHEN closing_confirmed THEN json_object(
                 'closing', json((SELECT json_group_array(json_object('kind', kind, 'text', text) ORDER BY position)
@@ -169,6 +208,48 @@ pub fn import_diary(database: State<'_, Database>, entries: Diary) -> Result<(),
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn saves_imported_attachments_and_removes_them_with_their_record() {
+        let database = Database::open(Path::new(":memory:")).unwrap();
+        let attachment = json!({"name": "reuniao.txt", "type": "text/plain", "data": "T2zDoQ=="});
+        let date = "2026-12-01";
+        let entry = json!({
+            "notes": "",
+            "attachments": [&attachment],
+            "tasks": [{
+                "id": "a".repeat(32), "title": "Tarefa", "category": "", "status": "open",
+                "attachments": [&attachment]
+            }]
+        });
+        database
+            .write(
+                serde_json::from_value(json!({(date): entry})).unwrap(),
+                true,
+            )
+            .unwrap();
+        let loaded = database.read().unwrap();
+        assert_eq!(loaded[date]["attachments"], json!([&attachment]));
+        assert_eq!(
+            loaded[date]["tasks"][0]["attachments"],
+            json!([&attachment])
+        );
+
+        let invalid = json!({(date): {
+            "notes": "", "tasks": [], "attachments": [{"name": "a", "type": "", "data": "==="}]
+        }});
+        assert!(database
+            .write(serde_json::from_value(invalid).unwrap(), false)
+            .is_err());
+        assert_eq!(database.read().unwrap(), loaded);
+
+        let cleared = json!({(date): {"notes": "", "tasks": []}});
+        database
+            .write(serde_json::from_value(cleared).unwrap(), false)
+            .unwrap();
+        assert_eq!(database.read().unwrap()[date]["attachments"], json!([]));
+        assert_eq!(database.read().unwrap()[date]["tasks"], json!([]));
+    }
 
     #[test]
     fn distinguishes_open_days_from_confirmed_closings_after_migration() {

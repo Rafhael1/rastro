@@ -1,4 +1,5 @@
 import { initializeStorage } from './src/desktop';
+import { createAttachmentEditor, createAttachmentPreview } from './attachments.js';
 
 const $ = (id) => document.getElementById(id);
 const icon = (name) => `<svg aria-hidden="true"><use href="#${name}"/></svg>`;
@@ -37,6 +38,7 @@ let yesterday = shiftDate(today, -1);
 let tomorrow = shiftDate(today, 1);
 let activeDate = today;
 let editingTaskId = null;
+let taskDraft;
 let selectedReviewId = null;
 let waitingTask = null;
 let closingSuggestions = [];
@@ -77,10 +79,12 @@ const storage = initializeStorage(days, (status) => {
     saving: 'Salvando…',
     saved: 'Salvo neste dispositivo',
     error: 'Alterações pendentes',
+    full: 'Armazenamento cheio. Remova anexos para salvar.',
   };
-  $('save-status').dataset.state = status;
+  const failed = status === 'error' || status === 'full';
+  $('save-status').dataset.state = failed ? 'error' : status;
   $('save-status').querySelector('span').textContent = labels[status];
-  $('retry-save').hidden = status !== 'error';
+  $('retry-save').hidden = !failed;
 });
 
 function persist() {
@@ -103,6 +107,14 @@ function activeDay() {
   return days[activeDate] ??= { notes: '', tasks: [] };
 }
 
+const previewAttachment = createAttachmentPreview($('attachment-dialog'));
+const noteAttachments = createAttachmentEditor($('notes-attachments'), previewAttachment);
+const taskAttachments = createAttachmentEditor($('task-attachments'), previewAttachment);
+
+function hasRecord(day, notes = day.notes) {
+  return notes || day.tasks.length || day.closing || day.attachments?.length;
+}
+
 function dayName(key) {
   if (key === today) return 'Hoje';
   if (key === yesterday) return 'Ontem';
@@ -115,7 +127,7 @@ function escapeHTML(value) {
 }
 
 function renderRecent() {
-  const records = Object.keys(days).filter((key) => days[key].notes.trim() || days[key].tasks.length || days[key].closing);
+  const records = Object.keys(days).filter((key) => hasRecord(days[key], days[key].notes.trim()));
   const ordered = [...new Set([today, ...records])].sort().reverse();
   const renderLinks = (keys) => keys.map((key) => `
     <button class="recent-link" type="button" data-date="${escapeHTML(key)}" ${key === activeDate ? 'aria-current="date"' : ''}>
@@ -148,7 +160,7 @@ function renderTasks() {
   const summary = `${done} de ${total} ${total === 1 ? 'tarefa concluída' : 'tarefas concluídas'}`;
   $('task-summary').hidden = !total;
   $('task-summary').textContent = blocked ? `${summary} · ${blocked} ${blocked === 1 ? 'bloqueada' : 'bloqueadas'}` : summary;
-  $('task-list').innerHTML = tasks.map(({ id, title, category, status, movedTo, reviewOn, blockerReason, person }) => {
+  $('task-list').innerHTML = tasks.map(({ id, title, category, status, movedTo, reviewOn, blockerReason, person, attachments }) => {
     const safeTitle = escapeHTML(title);
     const tone = [...category.toLocaleLowerCase('pt-BR')].reduce((sum, char) => sum + char.codePointAt(0), 0) % 3;
     return `
@@ -161,6 +173,7 @@ function renderTasks() {
             ${person ? `<span>${escapeHTML(person)}</span>` : ''}
             ${isPending({ status }) && reviewOn ? `<span>Retomar em ${shortDate(reviewOn)}</span>` : ''}
             ${status === 'moved' ? `<span>Reprogramada para ${shortDate(movedTo)}</span>` : ''}
+            ${attachments?.length ? `<button type="button" class="attachment-count" data-action="attachments" aria-label="Anexos de ${safeTitle}">${icon('paperclip')} ${attachments.length} ${attachments.length === 1 ? 'anexo' : 'anexos'}</button>` : ''}
           </div>
           ${status === 'blocked' ? blockerReason
             ? `<span class="blocker-note">${escapeHTML(blockerReason)}</span>`
@@ -307,8 +320,12 @@ function renderClosingAction() {
 }
 
 function renderNotes() {
-  const notes = activeDay().notes;
-  if ($('notes').value !== notes) $('notes').value = notes;
+  const day = activeDay();
+  if ($('notes').value !== day.notes) $('notes').value = day.notes;
+  noteAttachments.show(day, () => {
+    persist();
+    renderRecent();
+  });
   renderWordCount();
 }
 
@@ -370,6 +387,8 @@ function showToast(message) {
 
 function editTask(task, focusField = 'task-title') {
   editingTaskId = task?.id ?? null;
+  taskDraft = { attachments: task?.attachments };
+  taskAttachments.show(taskDraft, () => {});
   $('task-dialog-title').textContent = task ? 'Editar tarefa' : 'Nova tarefa';
   $('task-title').value = task?.title ?? '';
   $('task-title').setCustomValidity('');
@@ -496,6 +515,7 @@ $('task-status').addEventListener('change', () => {
 $('task-title').addEventListener('input', () => $('task-title').setCustomValidity(''));
 $('task-form').addEventListener('submit', (event) => {
   event.preventDefault();
+  if (taskAttachments.pending) return;
   const title = $('task-title').value.trim();
   const category = $('task-category').value.trim();
   if (!title) {
@@ -506,6 +526,8 @@ $('task-form').addEventListener('submit', (event) => {
   const existingTask = activeDay().tasks.find((task) => task.id === editingTaskId);
   const task = existingTask ?? newTask(title, category);
   Object.assign(task, { title, category });
+  if (taskDraft.attachments?.length) task.attachments = taskDraft.attachments;
+  else delete task.attachments;
   if (task.status !== 'moved') setTaskStatus(task, $('task-status').value, activeDate, $('blocked-reason').value.trim());
   if (!existingTask) activeDay().tasks.push(task);
   $('task-dialog').close();
@@ -535,6 +557,11 @@ $('task-list').addEventListener('click', (event) => {
   if (!action) return;
   const task = activeDay().tasks.find((item) => item.id === action.closest('[data-id]').dataset.id);
   if (action.dataset.action !== 'toggle') {
+    if (action.dataset.action === 'attachments') {
+      editTask(task, 'task-title');
+      $('task-attachments').querySelector('.attachment-name').focus();
+      return;
+    }
     editTask(task, action.dataset.action === 'reason' ? 'blocked-reason' : 'task-title');
     return;
   }
@@ -620,6 +647,7 @@ $('assistant-content').addEventListener('click', (event) => {
     }
     if (task.source) carried.source = task.source;
     if (task.question) carried.question = task.question;
+    if (task.attachments) carried.attachments = task.attachments;
     activeDay().tasks.unshift(carried);
     task.status = 'moved';
     task.movedTo = activeDate;
@@ -650,7 +678,7 @@ $('review-shortcut').addEventListener('click', () => {
   $('assistant-heading').focus();
 });
 $('open-history').addEventListener('click', () => {
-  $('import-file').hidden = Object.values(days).some((entry) => entry.notes || entry.tasks.length || entry.closing);
+  $('import-file').hidden = Object.values(days).some((day) => hasRecord(day));
   $('import-status').textContent = '';
   $('history-dialog').showModal();
 });
