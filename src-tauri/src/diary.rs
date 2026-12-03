@@ -24,6 +24,8 @@ struct Task {
     id: String,
     title: String,
     category: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    project: Option<String>,
     status: TaskStatus,
     completed_on: Option<NaiveDate>,
     blocked_on: Option<NaiveDate>,
@@ -282,13 +284,15 @@ mod tests {
     #[test]
     fn preserves_task_order_and_rolls_back_a_failed_batch() {
         let database = Database::open(Path::new(":memory:")).unwrap();
-        let task = |id| json!({"id": id, "title": "Tarefa", "category": "", "status": "open", "unblockedOn": "2026-12-01"});
+        let task = |id| json!({"id": id, "title": "Tarefa", "category": "Validação", "status": "open", "unblockedOn": "2026-12-01"});
         let first = "a".repeat(32);
         let second = "b".repeat(32);
+        let mut classified = task(&second);
+        classified["project"] = json!("Novo onboarding");
         let original = json!({
             "2026-12-01": {
                 "notes": "Reunião",
-                "tasks": [task(&second), task(&first)],
+                "tasks": [classified, task(&first)],
                 "closing": [{"kind": "decision", "text": "Decidido"}]
             }
         });
@@ -297,6 +301,12 @@ mod tests {
             .unwrap();
         let saved = database.read().unwrap();
         assert_eq!(saved["2026-12-01"]["tasks"][0]["id"], second);
+        assert_eq!(
+            saved["2026-12-01"]["tasks"][0]["project"],
+            "Novo onboarding"
+        );
+        assert_eq!(saved["2026-12-01"]["tasks"][1]["category"], "Validação");
+        assert!(saved["2026-12-01"]["tasks"][1].get("project").is_none());
         assert_eq!(saved["2026-12-01"]["tasks"][0]["unblockedOn"], "2026-12-01");
         assert_eq!(saved["2026-12-01"]["closing"][0]["text"], "Decidido");
 

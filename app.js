@@ -152,6 +152,12 @@ function statusOptions(current) {
 
 $('task-status').innerHTML = statusOptions('open');
 
+function taskClassification({ project, category: subject }) {
+  const tone = [...subject.toLocaleLowerCase('pt-BR')].reduce((sum, char) => sum + char.codePointAt(0), 0) % 3;
+  return (project ? `<span class="task-project"><span class="sr-only">Projeto </span>${escapeHTML(project)}</span>` : '')
+    + (subject ? `<span class="task-subject" data-tone="${tone}"><span class="sr-only">Assunto </span>${escapeHTML(subject)}</span>` : '');
+}
+
 function renderTasks() {
   const { tasks } = activeDay();
   const done = tasks.filter((task) => task.status === 'done').length;
@@ -160,16 +166,16 @@ function renderTasks() {
   const summary = `${done} de ${total} ${total === 1 ? 'tarefa concluída' : 'tarefas concluídas'}`;
   $('task-summary').hidden = !total;
   $('task-summary').textContent = blocked ? `${summary} · ${blocked} ${blocked === 1 ? 'bloqueada' : 'bloqueadas'}` : summary;
-  $('task-list').innerHTML = tasks.map(({ id, title, category, status, movedTo, reviewOn, blockerReason, person, attachments }) => {
+  $('task-list').innerHTML = tasks.map((task) => {
+    const { id, title, status, movedTo, reviewOn, blockerReason, person, attachments } = task;
     const safeTitle = escapeHTML(title);
-    const tone = [...category.toLocaleLowerCase('pt-BR')].reduce((sum, char) => sum + char.codePointAt(0), 0) % 3;
     return `
       <li class="task-row ${escapeHTML(status)}" data-id="${escapeHTML(id)}">
         ${status === 'moved' ? `<span class="task-marker" role="img" aria-label="Reprogramada">${icon('return')}</span>` : `<button type="button" class="task-check" data-action="toggle" aria-label="Conclusão de ${safeTitle}" aria-pressed="${status === 'done'}"><span>${status === 'done' ? icon('check') : ''}</span></button>`}
         <div class="task-copy">
           <span class="task-name">${safeTitle}</span>
           <div class="task-meta">
-            ${category ? `<span class="task-tag" data-tone="${tone}">${escapeHTML(category)}</span>` : ''}
+            ${taskClassification(task)}
             ${person ? `<span>${escapeHTML(person)}</span>` : ''}
             ${isPending({ status }) && reviewOn ? `<span>Retomar em ${shortDate(reviewOn)}</span>` : ''}
             ${status === 'moved' ? `<span>Reprogramada para ${shortDate(movedTo)}</span>` : ''}
@@ -183,6 +189,47 @@ function renderTasks() {
         <button type="button" class="icon-button task-edit" data-action="edit" aria-label="Editar ${safeTitle}" title="Editar tarefa">${icon('pen')}</button>
       </li>`;
   }).join('') || '<li class="empty-tasks">Nenhuma tarefa neste dia.</li>';
+}
+
+function classificationKey(value = '') {
+  return value.toLocaleLowerCase('pt-BR');
+}
+
+function classificationOptions(tasks, field) {
+  const names = new Map();
+  for (const task of tasks) {
+    const name = task[field];
+    if (name && !names.has(classificationKey(name))) names.set(classificationKey(name), name);
+  }
+  return [...names.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+}
+
+function setClassificationFilter(filter, options, defaultLabel) {
+  const selected = filter.value;
+  filter.replaceChildren(new Option(defaultLabel, ''), ...options.map((name) => new Option(name, classificationKey(name))));
+  if (options.some((name) => classificationKey(name) === selected)) filter.value = selected;
+}
+
+function renderProjects() {
+  const entries = Object.keys(days).sort().reverse().flatMap((date) =>
+    days[date].tasks.filter((task) => task.project || task.category).map((task) => ({ date, task })));
+  const projectFilter = $('project-filter');
+  const subjectFilter = $('subject-filter');
+  setClassificationFilter(projectFilter, classificationOptions(entries.map(({ task }) => task), 'project'), 'Todos os projetos');
+  const projectEntries = entries.filter(({ task }) => !projectFilter.value || classificationKey(task.project) === projectFilter.value);
+  setClassificationFilter(subjectFilter, classificationOptions(projectEntries.map(({ task }) => task), 'category'), 'Todos os assuntos');
+  const results = projectEntries.filter(({ task }) => !subjectFilter.value || classificationKey(task.category) === subjectFilter.value);
+  $('project-task-count').textContent = `${results.length} ${results.length === 1 ? 'tarefa' : 'tarefas'}`;
+  $('project-task-list').innerHTML = results.map(({ date, task }) => `
+    <li>
+      <button class="project-task-link" type="button" data-date="${escapeHTML(date)}" data-task-id="${escapeHTML(task.id)}">
+        <span class="task-copy"><span class="task-name">${escapeHTML(task.title)}</span>
+          <span class="task-meta">${taskClassification(task)}<span>${statusLabels[task.status] ?? 'Reprogramada'}</span></span>
+        </span>
+        <time datetime="${escapeHTML(date)}">${dateFromKey(date).toLocaleDateString('pt-BR')}</time>
+        ${icon('right')}
+      </button>
+    </li>`).join('') || '<li class="empty-tasks">Nenhuma tarefa com projeto ou assunto.</li>';
 }
 
 function pendingReview(onDate = activeDate) {
@@ -217,6 +264,7 @@ function reviewPrompt(entry, others) {
       <div class="prompt-header">${reviewReason(entry)}</div>
       <h3 tabindex="-1">${escapeHTML(question)}</h3>
       ${task.source?.text.replace(/[.!?]+$/u, '') === task.title ? '' : `<p>${escapeHTML(task.title)}</p>`}
+      ${task.project || task.category ? `<div class="task-meta">${taskClassification(task)}</div>` : ''}
       ${task.source ? `<blockquote>${escapeHTML(task.source.text)}</blockquote>` : ''}
       ${task.status === 'blocked' && task.blockerReason && task.blockerReason !== task.source?.text ? `<p class="review-blocker">${escapeHTML(task.blockerReason)}</p>` : ''}
       <button class="source-link" type="button" data-review-source>${icon('book')} Ver anotação de ${shortDate(task.source?.date ?? key)}</button>
@@ -347,7 +395,7 @@ function renderDay() {
 function showWorkspace(view) {
   const settingsView = $('settings-view');
   const leavingSettings = view !== 'settings' && !settingsView.hidden;
-  for (const [name, navId] of [['diary', 'go-today'], ['intelligence', 'go-intelligence'], ['settings', 'open-settings']]) {
+  for (const [name, navId] of [['diary', 'go-today'], ['projects', 'go-projects'], ['intelligence', 'go-intelligence'], ['settings', 'open-settings']]) {
     const selected = view === name;
     $(name + '-view').hidden = !selected;
     const element = $(navId);
@@ -392,7 +440,11 @@ function editTask(task, focusField = 'task-title') {
   $('task-dialog-title').textContent = task ? 'Editar tarefa' : 'Nova tarefa';
   $('task-title').value = task?.title ?? '';
   $('task-title').setCustomValidity('');
-  $('task-category').value = task?.category ?? '';
+  $('task-project').value = task?.project ?? '';
+  $('task-subject').value = task?.category ?? '';
+  const tasks = Object.values(days).flatMap((day) => day.tasks);
+  $('task-projects').replaceChildren(...classificationOptions(tasks, 'project').map((name) => new Option('', name)));
+  renderSubjectSuggestions();
   $('task-details').hidden = task?.status === 'moved';
   $('task-status').value = task?.status === 'moved' ? 'open' : task?.status ?? 'open';
   $('blocked-reason').value = task?.status === 'blocked' ? task.blockerReason ?? '' : '';
@@ -401,6 +453,13 @@ function editTask(task, focusField = 'task-title') {
   $('save-task').textContent = task ? 'Salvar alterações' : 'Adicionar tarefa';
   $('task-dialog').showModal();
   $(focusField).focus();
+}
+
+function renderSubjectSuggestions() {
+  const project = classificationKey($('task-project').value.trim());
+  const tasks = Object.values(days).flatMap((day) => day.tasks)
+    .filter((task) => classificationKey(task.project) === project);
+  $('task-subjects').replaceChildren(...classificationOptions(tasks, 'category').map((name) => new Option('', name)));
 }
 
 function updateDiary(note = '') {
@@ -509,6 +568,7 @@ $('insert-bullet').addEventListener('click', () => {
 });
 $('insert-time').addEventListener('click', () => insertNote(`${clockFormat.format(new Date())} `));
 $('add-task').addEventListener('click', () => editTask());
+$('task-project').addEventListener('input', renderSubjectSuggestions);
 $('task-status').addEventListener('change', () => {
   $('task-blocked-fields').hidden = $('task-status').value !== 'blocked';
 });
@@ -517,7 +577,8 @@ $('task-form').addEventListener('submit', (event) => {
   event.preventDefault();
   if (taskAttachments.pending) return;
   const title = $('task-title').value.trim();
-  const category = $('task-category').value.trim();
+  const project = $('task-project').value.trim();
+  const category = $('task-subject').value.trim();
   if (!title) {
     $('task-title').setCustomValidity('Digite o nome da tarefa.');
     $('task-title').reportValidity();
@@ -526,6 +587,8 @@ $('task-form').addEventListener('submit', (event) => {
   const existingTask = activeDay().tasks.find((task) => task.id === editingTaskId);
   const task = existingTask ?? newTask(title, category);
   Object.assign(task, { title, category });
+  if (project) task.project = project;
+  else delete task.project;
   if (taskDraft.attachments?.length) task.attachments = taskDraft.attachments;
   else delete task.attachments;
   if (task.status !== 'moved') setTaskStatus(task, $('task-status').value, activeDate, $('blocked-reason').value.trim());
@@ -639,6 +702,7 @@ $('assistant-content').addEventListener('click', (event) => {
   }
   if (action === 'carry') {
     const carried = newTask(task.title, task.category, task.status);
+    if (task.project) carried.project = task.project;
     carried.deferrals = (task.deferrals ?? 0) + 1;
     if (task.person) carried.person = task.person;
     if (task.status === 'blocked') {
@@ -670,6 +734,17 @@ $('go-today').addEventListener('click', () => {
   navigate(today);
   if (fromDrawer) $('mobile-menu').focus();
 });
+$('go-projects').addEventListener('click', () => {
+  showWorkspace('projects');
+  renderProjects();
+  setNavigation(false);
+  $('projects-title').focus();
+});
+$('project-filter').addEventListener('change', renderProjects);
+$('subject-filter').addEventListener('change', renderProjects);
+document.addEventListener('rastro:change', () => {
+  if (!$('projects-view').hidden) renderProjects();
+});
 $('previous-day').addEventListener('click', () => navigate(shiftDate(activeDate, -1)));
 $('next-day').addEventListener('click', () => navigate(shiftDate(activeDate, 1)));
 $('go-tomorrow').addEventListener('click', () => navigate(shiftDate(activeDate, 1)));
@@ -690,6 +765,7 @@ $('import-diary').addEventListener('change', async (event) => {
   picker.disabled = true;
   try {
     await storage.importFile(file);
+    if (!$('projects-view').hidden) renderProjects();
     renderDay();
     $('import-file').hidden = true;
     $('import-status').textContent = 'Diário importado.';
@@ -738,7 +814,8 @@ document.addEventListener('click', (event) => {
     if (dialog) dialog.close();
     const focusTarget = $('nav-scrim').hidden ? $('open-calendar') : $('mobile-menu');
     navigate(link.dataset.date);
-    focusTarget.focus();
+    const taskEdit = link.dataset.taskId && $('task-list').querySelector(`[data-id="${CSS.escape(link.dataset.taskId)}"] .task-edit`);
+    (taskEdit || focusTarget).focus();
   }
   const close = event.target.closest('.close-dialog');
   if (close) close.closest('dialog').close();
