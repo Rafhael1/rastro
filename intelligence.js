@@ -155,7 +155,8 @@ function renderWeek() {
   const dates = [...new Set(sources.map(({ eventDate }) => eventDate))];
   $('week-timeline').innerHTML = dates.map((date) => {
     const entries = sources.filter(({ eventDate }) => eventDate === date);
-    return '<details class="timeline-day"><summary><span>' + dateLabel(date) + '</span><small>' + entries.length + ' ' + (entries.length === 1 ? 'registro' : 'registros') + '</small></summary>'
+    return '<details class="timeline-day"><summary class="disclosure"><span>' + dateLabel(date) + '</span><small>' + entries.length + ' ' + (entries.length === 1 ? 'registro' : 'registros') + '</small>'
+      + '<svg class="disclosure-chevron" aria-hidden="true"><use href="#right"/></svg></summary>'
       + '<ul>' + entries.map((entry) => '<li><small>' + entry.section + '</small><p>' + escapeHTML(entry.text) + '</p><div class="source-list">' + evidenceButtons(sources, [entry.id]) + '</div></li>').join('') + '</ul></details>';
   }).join('');
   if (!sources.length) statusMessage($('week-timeline'), 'Nenhum registro nesta semana.');
