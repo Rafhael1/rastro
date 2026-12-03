@@ -34,7 +34,7 @@ A experiência central é simples. Você escreve no diário, revisa o que vale g
 | Resumo semanal com IA | **Resumir com IA** destaca até quatro acontecimentos da semana em tópicos curtos, por ordem de relevância. Cada item aponta para pelo menos um registro do diário. |
 | Rascunhos de atualização | Gera rascunho para reunião 1:1 ou atualização ao time, com fontes e seleção de itens. O texto final pode ser editado e copiado. O usuário decide onde compartilhar. |
 | Interface responsiva | Na web, a navegação lateral vira uma gaveta em telas estreitas e a retomada ganha um atalho com a contagem de pendências. |
-| Paletas de cores | Em **Configurações → Aparência**, escolha Terracota (padrão), Oceano, Floresta ou Lavanda. A troca é imediata e a escolha é restaurada ao reabrir o Rastro. |
+| Paletas de cores | Em **Configurações → Aparência**, escolha Terracota (padrão), Oceano, Floresta, Lavanda, Âmbar, Cereja, Petróleo ou Grafite. A troca é imediata e a escolha é restaurada ao reabrir o Rastro. |
 
 ### Exemplo ponta a ponta
 
