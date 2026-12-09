@@ -27,7 +27,7 @@ As versões para macOS usam assinatura ad hoc e são distribuídas sem notariza�
 
 No aplicativo desktop, abra **Configurações → Gerenciar OpenAI**, escolha um modelo e informe uma chave de API de projeto. Clique em **Testar conexão** e depois em **Salvar**. Os recursos de IA exigem conexão com a internet. [Criar uma chave de API](https://platform.openai.com/api-keys)
 
-O diário fica no arquivo `rastro.sqlite3` no diretório de dados do aplicativo. No macOS, ele fica em `~/Library/Application Support/com.rafhael.rastro/`. A chave da OpenAI fica no cofre de credenciais do sistema. Ao acionar um recurso de IA, o app envia à OpenAI o contexto selecionado para aquela ação. Você revisa as sugestões antes de aplicá-las ao diário.
+O diário e o perfil da OpenAI ficam no arquivo `rastro.sqlite3` no diretório de dados do aplicativo. No macOS, ele fica em `~/Library/Application Support/com.rafhael.rastro/`. A chave da OpenAI fica em texto simples no banco. Se você usava uma versão com o cofre do sistema, salve a chave novamente em **Configurações → Gerenciar OpenAI**. Ao acionar um recurso de IA, o app envia à OpenAI o contexto selecionado para aquela ação. Você revisa as sugestões antes de aplicá-las ao diário.
 
 Se você já usava a POC no navegador, consulte [como importar o diário](docs/PROJETO.md#ambientes-e-dados) para o aplicativo desktop.
 

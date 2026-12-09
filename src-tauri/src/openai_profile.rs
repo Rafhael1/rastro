@@ -1,14 +1,17 @@
-use std::sync::{Mutex, MutexGuard};
+use std::fs;
+use std::io::ErrorKind;
+use std::path::Path;
 
-use keyring::Entry;
+use rusqlite::{params, OptionalExtension, Row, TransactionBehavior};
+
+use crate::diary::Database;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
 pub const DEFAULT_MODEL: &str = "gpt-6-luna";
 const MODELS: [&str; 3] = [DEFAULT_MODEL, "gpt-5.4-mini", "gpt-5.4-nano"];
-const ACCOUNT: &str = "openai-profile";
 
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Deserialize)]
 pub struct Profile {
     #[serde(deserialize_with = "load_saved_model")]
     pub model: String,
@@ -42,111 +45,124 @@ impl From<Profile> for ProfileView {
     }
 }
 
-#[derive(Default)]
-struct ProfileSession(Option<Profile>);
-
-impl ProfileSession {
-    fn load(&mut self, read: impl FnOnce() -> Result<Profile, String>) -> Result<Profile, String> {
-        if let Some(profile) = &self.0 {
-            return Ok(profile.clone());
-        }
-        let profile = read()?;
-        self.0 = Some(profile.clone());
-        Ok(profile)
-    }
-
-    fn commit(
-        &mut self,
-        profile: Profile,
-        write: impl FnOnce(&Profile) -> Result<(), String>,
-    ) -> Result<Profile, String> {
-        write(&profile)?;
-        self.0 = Some(profile.clone());
-        Ok(profile)
-    }
-}
-
-pub struct ProfileStore {
-    service: String,
-    session: Mutex<ProfileSession>,
-}
-
-impl ProfileStore {
-    pub fn new(service: String) -> Self {
-        Self {
-            service,
-            session: Mutex::default(),
+impl Database {
+    pub fn migrate_openai_profile(&self, path: &Path) -> Result<(), String> {
+        let bytes = match fs::read(path) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+            Err(_) => return Err("Não foi possível ler openai-profile.json.".into()),
+        };
+        let profile: Profile = serde_json::from_slice(&bytes)
+            .map_err(|_| "openai-profile.json está inválido. Mova o arquivo e reabra o Rastro.")?;
+        self.connection()?
+            .execute(
+                "INSERT INTO openai_profile (id, model, api_key) VALUES (1, ?1, ?2)
+                 ON CONFLICT(id) DO NOTHING",
+                params![profile.model, profile.api_key],
+            )
+            .map_err(|_| "Não foi possível migrar o perfil local da OpenAI.")?;
+        match fs::remove_file(path) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+            Err(_) => Err("Não foi possível remover openai-profile.json após a migração.".into()),
         }
     }
 
-    fn session(&self) -> Result<MutexGuard<'_, ProfileSession>, String> {
-        self.session
-            .lock()
-            .map_err(|_| "Reabra o Rastro para acessar o perfil da OpenAI.".into())
-    }
-
-    pub fn load(&self) -> Result<Profile, String> {
-        self.session()?.load(|| self.read_keychain())
-    }
-
-    fn credential(&self) -> Result<Entry, String> {
-        Entry::new(&self.service, ACCOUNT)
-            .map_err(|_| "Não foi possível acessar o cofre de credenciais do sistema.".into())
-    }
-
-    fn read_keychain(&self) -> Result<Profile, String> {
-        match self.credential()?.get_secret() {
-            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| {
-                "Não foi possível ler o perfil da OpenAI no cofre de credenciais do sistema.".into()
-            }),
-            Err(keyring::Error::NoEntry) => Ok(Profile::default()),
-            Err(_) => Err("Não foi possível acessar o cofre de credenciais do sistema.".into()),
-        }
-    }
-
-    fn write_keychain(&self, profile: &Profile) -> Result<(), String> {
-        let bytes = serde_json::to_vec(profile)
-            .map_err(|_| "Não foi possível preparar o perfil da OpenAI.")?;
-        self.credential()?.set_secret(&bytes).map_err(|_| {
-            "Não foi possível salvar o perfil no cofre de credenciais do sistema.".into()
+    pub fn load_openai_profile(&self) -> Result<Profile, String> {
+        let profile = self
+            .connection()?
+            .query_row(
+                "SELECT model, api_key FROM openai_profile WHERE id = 1",
+                [],
+                read_profile,
+            )
+            .optional()
+            .map_err(|_| "Não foi possível ler o perfil da OpenAI no SQLite.")?
+            .unwrap_or_default();
+        Ok(Profile {
+            model: normalize_saved_model(profile.model)?,
+            api_key: profile.api_key,
         })
     }
 
-    pub fn draft(&self, model: String, api_key: Option<String>) -> Result<Profile, String> {
+    pub fn draft_openai_profile(
+        &self,
+        model: String,
+        api_key: Option<String>,
+    ) -> Result<Profile, String> {
         let model = validate_model(model)?;
         let api_key = match api_key {
             Some(key) => Some(validate_key(&key)?),
-            None => self.load()?.api_key,
+            None => self.load_openai_profile()?.api_key,
         };
         Ok(Profile { model, api_key })
     }
 
-    fn save(&self, model: String, api_key: Option<String>) -> Result<Profile, String> {
+    fn save_openai_profile(
+        &self,
+        model: String,
+        api_key: Option<String>,
+    ) -> Result<Profile, String> {
         let model = validate_model(model)?;
-        let mut session = self.session()?;
-        let api_key = match api_key {
-            Some(key) => Some(validate_key(&key)?),
-            None => session.load(|| self.read_keychain())?.api_key,
-        };
-        session.commit(Profile { model, api_key }, |profile| {
-            self.write_keychain(profile)
-        })
+        let api_key = api_key.as_deref().map(validate_key).transpose()?;
+        let error = "Não foi possível salvar o perfil da OpenAI no SQLite.";
+        let mut connection = self.connection()?;
+        let transaction = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|_| error)?;
+        let profile = transaction
+            .query_row(
+                "INSERT INTO openai_profile (id, model, api_key) VALUES (1, ?1, ?2)
+                 ON CONFLICT(id) DO UPDATE SET model = excluded.model,
+                     api_key = COALESCE(excluded.api_key, openai_profile.api_key)
+                 RETURNING model, api_key",
+                params![model, api_key],
+                read_profile,
+            )
+            .map_err(|_| error)?;
+        transaction.commit().map_err(|_| error)?;
+        Ok(profile)
     }
 
-    fn remove_key(&self) -> Result<Profile, String> {
-        let mut session = self.session()?;
-        let mut profile = session.load(|| self.read_keychain())?;
-        profile.api_key = None;
-        session.commit(profile, |profile| self.write_keychain(profile))
+    fn remove_openai_key(&self) -> Result<Profile, String> {
+        let error = "Não foi possível remover a chave da OpenAI do SQLite.";
+        let mut connection = self.connection()?;
+        let transaction = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|_| error)?;
+        let model = transaction
+            .query_row(
+                "UPDATE openai_profile SET api_key = NULL WHERE id = 1 RETURNING model",
+                [],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|_| error)?;
+        let model = normalize_saved_model(model.unwrap_or_else(|| DEFAULT_MODEL.into()))?;
+        transaction.commit().map_err(|_| error)?;
+        Ok(Profile {
+            model,
+            api_key: None,
+        })
     }
 }
 
+fn read_profile(row: &Row<'_>) -> rusqlite::Result<Profile> {
+    Ok(Profile {
+        model: row.get(0)?,
+        api_key: row.get(1)?,
+    })
+}
+
 fn load_saved_model<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
-    let model = String::deserialize(deserializer)?;
+    normalize_saved_model(String::deserialize(deserializer)?).map_err(serde::de::Error::custom)
+}
+
+fn normalize_saved_model(model: String) -> Result<String, String> {
     if ["gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-5.4"].contains(&model.as_str()) {
         return Ok(DEFAULT_MODEL.into());
     }
-    validate_model(model).map_err(serde::de::Error::custom)
+    validate_model(model)
 }
 
 fn validate_model(model: String) -> Result<String, String> {
@@ -171,22 +187,22 @@ fn validate_key(key: &str) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub async fn get_openai_profile(store: State<'_, ProfileStore>) -> Result<ProfileView, String> {
-    Ok(store.load()?.into())
+pub async fn get_openai_profile(database: State<'_, Database>) -> Result<ProfileView, String> {
+    Ok(database.load_openai_profile()?.into())
 }
 
 #[tauri::command]
 pub async fn save_openai_profile(
-    store: State<'_, ProfileStore>,
+    database: State<'_, Database>,
     model: String,
     api_key: Option<String>,
 ) -> Result<ProfileView, String> {
-    Ok(store.save(model, api_key)?.into())
+    Ok(database.save_openai_profile(model, api_key)?.into())
 }
 
 #[tauri::command]
-pub async fn remove_openai_key(store: State<'_, ProfileStore>) -> Result<ProfileView, String> {
-    Ok(store.remove_key()?.into())
+pub async fn remove_openai_key(database: State<'_, Database>) -> Result<ProfileView, String> {
+    Ok(database.remove_openai_key()?.into())
 }
 
 #[cfg(test)]
@@ -194,50 +210,75 @@ mod tests {
     use super::*;
 
     #[test]
-    fn shares_one_authorized_read_across_settings_and_ai() {
-        let store = ProfileStore::new("rastro-test-unused".into());
-        let mut session = store.session().unwrap();
-        assert!(session.load(|| Err("Acesso negado".into())).is_err());
-        session
-            .load(|| {
-                Ok(Profile {
-                    model: DEFAULT_MODEL.into(),
-                    api_key: Some("sk-proj-fixture".into()),
-                })
-            })
-            .unwrap();
-        drop(session);
+    fn saves_and_removes_the_key_across_restarts() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("rastro.sqlite3");
+        let database = Database::open(&path).unwrap();
+        let initial = database.load_openai_profile().unwrap();
+        assert_eq!(initial.model, DEFAULT_MODEL);
+        assert!(initial.api_key.is_none());
 
-        assert!(ProfileView::from(store.load().unwrap()).has_key);
+        database
+            .save_openai_profile(DEFAULT_MODEL.into(), Some("sk-proj-fixture".into()))
+            .unwrap();
+        drop(database);
+
+        let database = Database::open(&path).unwrap();
+        assert!(ProfileView::from(database.load_openai_profile().unwrap()).has_key);
+        database
+            .save_openai_profile("gpt-5.4-mini".into(), None)
+            .unwrap();
         assert_eq!(
-            store.load().unwrap().api_key.as_deref(),
-            Some("sk-proj-fixture")
-        );
-        assert_eq!(
-            store
-                .draft(DEFAULT_MODEL.into(), None)
+            database
+                .draft_openai_profile("gpt-5.4-mini".into(), None)
                 .unwrap()
                 .api_key
                 .as_deref(),
             Some("sk-proj-fixture")
         );
+
+        database.remove_openai_key().unwrap();
+        drop(database);
+
+        let profile = Database::open(&path)
+            .unwrap()
+            .load_openai_profile()
+            .unwrap();
+        assert_eq!(profile.model, "gpt-5.4-mini");
+        assert!(profile.api_key.is_none());
     }
 
     #[test]
-    fn updates_the_session_only_after_persisting_a_key_change() {
-        let mut session = ProfileSession::default();
-        let profile_with_key = Profile {
-            model: DEFAULT_MODEL.into(),
-            api_key: Some("sk-proj-fixture".into()),
-        };
-        session.commit(profile_with_key, |_| Ok(())).unwrap();
-        assert!(session
-            .commit(Profile::default(), |_| Err("Falha ao salvar".into()))
-            .is_err());
-        let read = || panic!("O perfil da sessão já está disponível");
-        assert!(session.load(read).unwrap().api_key.is_some());
-        session.commit(Profile::default(), |_| Ok(())).unwrap();
-        assert!(session.load(read).unwrap().api_key.is_none());
+    fn migrates_the_json_profile_once() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("openai-profile.json");
+        let json = r#"{"model":"gpt-5.4-nano","api_key":"sk-proj-fixture"}"#;
+        fs::write(&path, json).unwrap();
+        let database = Database::open(&directory.path().join("rastro.sqlite3")).unwrap();
+
+        database.migrate_openai_profile(&path).unwrap();
+        assert!(!path.exists());
+        let profile = database.load_openai_profile().unwrap();
+        assert_eq!(profile.model, "gpt-5.4-nano");
+        assert_eq!(profile.api_key.as_deref(), Some("sk-proj-fixture"));
+
+        database.remove_openai_key().unwrap();
+        fs::write(&path, json).unwrap();
+        database.migrate_openai_profile(&path).unwrap();
+        assert!(!path.exists());
+        assert!(database.load_openai_profile().unwrap().api_key.is_none());
+    }
+
+    #[test]
+    fn preserves_a_malformed_legacy_file_for_recovery() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("openai-profile.json");
+        fs::write(&path, "{").unwrap();
+        let database = Database::open(&directory.path().join("rastro.sqlite3")).unwrap();
+
+        assert!(database.migrate_openai_profile(&path).is_err());
+        assert!(path.exists());
+        assert!(database.load_openai_profile().unwrap().api_key.is_none());
     }
 
     #[test]
