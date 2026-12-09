@@ -67,9 +67,11 @@ A interface valida IDs de fontes, datas e evidências antes de usar uma resposta
 | Persistência | `localStorage`, chave `rastro.diario.v1`, vinculada à origem e ao perfil do navegador. Em um perfil novo, carrega dados de exemplo. | SQLite local no diretório de dados do aplicativo, arquivo `rastro.sqlite3`. Um banco novo começa vazio. |
 | IA | Node encaminha `POST /api/intelligence` ao Ollama local em `127.0.0.1:11434`. Modelo padrão `qwen3.5:9b`. | O comando Rust `run_intelligence` usa a API Responses da OpenAI. O usuário escolhe o modelo em **Configurações**. O padrão é `gpt-6-luna`. O seletor também oferece `gpt-5.4-mini` e `gpt-5.4-nano`. Perfis com um modelo retirado da lista passam a usar Luna. |
 | Privacidade | O diário e as solicitações enviadas ao modelo local ficam no dispositivo. | O diário fica no SQLite local. Ações de IA enviam o contexto selecionado à OpenAI, com `store: false` na solicitação. |
-| Configuração | `RASTRO_PORT` e `RASTRO_MODEL`. | Perfil da OpenAI em **Configurações**, com chave de projeto e modelo guardados no cofre de credenciais do sistema. |
+| Configuração | `RASTRO_PORT` e `RASTRO_MODEL`. | Perfil da OpenAI em **Configurações**, com chave de projeto e modelo guardados na tabela `openai_profile` de `rastro.sqlite3`. A chave fica em texto simples no banco. |
 
 Os ambientes têm armazenamento independente. No macOS, o caminho de dados padrão é `~/Library/Application Support/com.rafhael.rastro/rastro.sqlite3`. Para migrar da POC, salve o valor de `rastro.diario.v1` em um arquivo JSON e use **Histórico → Importar diário da POC** enquanto o banco estiver vazio. O banco aplica a importação e os lotes de edição em transações. O botão **Tentar salvar** aparece quando o salvamento falha.
+
+No macOS, o banco tem permissões de leitura e escrita para o proprietário. Se existir um `openai-profile.json` na pasta de dados, o Rastro migra o perfil ao abrir e remove o JSON após gravar no SQLite. Um perfil já salvo no banco tem prioridade. Se você usava uma versão com o cofre do sistema, salve a chave novamente em **Configurações → Gerenciar OpenAI**.
 
 Os anexos ficam no armazenamento local do diário e são incluídos na importação. Na POC, eles compartilham a cota de armazenamento do navegador com as anotações e tarefas. As ações de IA usam apenas os campos textuais selecionados pelo fluxo, sem incluir os anexos.
 

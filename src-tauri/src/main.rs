@@ -11,11 +11,24 @@ fn main() {
         .setup(|app| {
             let directory = app.path().app_data_dir()?;
             std::fs::create_dir_all(&directory)?;
-            app.manage(diary::Database::open(&directory.join("rastro.sqlite3"))?);
+            let path = directory.join("rastro.sqlite3");
+            #[cfg(unix)]
+            {
+                use std::fs::{OpenOptions, Permissions};
+                use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+
+                OpenOptions::new()
+                    .write(true)
+                    .create(true)
+                    .truncate(false)
+                    .mode(0o600)
+                    .open(&path)?
+                    .set_permissions(Permissions::from_mode(0o600))?;
+            }
+            let database = diary::Database::open(&path)?;
+            database.migrate_openai_profile(&directory.join("openai-profile.json"))?;
+            app.manage(database);
             app.manage(intelligence::Intelligence::new()?);
-            app.manage(openai_profile::ProfileStore::new(
-                app.config().identifier.clone(),
-            ));
             WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
                 .on_download(|webview, event| match event {
                     DownloadEvent::Requested { url, destination } => {

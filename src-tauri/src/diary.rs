@@ -1,4 +1,8 @@
-use std::{collections::BTreeMap, path::Path, sync::Mutex};
+use std::{
+    collections::BTreeMap,
+    path::Path,
+    sync::{Mutex, MutexGuard},
+};
 
 use chrono::NaiveDate;
 use rusqlite::{params, Connection, TransactionBehavior};
@@ -91,12 +95,16 @@ impl Database {
         Self::initialize(Connection::open(path)?)
     }
 
+    pub(crate) fn connection(&self) -> Result<MutexGuard<'_, Connection>, &'static str> {
+        self.0.lock().map_err(|_| "Conexão SQLite indisponível")
+    }
+
     fn initialize(mut connection: Connection) -> rusqlite::Result<Self> {
         connection.pragma_update(None, "foreign_keys", true)?;
         let migration = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let version =
             migration.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))?;
-        if version > 3 {
+        if version > 4 {
             return Err(rusqlite::Error::InvalidQuery);
         }
         if version == 0 {
@@ -110,12 +118,16 @@ impl Database {
             migration.execute_batch(include_str!("../migrations/003_attachments.sql"))?;
             migration.pragma_update(None, "user_version", 3)?;
         }
+        if version < 4 {
+            migration.execute_batch(include_str!("../migrations/004_openai_profile.sql"))?;
+            migration.pragma_update(None, "user_version", 4)?;
+        }
         migration.commit()?;
         Ok(Self(Mutex::new(connection)))
     }
 
     fn write(&self, changes: Diary, import: bool) -> Result<(), Box<dyn std::error::Error>> {
-        let mut connection = self.0.lock().map_err(|_| "Conexão SQLite indisponível")?;
+        let mut connection = self.connection()?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         if import
             && transaction.query_row("SELECT EXISTS(SELECT 1 FROM days)", [], |row| {
@@ -167,7 +179,7 @@ impl Database {
     }
 
     fn read(&self) -> Result<Value, Box<dyn std::error::Error>> {
-        let connection = self.0.lock().map_err(|_| "Conexão SQLite indisponível")?;
+        let connection = self.connection()?;
         // The ORDER BY clauses inside the aggregates preserve the editor's list order.
         let data: String = connection.query_row(
             "SELECT json_group_object(date, json_patch(json_object(
