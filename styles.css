@@ -142,7 +142,7 @@ button:disabled { cursor: default; opacity: .35; }
 svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .symbols { position: absolute; width: 0; height: 0; overflow: hidden; }
 
-:where(dialog input:not([type='checkbox']), .capture input:not([type='checkbox']), #openai-key, textarea:not(#notes), select) {
+:where(dialog input:not([type='checkbox']), .capture input:not([type='checkbox']), #openai-key, #decision-filter, textarea:not(#notes), select) {
   display: block;
   width: 100%;
   min-width: 0;
@@ -156,8 +156,8 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 }
 :is(input, textarea)::placeholder { color: var(--dim); opacity: 1; }
 :where(textarea:not(#notes)) { resize: vertical; }
-:where(dialog input:not([type='checkbox']), .capture input:not([type='checkbox']), #openai-key, textarea:not(#notes), select):hover:enabled { border-color: var(--field-hover-border); }
-:where(dialog input:not([type='checkbox']), .capture input:not([type='checkbox']), #openai-key, textarea:not(#notes), select):focus-visible {
+:where(dialog input:not([type='checkbox']), .capture input:not([type='checkbox']), #openai-key, #decision-filter, textarea:not(#notes), select):hover:enabled { border-color: var(--field-hover-border); }
+:where(dialog input:not([type='checkbox']), .capture input:not([type='checkbox']), #openai-key, #decision-filter, textarea:not(#notes), select):focus-visible {
   border-color: var(--accent);
   outline-offset: 2px;
 }
@@ -171,7 +171,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
   text-overflow: ellipsis;
 }
 .select-field select:disabled { cursor: default; }
-:where(dialog input:not([type='checkbox']), .capture input:not([type='checkbox']), #openai-key, textarea:not(#notes)):disabled,
+:where(dialog input:not([type='checkbox']), .capture input:not([type='checkbox']), #openai-key, #decision-filter, textarea:not(#notes)):disabled,
 .select-field:has(select:disabled) { opacity: .55; }
 .select-field::after {
   content: '';
@@ -317,6 +317,15 @@ h2 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -.025em; }
 .project-task-list li + li { border-top: 1px solid var(--line); }
 .project-task-link { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 7px 5px; width: 100%; border: 0; border-radius: var(--control-radius); background: transparent; text-align: left; }
 .project-task-link:hover { background: var(--surface); }
+.people-grid .section-heading > .button { margin-left: auto; }
+.closing-date.closing-context input { flex: 1; min-width: 180px; }
+.people-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; }
+#person-summary .intel-subheading small { color: var(--muted); font-weight: 400; }
+.decision-list { margin: 14px 0 0; padding: 0; list-style: none; }
+.decision-due { padding: 11px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); }
+.decision-due small { display: block; color: var(--muted); font-size: 11px; }
+.decision-due strong { display: block; margin-top: 3px; font-size: 13px; overflow-wrap: anywhere; }
+.decision-due p { margin: 5px 0 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .project-task-link time { color: var(--muted); font: 11px var(--mono); }
 .project-task-link svg { width: 14px; height: 14px; color: var(--accent); }
 .task-edit { margin-right: -6px; }
@@ -423,7 +432,7 @@ dialog label span, .capture label span { color: var(--muted); font-weight: 400; 
   #review-shortcut { display: inline-flex; }
   .day-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .editor textarea { min-height: 155px; font-size: 16px; }
-  :where(dialog input:not([type='checkbox']), .capture input:not([type='checkbox']), #openai-key, textarea:not(#notes), select) { font-size: 16px; }
+  :where(dialog input:not([type='checkbox']), .capture input:not([type='checkbox']), #openai-key, #decision-filter, textarea:not(#notes), select) { font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }

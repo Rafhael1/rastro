@@ -28,7 +28,7 @@ export type Diary = Record<DateKey, {
   notes: string;
   tasks: Task[];
   attachments?: Attachment[];
-  closing?: { kind: 'decision' | 'task' | 'blocker'; text: string }[];
+  closing?: { kind: 'decision' | 'task' | 'blocker'; text: string; context?: string; revisitOn?: DateKey }[];
 }>;
 
 type SaveStatus = 'loading' | 'saving' | 'saved' | 'error';

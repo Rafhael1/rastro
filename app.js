@@ -369,6 +369,11 @@ function openClosing() {
         <span><small data-kind="${kind}">${closingKinds[kind]}</small><strong>${escapeHTML(title ?? text)}</strong></span>
       </label>
       ${kind === 'task' ? `<p>${escapeHTML(text)}</p>` : ''}
+      ${kind === 'decision' ? `
+        <div class="closing-date closing-context"><label for="closing-context-${index}">Por quê <span>(opcional)</span></label>
+        <input id="closing-context-${index}" maxlength="200" placeholder="Motivo ou contexto"></div>
+        <div class="closing-date"><label for="closing-revisit-${index}">Revisar em <span>(opcional)</span></label>
+        <input type="date" id="closing-revisit-${index}" min="${next}" max="${lastDate}"></div>` : ''}
       ${kind === 'blocker' ? `
         <div class="closing-date"><label for="closing-date-${index}">Retomar em</label>
         <input type="date" id="closing-date-${index}" min="${next}" max="${lastDate}" value="${next}" required></div>` : ''}
@@ -414,7 +419,7 @@ function renderDay() {
 function showWorkspace(view) {
   const settingsView = $('settings-view');
   const leavingSettings = view !== 'settings' && !settingsView.hidden;
-  for (const [name, navId] of [['diary', 'go-today'], ['projects', 'go-projects'], ['intelligence', 'go-intelligence'], ['settings', 'open-settings']]) {
+  for (const [name, navId] of [['diary', 'go-today'], ['projects', 'go-projects'], ['people', 'go-people'], ['intelligence', 'go-intelligence'], ['settings', 'open-settings']]) {
     const selected = view === name;
     $(name + '-view').hidden = !selected;
     const element = $(navId);
@@ -456,7 +461,8 @@ function renderStatusFields() {
   const status = $('task-status').value;
   $('task-blocked-fields').hidden = status !== 'blocked';
   $('task-waiting-fields').hidden = status !== 'waiting';
-  $('waiting-person').required = status === 'waiting';
+  $('task-person').required = status === 'waiting';
+  $('task-person-label').innerHTML = status === 'waiting' ? 'Aguardando quem?' : 'Pessoa relacionada <span>(opcional)</span>';
 }
 
 function editTask(task, focusField = 'task-title', status = task?.status) {
@@ -474,7 +480,8 @@ function editTask(task, focusField = 'task-title', status = task?.status) {
   $('task-details').hidden = task?.status === 'moved';
   $('task-status').value = status === 'moved' ? 'open' : status ?? 'open';
   $('blocked-reason').value = task?.status === 'blocked' ? task.blockerReason ?? '' : '';
-  $('waiting-person').value = task?.person ?? '';
+  $('task-person').value = task?.person ?? '';
+  $('task-people').replaceChildren(...classificationOptions(tasks, 'person').map((name) => new Option('', name)));
   $('waiting-review').min = shiftDate(activeDate, 1);
   $('waiting-review').max = lastDate;
   $('waiting-review').value = task?.status === 'waiting' ? task.reviewOn ?? '' : '';
@@ -604,7 +611,7 @@ $('add-task').addEventListener('click', () => editTask());
 $('task-project').addEventListener('input', renderSubjectSuggestions);
 $('task-status').addEventListener('change', renderStatusFields);
 $('task-title').addEventListener('input', () => $('task-title').setCustomValidity(''));
-$('waiting-person').addEventListener('input', () => $('waiting-person').setCustomValidity(''));
+$('task-person').addEventListener('input', () => $('task-person').setCustomValidity(''));
 $('task-form').addEventListener('submit', (event) => {
   event.preventDefault();
   if (taskAttachments.pending) return;
@@ -616,9 +623,10 @@ $('task-form').addEventListener('submit', (event) => {
     $('task-title').reportValidity();
     return;
   }
-  if ($('task-status').value === 'waiting' && !$('waiting-person').value.trim()) {
-    $('waiting-person').setCustomValidity('Informe quem você está aguardando.');
-    $('waiting-person').reportValidity();
+  const person = $('task-person').value.trim();
+  if ($('task-status').value === 'waiting' && !person) {
+    $('task-person').setCustomValidity('Informe quem você está aguardando.');
+    $('task-person').reportValidity();
     return;
   }
   const existingTask = activeDay().tasks.find((task) => task.id === editingTaskId);
@@ -626,13 +634,14 @@ $('task-form').addEventListener('submit', (event) => {
   Object.assign(task, { title, category });
   if (project) task.project = project;
   else delete task.project;
+  if (person) task.person = person;
+  else delete task.person;
   if (taskDraft.attachments?.length) task.attachments = taskDraft.attachments;
   else delete task.attachments;
   if (task.status !== 'moved') {
     const previousReview = task.reviewOn;
     setTaskStatus(task, $('task-status').value, activeDate, $('blocked-reason').value.trim());
     if (task.status === 'waiting') {
-      task.person = $('waiting-person').value.trim();
       const review = $('waiting-review').value;
       if (review && review !== previousReview) scheduleReview(task, review, activeDate);
       else if (review) task.reviewOn = review;
@@ -658,7 +667,7 @@ $('task-list').addEventListener('change', (event) => {
   const task = activeDay().tasks.find((item) => item.id === select.closest('[data-id]').dataset.id);
   if (select.value === 'waiting' && !task.person) {
     select.value = task.status;
-    editTask(task, 'waiting-person', 'waiting');
+    editTask(task, 'task-person', 'waiting');
     return;
   }
   setTaskStatus(task, select.value, activeDate);
@@ -689,8 +698,7 @@ $('open-closing').addEventListener('click', openClosing);
 $('closing-suggestions').addEventListener('change', (event) => {
   const checkbox = event.target.closest('input[type="checkbox"]');
   if (!checkbox) return;
-  const date = checkbox.closest('[data-closing-item]').querySelector('input[type="date"]');
-  if (date) date.disabled = !checkbox.checked;
+  for (const field of checkbox.closest('[data-closing-item]').querySelectorAll('.closing-date input')) field.disabled = !checkbox.checked;
   renderClosingAction();
 });
 $('closing-form').addEventListener('submit', (event) => {
@@ -702,8 +710,16 @@ $('closing-form').addEventListener('submit', (event) => {
   day.closing ??= [];
   for (const index of chosen) {
     const { kind, text, title, question } = closingSuggestions[index];
+    if (kind === 'decision') {
+      const decision = { kind, text };
+      const context = $(`closing-context-${index}`).value.trim();
+      const revisitOn = $(`closing-revisit-${index}`).value;
+      if (context) decision.context = context;
+      if (revisitOn) decision.revisitOn = revisitOn;
+      day.closing.push(decision);
+      continue;
+    }
     day.closing.push({ kind, text });
-    if (kind === 'decision') continue;
     const task = newTask(title, '');
     task.source = { date: activeDate, text };
     if (kind === 'blocker') {
@@ -875,7 +891,7 @@ document.addEventListener('click', (event) => {
 });
 
 export {
-  $, activeDate, activeDay, appendNote, dateFromKey, dateKey, dateLabel, days, escapeHTML, firstDate, icon,
+  $, activeDate, activeDay, appendNote, classificationKey, classificationOptions, dateFromKey, dateKey, dateLabel, days, escapeHTML, firstDate, icon,
   isPending, lastDate, navigate, newId, newTask, pendingReview, scheduleReview, setNavigation, setTaskStatus, shiftDate, shortDate,
-  showToast, showWorkspace, startDiary, today, updateDiary,
+  showToast, showWorkspace, startDiary, statusLabels, taskClassification, today, updateDiary,
 };

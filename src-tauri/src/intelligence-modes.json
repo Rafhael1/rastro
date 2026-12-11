@@ -237,7 +237,7 @@
     }
   },
   "draft": {
-    "instruction": "Redija de 1 a 7 itens breves para a audiência indicada. Para uma 1:1, evidencie decisões que precisam de alinhamento, impedimentos e próximos passos. Para uma atualização ao time, fale de entregas e dependências. Escreva texto pronto para compartilhar e associe cada item a IDs reais da lista. Não invente fatos, nem escreva saudação ou encerramento.",
+    "instruction": "Redija de 1 a 7 itens breves para a audiência indicada. Para uma 1:1, evidencie decisões que precisam de alinhamento, impedimentos e próximos passos. Para uma atualização ao time, fale de entregas e dependências. Quando a audiência citar uma pessoa, trate do que envolve essa pessoa: o que você deve a ela, o que aguarda dela e decisões em comum. Escreva texto pronto para compartilhar e associe cada item a IDs reais da lista. Não invente fatos, nem escreva saudação ou encerramento.",
     "format": {
       "type": "object",
       "properties": {

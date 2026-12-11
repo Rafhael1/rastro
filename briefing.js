@@ -1,6 +1,7 @@
 import {
   $, activeDate, activeDay, dateFromKey, days, escapeHTML, pendingReview, shiftDate, shortDate, today,
 } from './app.js';
+import { decisionsToRevisit } from './people.js';
 
 const dismissedKey = 'rastro.briefing.dispensado';
 
@@ -35,8 +36,9 @@ export function briefingItems() {
     const age = daysSince(since);
     items.push(`Bloqueada ${age ? `há ${age} ${age === 1 ? 'dia' : 'dias'}` : 'desde hoje'}: ${task.title}`);
   }
+  for (const { date, decision } of decisionsToRevisit(today).slice(0, 2)) items.push(`Revisar decisão de ${shortDate(date)}: ${decision.text}`);
   const decided = lastDecisions();
-  for (const { text } of decided?.decisions ?? []) items.push(`Decisão de ${shortDate(decided.key)}: ${text}`);
+  for (const { text } of (decided?.decisions ?? []).filter(({ revisitOn }) => !revisitOn || revisitOn > today)) items.push(`Decisão de ${shortDate(decided.key)}: ${text}`);
   return { items, hasReviews: due.length > 0 };
 }
 

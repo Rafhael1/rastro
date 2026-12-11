@@ -8,6 +8,7 @@ import { emitTo, listen } from '@tauri-apps/api/event';
 import { startDiary } from '../app.js';
 import { applyCapture } from '../intelligence.js';
 import '../briefing.js';
+import '../people.js';
 import { startNotifications } from './notifications';
 import './settings';
 

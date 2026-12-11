@@ -104,9 +104,14 @@ struct Source {
 }
 
 #[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct ClosingItem {
     kind: String,
     text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    context: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    revisit_on: Option<NaiveDate>,
 }
 
 pub struct Database(Mutex<Connection>);
@@ -125,7 +130,7 @@ impl Database {
         let migration = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let version =
             migration.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))?;
-        if version > 5 {
+        if version > 6 {
             return Err(rusqlite::Error::InvalidQuery);
         }
         if version == 0 {
@@ -146,6 +151,10 @@ impl Database {
         if version < 5 {
             migration.execute_batch(include_str!("../migrations/005_reports.sql"))?;
             migration.pragma_update(None, "user_version", 5)?;
+        }
+        if version < 6 {
+            migration.execute_batch(include_str!("../migrations/006_decisions.sql"))?;
+            migration.pragma_update(None, "user_version", 6)?;
         }
         migration.commit()?;
         Ok(Self(Mutex::new(connection)))
@@ -194,8 +203,16 @@ impl Database {
             }
             for (position, item) in entry.closing.into_iter().flatten().enumerate() {
                 transaction.execute(
-                    "INSERT INTO closing_items (day, position, kind, text) VALUES (?1, ?2, ?3, ?4)",
-                    params![date, i64::try_from(position)?, item.kind, item.text],
+                    "INSERT INTO closing_items (day, position, kind, text, context, revisit_on)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    params![
+                        date,
+                        i64::try_from(position)?,
+                        item.kind,
+                        item.text,
+                        item.context,
+                        item.revisit_on.map(|date| date.to_string())
+                    ],
                 )?;
             }
         }
@@ -212,7 +229,8 @@ impl Database {
                 'attachments', json(attachments),
                 'tasks', json((SELECT json_group_array(json(data) ORDER BY position) FROM tasks WHERE day = days.date))
              ), CASE WHEN closing_confirmed THEN json_object(
-                'closing', json((SELECT json_group_array(json_object('kind', kind, 'text', text) ORDER BY position)
+                'closing', json((SELECT json_group_array(json_patch(json_object('kind', kind, 'text', text),
+                                json_object('context', context, 'revisitOn', revisit_on)) ORDER BY position)
                             FROM closing_items WHERE day = days.date))
              ) ELSE '{}' END)) FROM days",
             [],
@@ -370,7 +388,7 @@ mod tests {
         let reports: i64 = connection
             .query_row("SELECT COUNT(*) FROM reports", [], |row| row.get(0))
             .unwrap();
-        assert_eq!((version, reports), (5, 0));
+        assert_eq!((version, reports), (6, 0));
     }
 
     #[test]
@@ -385,7 +403,10 @@ mod tests {
             "2026-12-01": {
                 "notes": "Reunião",
                 "tasks": [classified, task(&first)],
-                "closing": [{"kind": "decision", "text": "Decidido"}]
+                "closing": [
+                    {"kind": "decision", "text": "Decidido"},
+                    {"kind": "decision", "text": "Adiar", "context": "Falta verba", "revisitOn": "2026-12-15"}
+                ]
             }
         });
         database
@@ -400,7 +421,12 @@ mod tests {
         assert_eq!(saved["2026-12-01"]["tasks"][1]["category"], "Validação");
         assert!(saved["2026-12-01"]["tasks"][1].get("project").is_none());
         assert_eq!(saved["2026-12-01"]["tasks"][0]["unblockedOn"], "2026-12-01");
-        assert_eq!(saved["2026-12-01"]["closing"][0]["text"], "Decidido");
+        assert_eq!(
+            saved["2026-12-01"]["closing"][0],
+            json!({"kind": "decision", "text": "Decidido"})
+        );
+        assert_eq!(saved["2026-12-01"]["closing"][1]["context"], "Falta verba");
+        assert_eq!(saved["2026-12-01"]["closing"][1]["revisitOn"], "2026-12-15");
 
         let duplicate = json!({
             "2026-12-01": {"notes": "Alterado", "tasks": [task(&first)]},
