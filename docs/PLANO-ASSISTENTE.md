@@ -2,7 +2,7 @@
 
 This plan covers the five areas proposed for the next stage of Rastro. It is written against the current code (`app.js`, `intelligence.js`, `src-tauri/src/diary.rs`, migrations 001–003) and against the invariants in `AGENTS.md`.
 
-**Status:** Phases 1 and 2 are implemented (see the notes in each section). Phases 3–6 are not started.
+**Status:** Phases 1, 2 and 3 are implemented (see the notes in each section). Phases 4–6 are not started.
 
 ## Order and dependencies
 
@@ -97,6 +97,8 @@ Each phase is one PR, verified with the steps in its section plus the checks in 
 ---
 
 ## Phase 3: people and decisions
+
+> Implemented. Differences from the plan below: people and decisions share one view, **Pessoas e decisões**. The person field is shown for every task and is required only for `waiting`. Decisions due for revisit appear in that view and in **Seu dia**, not in the task follow-up queue, which only handles tasks. The migration is `006_decisions.sql`, because `005` holds the reports. **Preparar 1:1** uses the week shown in Inteligência and only records that mention the person (whole word, accents ignored); with none, it says so and makes no AI call.
 
 ### 3a. People view
 

@@ -12,6 +12,7 @@ const files = new Map([
   ['/attachments.js', ['attachments.js', 'text/javascript']],
   ['/briefing.js', ['briefing.js', 'text/javascript']],
   ['/diary-search.js', ['diary-search.js', 'text/javascript']],
+  ['/people.js', ['people.js', 'text/javascript']],
   ['/intelligence.js', ['intelligence.js', 'text/javascript']],
   ['/src/main.ts', ['browser-entry.js', 'text/javascript']],
   ['/src/desktop', ['browser-runtime.js', 'text/javascript']],

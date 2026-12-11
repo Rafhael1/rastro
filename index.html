@@ -28,6 +28,7 @@
     <symbol id="settings" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.5" fill="var(--sidebar)"/><circle cx="15" cy="17" r="2.5" fill="var(--sidebar)"/></symbol>
     <symbol id="dots" viewBox="0 0 24 24"><path d="M6 12h.01M12 12h.01M18 12h.01" stroke-width="3"/></symbol>
     <symbol id="shield" viewBox="0 0 24 24"><path d="M12 22s7-3.5 7-10V5l-7-3-7 3v7c0 6.5 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
     <symbol id="paperclip" viewBox="0 0 24 24"><path d="m8 13 6-6a2 2 0 0 1 3 3l-8 8a4 4 0 0 1-6-6l9-9a6 6 0 0 1 9 9l-9 9"/></symbol>
   </svg>
   <div class="shell" id="rastro-app" inert>
@@ -36,6 +37,7 @@
       <nav class="main-nav" aria-label="Área de trabalho">
         <button class="nav-link nav-active" id="go-today" type="button" aria-current="page"><svg aria-hidden="true"><use href="#book"/></svg> Diário</button>
         <button class="nav-link" id="go-projects" type="button"><svg aria-hidden="true"><use href="#folder"/></svg> Projetos e assuntos</button>
+        <button class="nav-link" id="go-people" type="button"><svg aria-hidden="true"><use href="#user"/></svg> Pessoas e decisões</button>
         <button class="nav-link" id="go-intelligence" type="button"><svg aria-hidden="true"><use href="#spark"/></svg> Inteligência</button>
         <button class="nav-link" id="open-history" type="button"><svg aria-hidden="true"><use href="#history"/></svg> Histórico</button>
         <button class="nav-link" id="open-settings" type="button"><svg aria-hidden="true"><use href="#settings"/></svg> Configurações</button>
@@ -149,6 +151,24 @@
             </div>
             <ul class="task-list project-task-list" id="project-task-list"></ul>
           </section>
+        </div>
+        <div id="people-view" hidden>
+          <header class="date-header">
+            <h1 id="people-title" tabindex="-1">Pessoas e decisões</h1>
+          </header>
+          <div class="day-grid people-grid">
+            <section class="panel tasks" aria-labelledby="people-heading">
+              <div class="section-heading"><div><h2 id="people-heading">Pessoas</h2><p id="people-count" role="status"></p></div>
+                <button type="button" class="button button-secondary" id="prepare-one-on-one" aria-describedby="privacy-note">Preparar 1:1</button></div>
+              <div class="project-filters"><div><label for="person-filter">Pessoa</label><div class="select-field"><select id="person-filter"></select></div></div></div>
+              <div id="person-summary"></div>
+            </section>
+            <section class="panel tasks" aria-labelledby="decisions-heading">
+              <div class="section-heading"><div><h2 id="decisions-heading" tabindex="-1">Decisões</h2><p id="decision-count" role="status"></p></div></div>
+              <div class="project-filters"><div><label for="decision-filter">Buscar</label><input id="decision-filter" type="search" placeholder="Texto ou motivo"></div></div>
+              <ul class="decision-list" id="decision-list"></ul>
+            </section>
+          </div>
         </div>
         <div id="intelligence-view" hidden>
           <header class="date-header">
@@ -302,8 +322,9 @@
         <label for="task-status">Status</label>
         <div class="select-field"><select id="task-status"></select></div>
         <div id="task-blocked-fields" hidden><label for="blocked-reason">Motivo do bloqueio <span>(opcional)</span></label><input id="blocked-reason" maxlength="160" placeholder="O que impede o avanço?"></div>
+        <label for="task-person" id="task-person-label">Pessoa relacionada <span>(opcional)</span></label><input id="task-person" maxlength="60" list="task-people" placeholder="Ex.: Ana">
+        <datalist id="task-people"></datalist>
         <div id="task-waiting-fields" hidden>
-          <label for="waiting-person">Aguardando quem?</label><input id="waiting-person" maxlength="60" placeholder="Ex.: Ana">
           <label for="waiting-review">Cobrar em <span>(opcional)</span></label><input type="date" id="waiting-review">
         </div>
       </div>

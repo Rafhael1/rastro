@@ -61,7 +61,7 @@ function sourceCatalog(start = firstDate, end = lastDate, forChat = false) {
       }
     }
     for (const item of day.closing ?? []) {
-      if (item.kind === 'decision') add(date, date, 'Decisões', item.text, item.text);
+      if (item.kind === 'decision') add(date, date, 'Decisões', item.text + (item.context ? ' · Por quê: ' + item.context : ''), item.text);
     }
     for (const task of day.tasks) {
       const reference = forChat ? date : task.source?.date ?? date;
@@ -201,8 +201,15 @@ function visibleWeek() {
   return { start: weekStart, end: shiftDate(weekStart, 6) };
 }
 
-function weeklyEvidence(start, end) {
-  const groups = Object.values(Object.groupBy(sourceCatalog(start, end), ({ eventDate }) => eventDate));
+export function mentionsPerson(text, person) {
+  const normalize = (value) => value.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('pt-BR');
+  const name = normalize(person).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp('(?<![\\p{L}\\d])' + name + '(?![\\p{L}\\d])', 'u').test(normalize(text));
+}
+
+function weeklyEvidence(start, end, person = '') {
+  const catalog = sourceCatalog(start, end).filter(({ text }) => !person || mentionsPerson(text, person));
+  const groups = Object.values(Object.groupBy(catalog, ({ eventDate }) => eventDate));
   const sources = [];
   for (let index = 0; sources.length < 28 && groups.some((group) => index < group.length); index += 1) {
     for (const group of groups) {
@@ -369,8 +376,12 @@ function renderDraft(target, items, sources) {
 async function generateWeekly(mode) {
   const isDraft = mode === 'draft';
   const { start, end } = visibleWeek();
-  const sources = weeklyEvidence(start, end);
-  if (!sources.length) return;
+  const person = isDraft ? $('draft-audience').selectedOptions[0].dataset.person : '';
+  const sources = weeklyEvidence(start, end, person);
+  if (!sources.length) {
+    if (person) statusMessage($('draft-result'), 'Nenhum registro desta semana cita ' + person + '.');
+    return;
+  }
   const controller = new AbortController();
   if (isDraft) draftJob = controller;
   else weekJob = controller;
@@ -809,6 +820,20 @@ $('previous-week').addEventListener('click', () => changeWeek(-1));
 $('next-week').addEventListener('click', () => changeWeek(1));
 $('generate-week').addEventListener('click', () => generateWeekly('week'));
 $('generate-draft').addEventListener('click', () => generateWeekly('draft'));
+/** Opens the week's draft for a 1:1, limited to records that cite the person. */
+export function prepareOneOnOne(person) {
+  openIntelligence();
+  const audience = $('draft-audience');
+  audience.querySelector('[data-person]')?.remove();
+  const option = new Option('Reunião 1:1 com ' + person);
+  option.dataset.person = person;
+  audience.add(option);
+  audience.value = option.value;
+  audience.dispatchEvent(new Event('change'));
+  void generateWeekly('draft');
+  $('draft-result').scrollIntoView({ block: 'nearest' });
+}
+
 $('draft-audience').addEventListener('change', () => {
   draftJob?.abort();
   draftJob = undefined;
