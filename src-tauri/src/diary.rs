@@ -41,8 +41,28 @@ struct Task {
     source: Option<Source>,
     question: Option<String>,
     person: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    history: Option<Vec<TaskEvent>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     attachments: Vec<Attachment>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct TaskEvent {
+    on: NaiveDate,
+    kind: TaskEventKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    from: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    to: Option<String>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum TaskEventKind {
+    Status,
+    Review,
+    Moved,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -71,6 +91,7 @@ impl Attachment {
 #[serde(rename_all = "lowercase")]
 enum TaskStatus {
     Open,
+    Waiting,
     Blocked,
     Done,
     Moved,
@@ -104,7 +125,7 @@ impl Database {
         let migration = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let version =
             migration.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))?;
-        if version > 4 {
+        if version > 5 {
             return Err(rusqlite::Error::InvalidQuery);
         }
         if version == 0 {
@@ -121,6 +142,10 @@ impl Database {
         if version < 4 {
             migration.execute_batch(include_str!("../migrations/004_openai_profile.sql"))?;
             migration.pragma_update(None, "user_version", 4)?;
+        }
+        if version < 5 {
+            migration.execute_batch(include_str!("../migrations/005_reports.sql"))?;
+            migration.pragma_update(None, "user_version", 5)?;
         }
         migration.commit()?;
         Ok(Self(Mutex::new(connection)))
@@ -291,6 +316,61 @@ mod tests {
         assert_eq!(saved["2026-12-01"]["closing"], json!([]));
         assert_eq!(saved["2026-12-01"]["notes"], "Anotação");
         assert_eq!(saved["2026-12-02"], migrated["2026-12-02"]);
+    }
+
+    #[test]
+    fn keeps_waiting_status_and_task_history() {
+        let database = Database::open(Path::new(":memory:")).unwrap();
+        let task = json!({
+            "id": "f".repeat(32), "title": "Lista de participantes", "category": "", "status": "waiting",
+            "person": "Ana", "reviewOn": "2026-12-14",
+            "history": [
+                {"on": "2026-12-11", "kind": "status", "from": "open", "to": "waiting"},
+                {"on": "2026-12-11", "kind": "review", "to": "2026-12-14"}
+            ]
+        });
+        let diary = json!({"2026-12-11": {"notes": "", "tasks": [task]}});
+        database
+            .write(serde_json::from_value(diary).unwrap(), false)
+            .unwrap();
+        let saved = &database.read().unwrap()["2026-12-11"]["tasks"][0];
+        assert_eq!(saved["status"], "waiting");
+        assert_eq!(saved["history"], task["history"]);
+
+        let invalid = json!({"2026-12-11": {"notes": "", "tasks": [{
+            "id": "f".repeat(32), "title": "Tarefa", "category": "", "status": "open",
+            "history": [{"on": "2026-12-11", "kind": "renamed"}]
+        }]}});
+        assert!(serde_json::from_value::<Diary>(invalid).is_err());
+    }
+
+    #[test]
+    fn migrates_a_released_version_four_database_to_reports() {
+        let connection = Connection::open_in_memory().unwrap();
+        for migration in [
+            include_str!("../migrations/001_initial.sql"),
+            include_str!("../migrations/002_closing_confirmation.sql"),
+            include_str!("../migrations/003_attachments.sql"),
+            include_str!("../migrations/004_openai_profile.sql"),
+        ] {
+            connection.execute_batch(migration).unwrap();
+        }
+        connection
+            .execute_batch(
+                "PRAGMA user_version = 4;
+                 INSERT INTO days (date, notes) VALUES ('2026-12-01', 'Anotação');",
+            )
+            .unwrap();
+        let database = Database::initialize(connection).unwrap();
+        assert_eq!(database.read().unwrap()["2026-12-01"]["notes"], "Anotação");
+        let connection = database.connection().unwrap();
+        let version: u32 = connection
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        let reports: i64 = connection
+            .query_row("SELECT COUNT(*) FROM reports", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!((version, reports), (5, 0));
     }
 
     #[test]

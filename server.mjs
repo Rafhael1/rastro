@@ -10,6 +10,8 @@ const files = new Map([
   ['/index.html', ['index.html', 'text/html']],
   ['/app.js', ['app.js', 'text/javascript']],
   ['/attachments.js', ['attachments.js', 'text/javascript']],
+  ['/briefing.js', ['briefing.js', 'text/javascript']],
+  ['/diary-search.js', ['diary-search.js', 'text/javascript']],
   ['/intelligence.js', ['intelligence.js', 'text/javascript']],
   ['/src/main.ts', ['browser-entry.js', 'text/javascript']],
   ['/src/desktop', ['browser-runtime.js', 'text/javascript']],

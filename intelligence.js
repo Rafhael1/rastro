@@ -1,9 +1,10 @@
+import { buildDiarySearch } from './diary-search.js';
 import {
-  $, activeDate, activeDay, dateFromKey, dateKey, dateLabel, days, escapeHTML, firstDate, icon,
-  isPending, lastDate, navigate, newTask, pendingReview, setNavigation, setTaskStatus, shiftDate, shortDate,
+  $, activeDate, activeDay, appendNote, dateFromKey, dateKey, dateLabel, days, escapeHTML, firstDate, icon,
+  isPending, lastDate, navigate, newId, newTask, pendingReview, scheduleReview, setNavigation, setTaskStatus, shiftDate, shortDate,
   showToast, showWorkspace, today, updateDiary,
 } from './app.js';
-import { runIntelligence } from './src/desktop';
+import { deleteReport, loadReports, runIntelligence, saveReport } from './src/desktop';
 
 const sectionOrder = ['Acontecimentos', 'Entregas', 'Decisões', 'Bloqueios', 'Próximos passos'];
 let weekStart;
@@ -16,6 +17,9 @@ let actionPlan;
 let unblockRequest;
 let workJob;
 let recordPlan;
+let reports;
+let weekOutput;
+let draftOutput;
 
 function calendarFrom(key) {
   const dates = [];
@@ -46,23 +50,29 @@ function sourceCatalog(start = firstDate, end = lastDate, forChat = false) {
     const signature = JSON.stringify([eventDate, section, text, taskId]);
     if (eventDate < start || eventDate > end || seen.has(signature)) return;
     seen.add(signature);
-    sources.push({ id: 'R' + (sources.length + 1), date, eventDate, section, text, quote });
+    sources.push({ id: 'R' + (sources.length + 1), date, eventDate, section, text, quote, taskId: forChat ? taskId : undefined });
   }
   for (const [date, day] of Object.entries(days).sort(([a], [b]) => a.localeCompare(b))) {
     for (const paragraph of day.notes.split(/\n+/u)) {
-      const quote = paragraph.trim().slice(0, 460);
-      if (quote) add(date, date, 'Acontecimentos', quote, quote);
+      const chunks = forChat ? paragraph.match(/.{1,600}(?:\s+|$)|.{1,600}/gu) ?? [] : [paragraph.slice(0, 460)];
+      for (const chunk of chunks) {
+        const quote = chunk.trim();
+        if (quote) add(date, date, 'Acontecimentos', quote, quote);
+      }
     }
     for (const item of day.closing ?? []) {
       if (item.kind === 'decision') add(date, date, 'Decisões', item.text, item.text);
     }
     for (const task of day.tasks) {
-      const reference = task.source?.date ?? date;
+      const reference = forChat ? date : task.source?.date ?? date;
       const quote = task.source?.text ?? '';
       const context = (task.person ? ' · Pessoa relacionada: ' + task.person : '')
         + (forChat && task.project ? ' · Projeto: ' + task.project : '')
         + (forChat && task.category ? ' · Assunto: ' + task.category : '');
-      if (task.status === 'moved') continue;
+      if (task.status === 'moved') {
+        if (forChat) add(date, date, 'Reprogramações', task.title + context + ' · Reprogramada para ' + task.movedTo, quote, task.id);
+        continue;
+      }
       if (task.status === 'done') add(reference, task.completedOn ?? date, 'Entregas', 'Concluída: ' + task.title + context, quote, task.id);
       if (task.blockedOn || task.status === 'blocked') {
         const reason = task.blockerReason ? ' · Motivo: ' + task.blockerReason : '';
@@ -79,28 +89,103 @@ function sourceCatalog(start = firstDate, end = lastDate, forChat = false) {
         const review = task.reviewOn ? ' · Retomar em ' + task.reviewOn : '';
         add(reference, task.unblockedOn ?? date, 'Próximos passos', (task.unblockedOn ? 'Desbloqueada, em aberto: ' : 'Em aberto: ') + task.title + context + review, quote, task.id);
       }
+      if (task.status === 'waiting') {
+        const review = task.reviewOn ? ' · Cobrar em ' + task.reviewOn : '';
+        add(reference, date, 'Próximos passos', 'Aguardando resposta: ' + task.title + context + review, quote, task.id);
+      }
     }
   }
   return sources.sort((a, b) => b.eventDate.localeCompare(a.eventDate));
 }
 
-function relevantSources(question) {
-  const normalize = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-  const terms = [...new Set(normalize(question).match(/[\p{L}\d]{4,}/gu) ?? [])];
-  const score = ({ text }) => terms.filter((term) => normalize(text).includes(term)).length;
-  return sourceCatalog(firstDate, lastDate, true).sort((a, b) => score(b) - score(a)).slice(0, 24);
+let searchDiary;
+const conversation = [];
+function invalidateSearch() {
+  searchDiary = undefined;
+}
+document.addEventListener('rastro:change', invalidateSearch);
+document.addEventListener('rastro:notes', invalidateSearch);
+
+async function askDiary(event) {
+  event.preventDefault();
+  const input = $('diary-question');
+  const question = input.value.trim();
+  if (!question || $('ask-diary').disabled) return;
+  searchDiary ??= buildDiarySearch(sourceCatalog(firstDate, lastDate, true));
+  const sources = searchDiary(question, conversation.at(-1)?.question);
+  const turn = document.createElement('article');
+  const heading = document.createElement('strong');
+  heading.textContent = question;
+  const reply = document.createElement('div');
+  turn.append(heading, reply);
+  $('diary-conversation').append(turn);
+  input.value = '';
+  $('ask-diary').disabled = true;
+  statusMessage(reply, 'Consultando o diário…', 'busy');
+  try {
+    if (sources.length) {
+      const result = await runIntelligence('ask', {
+        question, today, history: conversation.slice(-4), records: sourcePayload(sources),
+      });
+      const citations = evidenceButtons(sources, [...new Set(result.sources)], true);
+      if (citations && result.answer.trim()) {
+        reply.innerHTML = formatChatAnswer(result.answer) + '<div class="source-list">' + citations + '</div>';
+        conversation.push({ question, answer: result.answer.slice(0, 800) });
+        return;
+      }
+    }
+    statusMessage(reply, 'O diário ainda não tem trechos suficientes para responder a essa pergunta.');
+  } catch (error) {
+    statusMessage(reply, error.message, 'error');
+    if (!input.value) input.value = question;
+  } finally {
+    $('ask-diary').disabled = false;
+    turn.scrollIntoView({ block: 'nearest' });
+  }
 }
 
 function sourcePayload(sources) {
   return sources.map(({ id, eventDate, section, text }) => ({ id, date: eventDate, section, text }));
 }
 
-function evidenceButtons(sources, ids) {
+function formatChatAnswer(answer) {
+  function inline(text) {
+    return escapeHTML(text)
+      .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+  }
+
+  const blocks = [];
+  let type = '';
+  let lines = [];
+  function flush() {
+    if (!lines.length) return;
+    const content = type === 'p' ? lines.join(' ') : lines.map(line => '<li>' + line + '</li>').join('');
+    blocks.push('<' + type + '>' + content + '</' + type + '>');
+    lines = [];
+  }
+  for (const raw of answer.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) {
+      flush();
+      continue;
+    }
+    const marker = /^(?:([-*•])|\d+[.)])\s+/.exec(line);
+    const next = marker ? (marker[1] ? 'ul' : 'ol') : 'p';
+    if (next !== type) flush();
+    type = next;
+    lines.push(inline(marker ? line.slice(marker[0].length) : line));
+  }
+  flush();
+  return '<div class="chat-prose">' + blocks.join('') + '</div>';
+}
+
+function evidenceButtons(sources, ids, showId = false) {
   return ids.map((id) => sources.find((source) => source.id === id)).filter(Boolean).map((source) =>
     '<button type="button" class="source-chip" data-evidence-date="' + escapeHTML(source.date) + '" data-evidence-quote="' + escapeHTML(source.quote) + '"'
       + (source.taskId ? ' data-evidence-task="' + escapeHTML(source.taskId) + '"' : '')
       + ' title="' + escapeHTML(source.text) + '"'
-      + '>' + icon(source.taskId ? 'tasks' : 'book') + escapeHTML(shortDate(source.date)) + '</button>',
+      + '>' + icon(source.taskId ? 'tasks' : 'book') + (showId ? escapeHTML(source.id) + ' · ' : '') + escapeHTML(shortDate(source.date)) + '</button>',
   ).join('');
 }
 
@@ -135,6 +220,8 @@ function clearWeekOutput() {
   draftJob = undefined;
   $('generate-week').disabled = false;
   $('generate-draft').disabled = false;
+  weekOutput = undefined;
+  draftOutput = undefined;
   $('week-summary').replaceChildren();
   $('draft-result').replaceChildren();
 }
@@ -144,6 +231,7 @@ function renderWeek() {
   const sources = sourceCatalog(start, end);
   $('week-range').textContent = shortDate(start) + ' – ' + shortDate(end) + ' · ' + start.slice(0, 4);
   $('previous-week').disabled = start <= firstDate;
+  if (reports) renderSavedReports();
   $('next-week').disabled = end >= lastDate;
   const stats = [
     [new Set(sources.map(({ eventDate }) => eventDate)).size, 'Dias com atividade'],
@@ -182,12 +270,82 @@ function openIntelligence() {
   setNavigation(false);
   renderWeek();
   $('intelligence-title').focus();
+  if (!reports) void openReports();
+}
+
+async function openReports() {
+  try {
+    reports = await loadReports();
+    renderSavedReports();
+  } catch (error) {
+    $('saved-reports-section').hidden = false;
+    statusMessage($('saved-reports'), error.message ?? 'Não foi possível abrir os resumos salvos.', 'error');
+  }
+}
+
+function snapshotItems(items, sources) {
+  return items.map(({ text, section, sources: ids }) => ({
+    text, section,
+    sources: ids.map((id) => sources.find((source) => source.id === id)).map(({ date, text: sourceText, quote, taskId }) =>
+      ({ date, text: sourceText, quote, taskId: taskId || undefined })),
+  }));
+}
+
+function reportText(report) {
+  return report.data.finalText ?? report.data.items.map(({ text }) => '• ' + text).join('\n');
+}
+
+function renderSavedReports() {
+  const saved = (reports ?? []).filter(({ periodStart }) => periodStart === weekStart);
+  $('saved-reports-section').hidden = !saved.length;
+  $('saved-reports').innerHTML = saved.map((report) => {
+    const title = report.kind === 'week' ? 'Resumo semanal' : 'Rascunho · ' + (report.data.audience ?? '');
+    return '<details class="timeline-day saved-report"><summary class="disclosure"><span>' + escapeHTML(title) + '</span><small>Salvo em ' + shortDate(report.createdOn) + '</small>'
+      + '<svg class="disclosure-chevron" aria-hidden="true"><use href="#right"/></svg></summary>'
+      + '<ul>' + report.data.items.map((item) => {
+        const sources = item.sources.map((source, index) => ({ ...source, id: 'S' + (index + 1) }));
+        return '<li>' + (item.section ? '<small>' + escapeHTML(item.section) + '</small>' : '') + '<p>' + escapeHTML(item.text) + '</p>'
+          + '<div class="source-list">' + evidenceButtons(sources, sources.map(({ id }) => id)) + '</div></li>';
+      }).join('') + '</ul>'
+      + (report.data.finalText ? '<p class="saved-report-text">' + escapeHTML(report.data.finalText) + '</p>' : '')
+      + '<div class="saved-report-actions"><button class="button button-secondary" type="button" data-copy-report="' + escapeHTML(report.id) + '">Copiar texto</button>'
+      + '<button class="button button-quiet" type="button" data-delete-report="' + escapeHTML(report.id) + '">Excluir</button></div></details>';
+  }).join('');
+}
+
+async function storeReport(output, kind, button) {
+  const data = kind === 'week'
+    ? { items: snapshotItems(output.items, output.sources) }
+    : (() => {
+      const chosen = new Set([...$('draft-result').querySelectorAll('input:checked')].map((input) => input.value));
+      return {
+        audience: output.audience,
+        items: snapshotItems(output.items.filter(({ text }) => chosen.has(text)), output.sources),
+        finalText: $('draft-text').value.trim(),
+      };
+    })();
+  if (!data.items.length) {
+    showToast('Selecione ao menos um item para salvar');
+    return;
+  }
+  const report = { id: output.id, kind, periodStart: output.start, periodEnd: output.end, createdOn: today, data };
+  button.disabled = true;
+  try {
+    await saveReport(report);
+    reports = [report, ...(reports ?? []).filter(({ id }) => id !== report.id)];
+    renderSavedReports();
+    button.textContent = 'Salvo';
+    showToast(kind === 'week' ? 'Resumo salvo' : 'Rascunho salvo');
+  } catch (error) {
+    button.disabled = false;
+    showToast(error.message ?? 'Não foi possível salvar.');
+  }
 }
 
 function renderWeekSummary(target, items, sources) {
   target.innerHTML = '<div class="intel-group"><ul class="week-highlights">' + items.map(({ text, sources: ids }) =>
     '<li><p>' + escapeHTML(text) + '</p><div class="source-list">' + evidenceButtons(sources, ids) + '</div></li>',
-  ).join('') + '</ul></div>';
+  ).join('') + '</ul></div><button class="button button-secondary" id="save-week" type="button">Salvar resumo</button>';
 }
 
 function draftText() {
@@ -203,7 +361,8 @@ function renderDraft(target, items, sources) {
     '<div><label class="draft-choice"><input type="checkbox" checked data-section="' + escapeHTML(item.section) + '" value="' + escapeHTML(item.text) + '"><span>' + escapeHTML(item.text) + '</span></label>'
       + '<div class="source-list">' + evidenceButtons(sources, item.sources) + '</div></div>',
   ).join('') + '</div><label class="draft-label" for="draft-text">Versão para compartilhar</label><textarea id="draft-text" rows="7"></textarea>'
-    + '<button class="button button-secondary" id="copy-draft" type="button">Copiar texto</button>';
+    + '<div class="saved-report-actions"><button class="button button-secondary" id="copy-draft" type="button">Copiar texto</button>'
+    + '<button class="button button-secondary" id="save-draft" type="button">Salvar rascunho</button></div>';
   draftText();
 }
 
@@ -222,10 +381,16 @@ async function generateWeekly(mode) {
     const result = await runIntelligence(mode, { start, end, audience: $('draft-audience').value, records: sourcePayload(sources) }, controller.signal);
     if (controller.signal.aborted) return;
     const items = citedItems(result, sources);
+    const output = { id: newId(), start, end, items, sources, audience: $('draft-audience').value };
     if (!items.length) {
       statusMessage(target, isDraft ? 'A IA não encontrou fatos com fonte nesta semana.' : 'Nenhum acontecimento relevante encontrado nos registros desta semana.');
-    } else if (isDraft) renderDraft(target, items, sources);
-    else renderWeekSummary(target, items, sources);
+    } else if (isDraft) {
+      draftOutput = output;
+      renderDraft(target, items, sources);
+    } else {
+      weekOutput = output;
+      renderWeekSummary(target, items, sources);
+    }
   } catch (error) {
     if (!controller.signal.aborted) statusMessage(target, error.message, 'error');
   } finally {
@@ -241,50 +406,30 @@ async function submitConversation(event) {
   event.preventDefault();
   const text = $('intel-input').value.trim();
   if (!text) return;
-  const mode = $('intel-mode').value;
   const target = $('intel-answer');
   const controller = new AbortController();
   chatJob = controller;
   $('send-intel').disabled = true;
-  $('intel-mode').disabled = true;
-  statusMessage(target, mode === 'capture' ? 'Identificando a tarefa e a data…' : 'Consultando o diário…', 'busy');
+  statusMessage(target, 'Identificando a tarefa e a data…', 'busy');
   try {
-    if (mode === 'capture') {
-      const result = await runIntelligence(mode, { text, reference: today, calendar: calendarFrom(today) }, controller.signal);
-      if (controller.signal.aborted) return;
-      if (!result.title.trim()) {
-        statusMessage(target, result.question || 'Qual tarefa você quer registrar?');
-        return;
-      }
-      statusMessage(target, 'Revise a tarefa e a data antes de salvar.');
-      reviewActions({
-        heading: 'Confirmar tarefa',
-        create: { title: result.title, date: result.date, person: result.person },
-        origin: target,
-      });
-    } else {
-      const sources = relevantSources(text);
-      if (!sources.length) {
-        statusMessage(target, 'Ainda não há registros para consultar.');
-        return;
-      }
-      const result = await runIntelligence(mode, { question: text, records: sourcePayload(sources) }, controller.signal);
-      if (controller.signal.aborted) return;
-      const citations = evidenceButtons(sources, [...new Set(result.sources)]);
-      if (!citations || !result.answer.trim()) {
-        statusMessage(target, 'O diário ainda não tem trechos suficientes para responder a essa pergunta.');
-        return;
-      }
-      target.innerHTML = '<div class="intel-response"><p>' + escapeHTML(result.answer)
-        + '</p><div class="source-list" aria-label="Fontes">' + citations + '</div></div>';
+    const result = await runIntelligence('capture', { text, reference: today, calendar: calendarFrom(today) }, controller.signal);
+    if (controller.signal.aborted) return;
+    if (!result.title.trim()) {
+      statusMessage(target, result.question || 'Qual tarefa você quer registrar?');
+      return;
     }
+    statusMessage(target, 'Revise a tarefa e a data antes de salvar.');
+    reviewActions({
+      heading: 'Confirmar tarefa',
+      create: { title: result.title, date: result.date, person: result.person },
+      origin: target,
+    });
   } catch (error) {
     if (!controller.signal.aborted) statusMessage(target, error.message, 'error');
   } finally {
     if (chatJob === controller) {
       chatJob = undefined;
       $('send-intel').disabled = false;
-      $('intel-mode').disabled = false;
     }
   }
 }
@@ -297,7 +442,8 @@ function dayPlanSources(date) {
   const sources = [...scheduled.filter(({ task }) => task.reviewOn), ...current, ...scheduled.filter(({ task }) => !task.reviewOn)]
     .slice(0, 12).map(({ key, task }) => ({
       date: key, eventDate: key, section: task.status === 'blocked' ? 'Bloqueios' : 'Próximos passos',
-      text: [task.title, task.person, task.status === 'blocked' && task.blockerReason, task.reviewOn && 'Retomada em ' + task.reviewOn]
+      text: [task.title, task.status === 'waiting' ? 'Aguardando ' + task.person : task.person,
+        task.status === 'blocked' && task.blockerReason, task.reviewOn && 'Retomada em ' + task.reviewOn]
         .filter(Boolean).join(' · ').slice(0, 460),
       quote: '', taskId: task.id,
     }));
@@ -403,7 +549,7 @@ function clearScan() {
 function renderProposals() {
   $('ai-updates').hidden = !proposals.length;
   $('ai-scan-result').innerHTML = proposals.map((proposal, index) =>
-    '<article class="ai-proposal"><div><small>' + (proposal.update.to === 'done' ? 'Conclusão sugerida' : 'Bloqueio resolvido') + '</small>'
+    '<article class="ai-proposal"><div><small>' + (proposal.update.to === 'done' ? 'Conclusão sugerida' : proposal.update.from === 'waiting' ? 'Resposta recebida' : 'Bloqueio resolvido') + '</small>'
       + '<h3>' + escapeHTML(proposal.update.title) + '</h3><blockquote>' + escapeHTML(proposal.evidence.text) + '</blockquote>'
       + (proposal.create ? '<p>Próximo passo sugerido · ' + escapeHTML(proposal.create.title) + '</p>' : '')
       + '</div><button type="button" class="button button-new" data-proposal="' + index + '">Revisar ações</button></article>',
@@ -432,7 +578,7 @@ export async function scanNotes({ quiet = false } = {}) {
   }
   try {
     const tasks = candidates.map(({ task }, index) => ({
-      id: 'T' + (index + 1), title: task.title, status: task.status, reason: task.blockerReason, source: task.source?.text,
+      id: 'T' + (index + 1), title: task.title, status: task.status, person: task.person, reason: task.blockerReason, source: task.source?.text,
     }));
     const result = await runIntelligence('resolve', { date, notes, tasks }, controller.signal);
     if (controller.signal.aborted) return;
@@ -562,7 +708,7 @@ function applyActions(event) {
     if (person) task.person = person;
     if (evidence) task.source = evidence;
     if (note) task.source = { date: reference, text: note };
-    if ($('proposed-reminder')?.checked) task.reviewOn = date;
+    if ($('proposed-reminder')?.checked) scheduleReview(task, date, reference);
     (days[date] ??= { notes: '', tasks: [] }).tasks.push(task);
   }
   if (existing) setTaskStatus(existing, $('proposed-status').value, update.date);
@@ -587,6 +733,27 @@ function applyActions(event) {
     if (origin) statusMessage(origin, message);
     showToast(message);
   }
+}
+
+/** Applies a record confirmed in the quick capture window. Returns an error message or ''. */
+export function applyCapture({ reference, note, create }) {
+  if (!validKey(reference) || (!note && !create)) return 'Registro inválido. Prepare o registro novamente.';
+  if (create) {
+    const title = create.title.trim().slice(0, 100);
+    if (!title || !validKey(create.date)) return 'Informe o nome da tarefa e uma data válida.';
+    if (days[create.date]?.tasks.some((task) => task.status !== 'moved' && equivalentTitle(task.title, title))) {
+      return 'Já existe uma tarefa com esse nome nessa data.';
+    }
+    const task = newTask(title, '');
+    const person = create.person.trim().slice(0, 60);
+    if (person) task.person = person;
+    if (note) task.source = { date: reference, text: note };
+    if (create.reminder) scheduleReview(task, create.date, reference);
+    (days[create.date] ??= { notes: '', tasks: [] }).tasks.push(task);
+  }
+  if (note) appendNote(reference, note.slice(0, 1600));
+  updateDiary();
+  return '';
 }
 
 function openUnblock(id) {
@@ -650,8 +817,56 @@ $('draft-audience').addEventListener('change', () => {
 });
 $('draft-result').addEventListener('change', (event) => {
   if (event.target.matches('input[type="checkbox"]')) draftText();
+  if ($('save-draft')) {
+    $('save-draft').disabled = false;
+    $('save-draft').textContent = 'Salvar rascunho';
+  }
+});
+$('draft-result').addEventListener('input', (event) => {
+  if (event.target.id !== 'draft-text' || !$('save-draft')) return;
+  $('save-draft').disabled = false;
+  $('save-draft').textContent = 'Salvar rascunho';
+});
+$('week-summary').addEventListener('click', (event) => {
+  const button = event.target.closest('#save-week');
+  if (button && weekOutput) void storeReport(weekOutput, 'week', button);
+});
+$('saved-reports').addEventListener('click', async (event) => {
+  const copy = event.target.closest('[data-copy-report]');
+  const remove = event.target.closest('[data-delete-report]');
+  if (copy) {
+    const report = reports.find(({ id }) => id === copy.dataset.copyReport);
+    try {
+      await navigator.clipboard.writeText(reportText(report));
+      showToast('Texto copiado');
+    } catch {
+      showToast('Não foi possível copiar o texto');
+    }
+  }
+  if (!remove) return;
+  if (remove.dataset.confirm !== 'true') {
+    remove.dataset.confirm = 'true';
+    remove.textContent = 'Confirmar exclusão';
+    return;
+  }
+  remove.disabled = true;
+  try {
+    await deleteReport(remove.dataset.deleteReport);
+    reports = reports.filter(({ id }) => id !== remove.dataset.deleteReport);
+    renderSavedReports();
+    $('week-heading').focus();
+    showToast('Resumo excluído');
+  } catch (error) {
+    remove.disabled = false;
+    showToast(error.message ?? 'Não foi possível excluir.');
+  }
 });
 $('draft-result').addEventListener('click', async (event) => {
+  const save = event.target.closest('#save-draft');
+  if (save && draftOutput) {
+    void storeReport(draftOutput, 'draft', save);
+    return;
+  }
   if (!event.target.closest('#copy-draft')) return;
   const field = $('draft-text');
   try {
@@ -663,10 +878,11 @@ $('draft-result').addEventListener('click', async (event) => {
     showToast('Texto selecionado para copiar');
   }
 });
-$('intel-mode').addEventListener('change', () => {
-  $('intel-input').placeholder = $('intel-mode').value === 'capture'
-    ? 'Na sexta, cobrar o parecer do Bruno.' : 'Por que mudamos o fluxo de permissões?';
-  $('intel-answer').replaceChildren();
+$('diary-chat-form').addEventListener('submit', askDiary);
+$('open-diary-chat').addEventListener('click', () => {
+  navigate(activeDate);
+  $('work-assistant').open = true;
+  $('diary-question').focus();
 });
 $('intel-form').addEventListener('submit', submitConversation);
 $('work-assistant-form').addEventListener('submit', (event) => {

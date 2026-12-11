@@ -67,6 +67,14 @@
             <button type="button" class="button button-secondary" id="review-shortcut" hidden><svg aria-hidden="true"><use href="#return"/></svg><span id="review-shortcut-label"></span></button>
           </div>
         </header>
+        <section class="panel briefing" id="briefing" aria-labelledby="briefing-heading" hidden>
+          <div class="section-heading"><h2 id="briefing-heading">Seu dia</h2><button type="button" class="button button-quiet" id="dismiss-briefing">Dispensar</button></div>
+          <ul class="briefing-list" id="briefing-list"></ul>
+          <div class="briefing-actions">
+            <button type="button" class="button button-secondary" id="briefing-review"><svg aria-hidden="true"><use href="#return"/></svg> Ver retomadas</button>
+            <button type="button" class="button button-secondary" id="briefing-focus" aria-describedby="privacy-note"><svg aria-hidden="true"><use href="#spark"/></svg> Sugerir foco do dia</button>
+          </div>
+        </section>
         <div class="day-grid">
           <div class="day-column">
             <section class="panel journal" aria-labelledby="journal-heading">
@@ -93,7 +101,7 @@
             </section>
           </div>
           <aside class="assistant-column" aria-label="Acompanhamento do dia">
-            <details class="panel work-assistant">
+            <details id="work-assistant" class="panel work-assistant">
               <summary class="disclosure" aria-describedby="privacy-note"><svg aria-hidden="true"><use href="#spark"/></svg> Assistente de trabalho <svg class="disclosure-chevron" aria-hidden="true"><use href="#right"/></svg></summary>
               <div class="work-assistant-body">
                 <form id="work-assistant-form" class="intel-form">
@@ -105,6 +113,12 @@
                   </div>
                 </form>
                 <div id="work-assistant-result" aria-live="polite"></div>
+                <form id="diary-chat-form" class="intel-form">
+                  <label for="diary-question"><strong>Converse com o diário</strong></label>
+                  <div id="diary-conversation" role="log" aria-label="Conversa com o diário"></div>
+                  <textarea id="diary-question" rows="2" maxlength="800" required placeholder="O que ficou pendente com a Ana?"></textarea>
+                  <button type="submit" class="button button-primary" id="ask-diary" aria-describedby="privacy-note">Perguntar ao diário</button>
+                </form>
               </div>
             </details>
             <details class="panel assistant-panel" id="review-panel">
@@ -149,8 +163,12 @@
           <div class="day-grid intelligence-grid">
             <div class="day-column">
               <section class="panel intel-panel" aria-labelledby="week-heading">
-                <div class="section-heading intel-heading"><h2 id="week-heading">Resumo semanal</h2><button type="button" class="button button-secondary" id="generate-week" aria-describedby="privacy-note">Resumir com IA</button></div>
+                <div class="section-heading intel-heading"><h2 id="week-heading" tabindex="-1">Resumo semanal</h2><button type="button" class="button button-secondary" id="generate-week" aria-describedby="privacy-note">Resumir com IA</button></div>
                 <div id="week-summary" aria-live="polite"></div>
+                <div id="saved-reports-section" hidden>
+                  <h3 class="intel-subheading">Salvos nesta semana</h3>
+                  <div id="saved-reports"></div>
+                </div>
                 <h3 class="intel-subheading">Registros da semana</h3>
                 <div id="week-timeline"></div>
               </section>
@@ -158,11 +176,10 @@
             <div class="assistant-column">
               <section class="panel intel-panel" aria-labelledby="chat-heading">
                 <div class="section-heading"><h2 id="chat-heading">Converse com o Rastro</h2></div>
+                <button id="open-diary-chat" type="button" class="button button-secondary">Abrir chat do diário</button>
                 <form id="intel-form" class="intel-form">
-                  <label class="sr-only" for="intel-mode">O que você quer fazer?</label>
-                  <div class="select-field"><select id="intel-mode"><option value="ask">Perguntar ao diário</option><option value="capture">Capturar tarefa</option></select></div>
-                  <label class="sr-only" for="intel-input">Mensagem</label><textarea id="intel-input" rows="3" maxlength="800" required placeholder="Por que mudamos o fluxo de permissões?"></textarea>
-                  <button class="button button-primary" type="submit" id="send-intel" aria-describedby="privacy-note">Enviar</button>
+                  <label class="sr-only" for="intel-input">Mensagem</label><textarea id="intel-input" rows="3" maxlength="800" required placeholder="Descreva uma tarefa para capturar."></textarea>
+                  <button class="button button-primary" type="submit" id="send-intel" aria-describedby="privacy-note">Capturar tarefa</button>
                 </form>
                 <div id="intel-answer" aria-live="polite"></div>
               </section>
@@ -212,6 +229,21 @@
                   <div class="palette-preview" aria-hidden="true"><span></span><span></span><span></span></div>
                 </div>
                 <p class="intel-message" id="palette-status" role="status" data-state="error"></p>
+              </div>
+            </div>
+          </section>
+          <section class="panel settings-panel" id="menu-bar-settings" aria-labelledby="menu-bar-title" hidden>
+            <div class="settings-row">
+              <div class="settings-heading">
+                <span class="settings-icon"><svg aria-hidden="true"><use href="#clock"/></svg></span>
+                <div>
+                  <h2 id="menu-bar-title">Barra de menus</h2>
+                  <p>Lembretes e captura rápida com a janela fechada.</p>
+                </div>
+              </div>
+              <div class="settings-control">
+                <label class="action-choice" for="keep-in-menu-bar"><input type="checkbox" id="keep-in-menu-bar"> Manter o Rastro na barra de menus ao fechar a janela</label>
+                <p class="intel-message" id="capture-shortcut-status">Captura rápida: ⌘⇧Espaço.</p>
               </div>
             </div>
           </section>
@@ -270,6 +302,10 @@
         <label for="task-status">Status</label>
         <div class="select-field"><select id="task-status"></select></div>
         <div id="task-blocked-fields" hidden><label for="blocked-reason">Motivo do bloqueio <span>(opcional)</span></label><input id="blocked-reason" maxlength="160" placeholder="O que impede o avanço?"></div>
+        <div id="task-waiting-fields" hidden>
+          <label for="waiting-person">Aguardando quem?</label><input id="waiting-person" maxlength="60" placeholder="Ex.: Ana">
+          <label for="waiting-review">Cobrar em <span>(opcional)</span></label><input type="date" id="waiting-review">
+        </div>
       </div>
       <div id="task-attachments">
         <button class="button button-quiet attach-files" type="button" aria-label="Anexar arquivos à tarefa"><svg aria-hidden="true"><use href="#paperclip"/></svg> Anexar arquivos</button>

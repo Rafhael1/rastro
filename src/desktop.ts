@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 
 type DateKey = string;
@@ -8,7 +9,7 @@ type Task = {
   title: string;
   category: string;
   project?: string;
-  status: 'open' | 'blocked' | 'done' | 'moved';
+  status: 'open' | 'waiting' | 'blocked' | 'done' | 'moved';
   completedOn?: DateKey | null;
   blockedOn?: DateKey | null;
   unblockedOn?: DateKey | null;
@@ -19,6 +20,7 @@ type Task = {
   source?: { date: DateKey; text: string } | null;
   question?: string | null;
   person?: string | null;
+  history?: { on: DateKey; kind: 'status' | 'review' | 'moved'; from?: string; to?: string }[];
   attachments?: Attachment[];
 };
 
@@ -30,6 +32,17 @@ export type Diary = Record<DateKey, {
 }>;
 
 type SaveStatus = 'loading' | 'saving' | 'saved' | 'error';
+
+const menuBarKey = 'rastro.barraDeMenus';
+
+export function keepsInMenuBar() {
+  return localStorage.getItem(menuBarKey) === 'sim';
+}
+
+export function setKeepsInMenuBar(keep: boolean) {
+  if (keep) localStorage.setItem(menuBarKey, 'sim');
+  else localStorage.removeItem(menuBarKey);
+}
 
 export function initializeStorage(diary: Diary, showStatus: (status: SaveStatus) => void) {
   const saved = new Map<string, string>();
@@ -76,15 +89,25 @@ export function initializeStorage(diary: Diary, showStatus: (status: SaveStatus)
       showStatus('loading');
       loadEntries(await invoke<Diary>('load_diary'));
       const window = getCurrentWindow();
-      await window.onCloseRequested(async (event) => {
-        event.preventDefault();
+      const quit = async () => {
         try {
           await flush();
-          await window.destroy();
+          await invoke('quit_app');
+        } catch {
+          showStatus('error');
+        }
+      };
+      await window.onCloseRequested(async (event) => {
+        event.preventDefault();
+        if (!keepsInMenuBar()) return quit();
+        try {
+          await flush();
+          await window.hide();
         } catch {
           showStatus('error');
         }
       });
+      await listen('rastro:quit', quit);
       showStatus('saved');
     },
     async importFile(file: File) {
@@ -108,4 +131,29 @@ export async function runIntelligence(mode: IntelligenceMode, context: Record<st
   } catch (error) {
     throw new Error(typeof error === 'string' ? error : 'Não foi possível executar a ação de IA.', { cause: error });
   }
+}
+
+export type Report = {
+  id: string;
+  kind: 'week' | 'draft';
+  periodStart: DateKey;
+  periodEnd: DateKey;
+  createdOn: DateKey;
+  data: {
+    audience?: string;
+    items: { text: string; section?: string; sources: { date: DateKey; text: string; quote: string; taskId?: string }[] }[];
+    finalText?: string;
+  };
+};
+
+export function loadReports() {
+  return invoke<Report[]>('load_reports');
+}
+
+export function saveReport(report: Report) {
+  return invoke<void>('save_report', { report });
+}
+
+export function deleteReport(id: string) {
+  return invoke<void>('delete_report', { id });
 }

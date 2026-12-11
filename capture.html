@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Captura rápida — Rastro</title>
+  <script type="module" src="/src/capture.ts"></script>
+</head>
+<body class="capture-body">
+  <main class="capture">
+    <form id="capture-form" class="intel-form">
+      <label for="capture-input"><strong>Captura rápida</strong></label>
+      <textarea id="capture-input" rows="4" maxlength="1600" required placeholder="Conte o que aconteceu ou peça um lembrete."></textarea>
+      <div class="capture-actions">
+        <button class="button button-primary" type="submit" id="capture-prepare">Preparar registro</button>
+        <span class="capture-hint">Enter prepara · Esc fecha</span>
+      </div>
+    </form>
+    <form id="capture-review" class="intel-form" hidden>
+      <h1 class="capture-title">Revisar registro</h1>
+      <div class="action-item" id="capture-note-fields">
+        <label class="action-choice"><input type="checkbox" id="capture-accept-note" checked> Guardar anotação</label>
+        <label for="capture-note" id="capture-note-label">Anotação</label>
+        <textarea id="capture-note" rows="3" maxlength="1600"></textarea>
+      </div>
+      <div class="action-item" id="capture-task-fields">
+        <label class="action-choice"><input type="checkbox" id="capture-accept-task" checked> Registrar tarefa</label>
+        <label for="capture-task">Tarefa</label><input id="capture-task" maxlength="100">
+        <div class="action-fields">
+          <div><label for="capture-person">Pessoa relacionada</label><input id="capture-person" maxlength="60"></div>
+          <div><label for="capture-date">Data</label><input type="date" id="capture-date"></div>
+        </div>
+        <label class="action-choice reminder-choice" for="capture-reminder"><input type="checkbox" id="capture-reminder"> Lembrar nesta data no Rastro</label>
+      </div>
+      <div class="capture-actions">
+        <button class="button button-quiet" type="button" id="capture-back">Voltar</button>
+        <button class="button button-primary" type="submit" id="capture-save">Salvar registro</button>
+      </div>
+    </form>
+    <p class="intel-message" id="capture-status" role="status"></p>
+    <p class="privacy-note"><span>Ao preparar, o texto digitado é enviado à OpenAI.</span></p>
+  </main>
+</body>
+</html>

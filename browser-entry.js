@@ -1,5 +1,6 @@
 import { startDiary } from '/app.js';
 import { scanNotes } from '/intelligence.js';
+import '/briefing.js';
 
 const styles = document.createElement('link');
 styles.rel = 'stylesheet';

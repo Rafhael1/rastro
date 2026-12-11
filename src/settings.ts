@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { keepsInMenuBar, setKeepsInMenuBar } from './desktop';
 
 type Profile = { model: string; models: string[]; hasKey: boolean };
 
@@ -106,7 +107,7 @@ test.addEventListener('click', () => {
 remove.addEventListener('click', () => {
   void perform('Removendo chave…', async () => {
     render(await invoke<Profile>('remove_openai_key'));
-    showStatus('Chave removida deste dispositivo.');
+    showStatus('Chave removida do perfil da OpenAI.');
   });
 });
 
@@ -117,3 +118,14 @@ function updateDraft() {
 
 model.addEventListener('change', updateDraft);
 key.addEventListener('input', updateDraft);
+
+const menuBar = document.querySelector<HTMLInputElement>('#keep-in-menu-bar')!;
+const shortcutStatus = document.querySelector<HTMLElement>('#capture-shortcut-status')!;
+document.querySelector<HTMLElement>('#menu-bar-settings')!.hidden = false;
+menuBar.checked = keepsInMenuBar();
+menuBar.addEventListener('change', () => setKeepsInMenuBar(menuBar.checked));
+void invoke<boolean>('capture_shortcut_available').then((available) => {
+  if (available) return;
+  shortcutStatus.dataset.state = 'error';
+  shortcutStatus.textContent = 'O atalho ⌘⇧Espaço está em uso por outro aplicativo. Use Captura rápida no ícone da barra de menus.';
+});

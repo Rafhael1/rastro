@@ -1,0 +1,62 @@
+use tauri::{
+    menu::{Menu, MenuItem},
+    tray::TrayIconBuilder,
+    App, AppHandle, Emitter, Manager, State,
+};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+
+const CAPTURE_SHORTCUT: &str = "CommandOrControl+Shift+Space";
+
+pub struct ShortcutStatus(bool);
+
+pub fn show_window(app: &AppHandle, label: &str) {
+    if let Some(window) = app.get_webview_window(label) {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+/// Menu bar icon and the global quick capture shortcut.
+pub fn setup(app: &App) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, "open", "Abrir Rastro", true, None::<&str>)?;
+    let capture = MenuItem::with_id(app, "capture", "Captura rápida", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Sair do Rastro", true, None::<&str>)?;
+    let mut tray = TrayIconBuilder::with_id("rastro")
+        .menu(&Menu::with_items(app, &[&open, &capture, &quit])?)
+        .tooltip("Rastro")
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "open" => show_window(app, "main"),
+            "capture" => show_window(app, "capture"),
+            // The main window saves pending changes before calling quit_app.
+            "quit" => {
+                let _ = app.emit_to("main", "rastro:quit", ());
+            }
+            _ => {}
+        });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
+
+    let registered = app
+        .global_shortcut()
+        .on_shortcut(CAPTURE_SHORTCUT, |app, _, event| {
+            if event.state == ShortcutState::Pressed {
+                show_window(app, "capture");
+            }
+        })
+        .is_ok();
+    app.manage(ShortcutStatus(registered));
+    Ok(())
+}
+
+#[tauri::command]
+pub fn quit_app(app: AppHandle) {
+    app.exit(0);
+}
+
+#[tauri::command]
+pub fn capture_shortcut_available(status: State<'_, ShortcutStatus>) -> bool {
+    status.0
+}
