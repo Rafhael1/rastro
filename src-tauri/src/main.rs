@@ -6,7 +6,7 @@ mod openai_profile;
 mod reports;
 mod shell;
 
-use tauri::{Manager, RunEvent};
+use tauri::{webview::DownloadEvent, Manager, RunEvent, WebviewWindowBuilder};
 
 fn main() {
     tauri::Builder::default()
@@ -33,6 +33,17 @@ fn main() {
             database.migrate_openai_profile(&directory.join("openai-profile.json"))?;
             app.manage(database);
             app.manage(intelligence::Intelligence::new()?);
+            WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
+                .on_download(|webview, event| match event {
+                    DownloadEvent::Requested { url, destination } => {
+                        url.scheme() == "blob"
+                            && webview.path().download_dir().is_ok_and(|directory| {
+                                destination.parent() == Some(directory.as_path())
+                            })
+                    }
+                    _ => true,
+                })
+                .build()?;
             shell::setup(app)?;
             Ok(())
         })

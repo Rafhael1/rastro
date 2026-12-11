@@ -17,6 +17,7 @@ A experiência central é simples. Você escreve no diário, revisa o que vale g
 | Funcionalidade | Comportamento na versão atual |
 | --- | --- |
 | Diário por data | Anotações livres com salvamento automático, contagem de palavras e controles para ampliar o editor, inserir lista e horário. Em uma lista, Enter continua os marcadores e Enter em um item vazio encerra a lista. |
+| Anexos | Use **Anexar arquivos** nas anotações ou ao criar e editar uma tarefa. Cada arquivo pode ter até 2 MB. Clique no nome para visualizar imagens, PDFs e textos, ou use **Baixar arquivo** para qualquer formato. Os anexos das anotações são salvos com o dia. Nas tarefas, as alterações são aplicadas ao salvar a edição, e os anexos acompanham a tarefa quando ela é trazida para outro dia. |
 | Histórico e calendário | Registros recentes, lista de datas com conteúdo, seletor de data e navegação entre dias. A referência de hoje é atualizada pela data do dispositivo. |
 | Tarefas do dia | Criar, editar, excluir e concluir tarefas. Uma tarefa tem título, status e campos opcionais de projeto e assunto. O seletor na própria lista muda o status e a caixa de conclusão permite concluir ou reabrir em um clique. O motivo do bloqueio e a data de revisão aparecem junto ao título quando disponíveis. |
 | Projetos e assuntos | Um projeto reúne tarefas de vários assuntos. Uma tarefa também pode ter apenas um projeto ou apenas um assunto. O formulário sugere nomes a partir das tarefas do diário, com assuntos do projeto preenchido. A tela reúne tarefas classificadas de diferentes datas e permite combinar os filtros de projeto e assunto. As antigas etiquetas aparecem como assuntos. |
@@ -72,9 +73,13 @@ A interface valida IDs de fontes, datas e evidências antes de usar uma resposta
 | Persistência | `localStorage`, chave `rastro.diario.v1`, vinculada à origem e ao perfil do navegador. Em um perfil novo, carrega dados de exemplo. | SQLite local no diretório de dados do aplicativo, arquivo `rastro.sqlite3`. Um banco novo começa vazio. |
 | IA | Node encaminha `POST /api/intelligence` ao Ollama local em `127.0.0.1:11434`. Modelo padrão `qwen3.5:9b`. | O comando Rust `run_intelligence` usa a API Responses da OpenAI. O usuário escolhe o modelo em **Configurações**. O padrão é `gpt-6-luna`. O seletor também oferece `gpt-5.4-mini` e `gpt-5.4-nano`. Perfis com um modelo retirado da lista passam a usar Luna. |
 | Privacidade | O diário e as solicitações enviadas ao modelo local ficam no dispositivo. | O diário fica no SQLite local. Ações de IA enviam o contexto selecionado à OpenAI, com `store: false` na solicitação. |
-| Configuração | `RASTRO_PORT` e `RASTRO_MODEL`. | Perfil da OpenAI em **Configurações**, com chave de projeto e modelo guardados na tabela `openai_profile` de `rastro.sqlite3`. |
+| Configuração | `RASTRO_PORT` e `RASTRO_MODEL`. | Perfil da OpenAI em **Configurações**, com chave de projeto e modelo guardados na tabela `openai_profile` de `rastro.sqlite3`. A chave fica em texto simples no banco. |
 
 Os ambientes têm armazenamento independente. No macOS, o caminho de dados padrão é `~/Library/Application Support/com.rafhael.rastro/rastro.sqlite3`. Para migrar da POC, salve o valor de `rastro.diario.v1` em um arquivo JSON e use **Histórico → Importar diário da POC** enquanto o banco estiver vazio. O banco aplica a importação e os lotes de edição em transações. O botão **Tentar salvar** aparece quando o salvamento falha.
+
+No macOS, o banco tem permissões de leitura e escrita para o proprietário. Se existir um `openai-profile.json` na pasta de dados, o Rastro migra o perfil ao abrir e remove o JSON após gravar no SQLite. Um perfil já salvo no banco tem prioridade. Se você usava uma versão com o cofre do sistema, salve a chave novamente em **Configurações → Gerenciar OpenAI**.
+
+Os anexos ficam no armazenamento local do diário e são incluídos na importação. Na POC, eles compartilham a cota de armazenamento do navegador com as anotações e tarefas. As ações de IA usam apenas os campos textuais selecionados pelo fluxo, sem incluir os anexos.
 
 A paleta de cores usa a preferência `rastro.paleta` no `localStorage` do navegador ou do WebView do aplicativo desktop. O mesmo armazenamento guarda `rastro.briefing.dispensado` (data em que o cartão **Seu dia** foi dispensado) e, no desktop, `rastro.barraDeMenus` e `rastro.notificacao.data`.
 
@@ -82,9 +87,10 @@ A paleta de cores usa a preferência `rastro.paleta` no `localStorage` do navega
 
 - O diário é um objeto indexado por data local em `AAAA-MM-DD`. Cada dia contém `notes` e `tasks`. A confirmação do fechamento inclui `closing`, com uma lista vazia quando nenhuma sugestão foi aceita.
 - Uma tarefa tem ID hexadecimal de 32 caracteres, título, assunto no campo `category`, projeto opcional no campo `project` e um dos estados `open`, `waiting`, `blocked`, `done` ou `moved`. Em `waiting`, `person` indica quem é aguardado e `reviewOn` é a data de cobrança. O assunto usa o mesmo campo que guardava a etiqueta e o projeto é gravado no JSON existente da tarefa.
+- Cada dia e cada tarefa podem ter `attachments`, uma lista de arquivos com nome, tipo MIME e conteúdo em Base64. A migração do SQLite inicializa os anexos das anotações como lista vazia.
 - Metadados incluem a data de conclusão ou bloqueio, motivo, data de revisão, número de adiamentos, data de destino, pessoa relacionada e fonte com data e trecho. A interface também registra a data de desbloqueio em `unblockedOn`.
 - `history` é opcional e lista eventos `{ on, kind, from?, to? }`. `kind` é `status` (de um estado para outro), `review` (`to` com a data agendada) ou `moved` (`from` com o estado anterior e `to` com o dia de destino). O struct `Task` em Rust lista os campos aceitos, por isso um campo novo da tarefa precisa ser incluído nele para sobreviver ao salvamento no desktop.
-- Relatórios salvos ficam fora do diário: `{ id, kind: 'week' | 'draft', periodStart, periodEnd, createdOn, data: { audience?, items: [{ text, section?, sources: [{ date, text, quote, taskId? }] }], finalText? } }`. No SQLite ficam na tabela `reports` (migração 004). Na POC web, na chave `rastro.relatorios.v1` do `localStorage`.
+- Relatórios salvos ficam fora do diário: `{ id, kind: 'week' | 'draft', periodStart, periodEnd, createdOn, data: { audience?, items: [{ text, section?, sources: [{ date, text, quote, taskId? }] }], finalText? } }`. No SQLite ficam na tabela `reports` (migração 005). Na POC web, na chave `rastro.relatorios.v1` do `localStorage`.
 - Os itens de fechamento têm tipo `decision`, `task` ou `blocker` e o texto revisado. No SQLite, `days` guarda a confirmação do fechamento, enquanto `closing_items` guarda os itens escolhidos em ordem. A migração preserva como confirmados os fechamentos que já tinham itens gravados.
 
 ## Mapa do código
@@ -133,9 +139,15 @@ npm run dev
 
 ### Builds e releases
 
-O workflow `.github/workflows/desktop.yml` testa e empacota a aplicação em runners nativos somente quando uma release é publicada no GitHub.
+O workflow `.github/workflows/desktop.yml` testa e empacota a aplicação em runners nativos ao publicar uma release ou iniciar a publicação pelo GitHub Actions.
 
-Para publicar, atualize a versão em `package.json`, `src-tauri/Cargo.toml` e `src-tauri/tauri.conf.json`, atualize os lockfiles e envie as mudanças à `main`. No GitHub, publique uma release com a tag da versão apontando para o commit desejado (por exemplo, `v0.1.0` para a versão 0.1.0). O workflow confere a versão da tag e anexa os instaladores Debian x64, macOS Apple Silicon e Windows x64 à release após o sucesso dos três builds. O upload usa o token temporário do GitHub Actions. As chaves pessoais de IA ficam no computador de cada usuário.
+1. Atualize a versão em `package.json`, `src-tauri/Cargo.toml` e `src-tauri/tauri.conf.json`, atualize os lockfiles e faça merge do PR na `main`.
+2. No GitHub, abra **Actions → Build e release do Rastro → Run workflow**, selecione a branch `main` e informe a versão sem o prefixo `v` (por exemplo, `0.1.1`).
+3. Acompanhe a execução. Após validar a versão e gerar os três instaladores, o workflow cria a tag `v0.1.1` no commit compilado e publica a release com os pacotes Debian x64, macOS Apple Silicon e Windows x64.
+
+A tag é enviada com a chave de deploy armazenada no ambiente `release`, que aceita apenas a branch `main`. A publicação usa o token temporário do GitHub Actions. As chaves pessoais de IA ficam no computador de cada usuário.
+
+Se a release for criada pela tela **Releases** do GitHub, o workflow valida a versão da tag publicada e anexa os três instaladores à release existente.
 
 ### Verificações úteis
 

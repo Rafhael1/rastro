@@ -3,6 +3,7 @@ import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 
 type DateKey = string;
+type Attachment = { name: string; type: string; data: string };
 type Task = {
   id: string;
   title: string;
@@ -20,11 +21,13 @@ type Task = {
   question?: string | null;
   person?: string | null;
   history?: { on: DateKey; kind: 'status' | 'review' | 'moved'; from?: string; to?: string }[];
+  attachments?: Attachment[];
 };
 
 export type Diary = Record<DateKey, {
   notes: string;
   tasks: Task[];
+  attachments?: Attachment[];
   closing?: { kind: 'decision' | 'task' | 'blocker'; text: string }[];
 }>;
 
@@ -57,7 +60,7 @@ export function initializeStorage(diary: Diary, showStatus: (status: SaveStatus)
       const changes = new Map<string, string>();
       for (const [date, entry] of Object.entries(diary)) {
         const previous = saved.get(date);
-        if (previous === undefined && !entry.notes && !entry.tasks.length && !entry.closing) continue;
+        if (previous === undefined && !entry.notes && !entry.tasks.length && !entry.closing && !entry.attachments?.length) continue;
         const snapshot = JSON.stringify(entry);
         if (snapshot !== previous) changes.set(date, snapshot);
       }

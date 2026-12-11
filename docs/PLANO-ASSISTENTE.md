@@ -50,7 +50,7 @@ Each phase is one PR, verified with the steps in its section plus the checks in 
 
 **Goal:** stop losing weekly summaries and drafts when the session ends.
 
-- **SQLite:** migration `004_reports.sql`:
+- **SQLite:** migration `005_reports.sql`:
   ```sql
   CREATE TABLE reports (
       id TEXT PRIMARY KEY NOT NULL,

@@ -1,0 +1,1 @@
+ALTER TABLE days ADD COLUMN attachments TEXT NOT NULL DEFAULT '[]';

@@ -28,6 +28,7 @@
     <symbol id="settings" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.5" fill="var(--sidebar)"/><circle cx="15" cy="17" r="2.5" fill="var(--sidebar)"/></symbol>
     <symbol id="dots" viewBox="0 0 24 24"><path d="M6 12h.01M12 12h.01M18 12h.01" stroke-width="3"/></symbol>
     <symbol id="shield" viewBox="0 0 24 24"><path d="M12 22s7-3.5 7-10V5l-7-3-7 3v7c0 6.5 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="paperclip" viewBox="0 0 24 24"><path d="m8 13 6-6a2 2 0 0 1 3 3l-8 8a4 4 0 0 1-6-6l9-9a6 6 0 0 1 9 9l-9 9"/></symbol>
   </svg>
   <div class="shell" id="rastro-app" inert>
     <aside class="sidebar" id="sidebar" aria-label="Navegação">
@@ -82,7 +83,13 @@
                 <textarea id="notes" aria-label="Anotações do dia" placeholder="O que aconteceu hoje?" spellcheck="true"></textarea>
                 <div class="editor-footer"><div class="editor-tools"><button type="button" class="icon-button" id="insert-bullet" aria-label="Inserir item de lista" title="Inserir item de lista"><svg aria-hidden="true"><use href="#list"/></svg>Lista</button><button type="button" class="icon-button" id="insert-time" aria-label="Inserir horário atual" title="Inserir horário atual"><svg aria-hidden="true"><use href="#clock"/></svg>Horário</button></div><span id="word-count"></span></div>
               </div>
-              <div class="journal-actions"><button class="button button-quiet" type="button" id="scan-notes" aria-describedby="privacy-note"><svg aria-hidden="true"><use href="#spark"/></svg> <span id="scan-action">Analisar anotações</span></button></div>
+              <div class="journal-actions" id="notes-attachments">
+                <button class="button button-quiet attach-files" type="button" aria-label="Anexar arquivos às anotações"><svg aria-hidden="true"><use href="#paperclip"/></svg> Anexar arquivos</button>
+                <button class="button button-quiet" type="button" id="scan-notes" aria-describedby="privacy-note"><svg aria-hidden="true"><use href="#spark"/></svg> <span id="scan-action">Analisar anotações</span></button>
+                <input type="file" multiple hidden>
+                <p class="attachment-status" role="status"></p>
+                <ul class="attachment-list" aria-label="Anexos das anotações" hidden></ul>
+              </div>
             </section>
             <section class="panel ai-updates" id="ai-updates" aria-labelledby="ai-updates-heading" hidden>
               <div class="section-heading"><h2 id="ai-updates-heading">Atualizações sugeridas</h2></div>
@@ -300,8 +307,20 @@
           <label for="waiting-review">Cobrar em <span>(opcional)</span></label><input type="date" id="waiting-review">
         </div>
       </div>
+      <div id="task-attachments">
+        <button class="button button-quiet attach-files" type="button" aria-label="Anexar arquivos à tarefa"><svg aria-hidden="true"><use href="#paperclip"/></svg> Anexar arquivos</button>
+        <input type="file" multiple hidden>
+        <p class="attachment-status" role="status"></p>
+        <ul class="attachment-list" aria-label="Anexos da tarefa" hidden></ul>
+      </div>
       <div class="dialog-actions"><button type="button" class="button button-quiet" id="remove-task" hidden>Excluir tarefa</button><button type="submit" class="button button-primary" id="save-task">Adicionar tarefa</button></div>
     </form>
+  </dialog>
+  <dialog id="attachment-dialog" aria-labelledby="attachment-title">
+    <div class="dialog-heading"><h2 id="attachment-title"></h2><button type="button" class="icon-button close-dialog" aria-label="Fechar prévia"><svg aria-hidden="true"><use href="#close"/></svg></button></div>
+    <p class="attachment-size"></p>
+    <div class="attachment-preview"></div>
+    <div class="dialog-actions"><a class="button button-primary" download>Baixar arquivo</a></div>
   </dialog>
   <dialog id="ai-action-dialog" aria-labelledby="ai-action-title">
     <form id="ai-action-form">

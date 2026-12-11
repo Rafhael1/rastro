@@ -245,6 +245,25 @@ h2 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -.025em; }
 .editor-tools .icon-button { display: inline-flex; align-items: center; gap: 5px; padding-inline: 9px; min-height: 36px; font-size: 12px; }
 #word-count { color: var(--dim); font: 10px var(--mono); }
 .journal-actions { display: flex; justify-content: flex-end; margin: 6px 0 -6px; }
+#notes-attachments { flex-wrap: wrap; align-items: center; justify-content: space-between; }
+#task-attachments { margin-top: 12px; }
+.attachment-status { flex-basis: 100%; margin: 4px 0; color: var(--muted); font-size: 12px; }
+.attachment-status:empty { margin: 0; }
+.attachment-list { flex-basis: 100%; margin: 4px 0 0; padding: 0; list-style: none; }
+.attachment-list li { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); }
+.attachment-name, .attachment-count { color: var(--accent); background: transparent; border: 0; text-align: left; }
+.attachment-name { flex: 1; min-height: 34px; padding: 6px 0; font-size: 13px; overflow-wrap: anywhere; }
+.attachment-count { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0; font-size: 12px; }
+.attachment-count svg { width: 12px; height: 12px; }
+.attachment-name:hover, .attachment-count:hover { text-decoration: underline; }
+#attachment-dialog { width: min(720px, calc(100% - 32px)); }
+#attachment-title { overflow-wrap: anywhere; }
+.attachment-size { color: var(--muted); font-size: 12px; margin: -8px 0 12px; }
+.attachment-preview img { display: block; max-width: 100%; max-height: 58vh; object-fit: contain; margin-inline: auto; }
+.attachment-preview iframe { width: 100%; height: 58vh; border: 0; }
+.attachment-preview pre { background: var(--field); border-radius: 8px; margin: 0; padding: 12px; max-height: 55vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.attachment-preview > p { color: var(--muted); font-size: 13px; }
+#attachment-dialog [download] { text-decoration: none; }
 .button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid transparent; border-radius: var(--control-radius); font-weight: 600; font-size: 12px; min-height: 36px; padding: 7px 11px; }
 .button, .icon-button, .date-button, .nav-link, .recent-link { transition: background-color .16s ease, border-color .16s ease, color .16s ease; }
 .button svg { width: 15px; height: 15px; }
