@@ -43,14 +43,27 @@ let closingSuggestions = [];
 let toastTimeout;
 const closingKinds = { decision: 'Decisão', task: 'Tarefa', blocker: 'Bloqueio' };
 
+function newId() {
+  return Array.from(crypto.getRandomValues(new Uint32Array(4)), (part) => part.toString(16).padStart(8, '0')).join('');
+}
+
 function newTask(title, category, status = 'open') {
-  const id = Array.from(crypto.getRandomValues(new Uint32Array(4)), (part) => part.toString(16).padStart(8, '0')).join('');
-  return { id, title, category, status };
+  return { id: newId(), title, category, status };
+}
+
+function logTaskEvent(task, event) {
+  task.history = [...(task.history ?? []), event].slice(-50);
+}
+
+function scheduleReview(task, date, onDate) {
+  task.reviewOn = date;
+  logTaskEvent(task, { on: onDate, kind: 'review', to: date });
 }
 
 function setTaskStatus(task, status, onDate, reason = '') {
   const previous = task.status;
   task.status = status;
+  if (status !== previous) logTaskEvent(task, { on: onDate, kind: 'status', from: previous, to: status });
   if (status === 'done' && previous !== 'done') task.completedOn = onDate;
   if (status !== 'done') delete task.completedOn;
   if (status === 'blocked') {
@@ -66,7 +79,7 @@ function setTaskStatus(task, status, onDate, reason = '') {
 }
 
 function isPending(task) {
-  return task.status === 'open' || task.status === 'blocked';
+  return task.status === 'open' || task.status === 'waiting' || task.status === 'blocked';
 }
 
 /** @type {import('./src/desktop').Diary} */
@@ -131,7 +144,7 @@ function renderWordCount() {
   $('word-count').textContent = `${words} ${words === 1 ? 'palavra' : 'palavras'}`;
 }
 
-const statusLabels = { open: 'Em aberto', blocked: 'Bloqueada', done: 'Concluída' };
+const statusLabels = { open: 'Em aberto', waiting: 'Aguardando', blocked: 'Bloqueada', done: 'Concluída' };
 
 function statusOptions(current) {
   return Object.entries(statusLabels).map(([value, label]) =>
@@ -140,26 +153,36 @@ function statusOptions(current) {
 
 $('task-status').innerHTML = statusOptions('open');
 
+function taskClassification({ project, category: subject }) {
+  const tone = [...subject.toLocaleLowerCase('pt-BR')].reduce((sum, char) => sum + char.codePointAt(0), 0) % 3;
+  return (project ? `<span class="task-project"><span class="sr-only">Projeto </span>${escapeHTML(project)}</span>` : '')
+    + (subject ? `<span class="task-subject" data-tone="${tone}"><span class="sr-only">Assunto </span>${escapeHTML(subject)}</span>` : '');
+}
+
 function renderTasks() {
   const { tasks } = activeDay();
   const done = tasks.filter((task) => task.status === 'done').length;
   const blocked = tasks.filter((task) => task.status === 'blocked').length;
+  const waiting = tasks.filter((task) => task.status === 'waiting').length;
   const total = tasks.filter((task) => task.status !== 'moved').length;
-  const summary = `${done} de ${total} ${total === 1 ? 'tarefa concluída' : 'tarefas concluídas'}`;
   $('task-summary').hidden = !total;
-  $('task-summary').textContent = blocked ? `${summary} · ${blocked} ${blocked === 1 ? 'bloqueada' : 'bloqueadas'}` : summary;
-  $('task-list').innerHTML = tasks.map(({ id, title, category, status, movedTo, reviewOn, blockerReason, person }) => {
+  $('task-summary').textContent = [
+    `${done} de ${total} ${total === 1 ? 'tarefa concluída' : 'tarefas concluídas'}`,
+    waiting && `${waiting} aguardando`,
+    blocked && `${blocked} ${blocked === 1 ? 'bloqueada' : 'bloqueadas'}`,
+  ].filter(Boolean).join(' · ');
+  $('task-list').innerHTML = tasks.map((task) => {
+    const { id, title, status, movedTo, reviewOn, blockerReason, person } = task;
     const safeTitle = escapeHTML(title);
-    const tone = [...category.toLocaleLowerCase('pt-BR')].reduce((sum, char) => sum + char.codePointAt(0), 0) % 3;
     return `
       <li class="task-row ${escapeHTML(status)}" data-id="${escapeHTML(id)}">
         ${status === 'moved' ? `<span class="task-marker" role="img" aria-label="Reprogramada">${icon('return')}</span>` : `<button type="button" class="task-check" data-action="toggle" aria-label="Conclusão de ${safeTitle}" aria-pressed="${status === 'done'}"><span>${status === 'done' ? icon('check') : ''}</span></button>`}
         <div class="task-copy">
           <span class="task-name">${safeTitle}</span>
           <div class="task-meta">
-            ${category ? `<span class="task-tag" data-tone="${tone}">${escapeHTML(category)}</span>` : ''}
-            ${person ? `<span>${escapeHTML(person)}</span>` : ''}
-            ${isPending({ status }) && reviewOn ? `<span>Retomar em ${shortDate(reviewOn)}</span>` : ''}
+            ${taskClassification(task)}
+            ${person ? `<span>${status === 'waiting' ? 'Aguardando ' : ''}${escapeHTML(person)}</span>` : ''}
+            ${isPending({ status }) && reviewOn ? `<span>${status === 'waiting' ? 'Cobrar' : 'Retomar'} em ${shortDate(reviewOn)}</span>` : ''}
             ${status === 'moved' ? `<span>Reprogramada para ${shortDate(movedTo)}</span>` : ''}
           </div>
           ${status === 'blocked' ? blockerReason
@@ -170,6 +193,47 @@ function renderTasks() {
         <button type="button" class="icon-button task-edit" data-action="edit" aria-label="Editar ${safeTitle}" title="Editar tarefa">${icon('pen')}</button>
       </li>`;
   }).join('') || '<li class="empty-tasks">Nenhuma tarefa neste dia.</li>';
+}
+
+function classificationKey(value = '') {
+  return value.toLocaleLowerCase('pt-BR');
+}
+
+function classificationOptions(tasks, field) {
+  const names = new Map();
+  for (const task of tasks) {
+    const name = task[field];
+    if (name && !names.has(classificationKey(name))) names.set(classificationKey(name), name);
+  }
+  return [...names.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+}
+
+function setClassificationFilter(filter, options, defaultLabel) {
+  const selected = filter.value;
+  filter.replaceChildren(new Option(defaultLabel, ''), ...options.map((name) => new Option(name, classificationKey(name))));
+  if (options.some((name) => classificationKey(name) === selected)) filter.value = selected;
+}
+
+function renderProjects() {
+  const entries = Object.keys(days).sort().reverse().flatMap((date) =>
+    days[date].tasks.filter((task) => task.project || task.category).map((task) => ({ date, task })));
+  const projectFilter = $('project-filter');
+  const subjectFilter = $('subject-filter');
+  setClassificationFilter(projectFilter, classificationOptions(entries.map(({ task }) => task), 'project'), 'Todos os projetos');
+  const projectEntries = entries.filter(({ task }) => !projectFilter.value || classificationKey(task.project) === projectFilter.value);
+  setClassificationFilter(subjectFilter, classificationOptions(projectEntries.map(({ task }) => task), 'category'), 'Todos os assuntos');
+  const results = projectEntries.filter(({ task }) => !subjectFilter.value || classificationKey(task.category) === subjectFilter.value);
+  $('project-task-count').textContent = `${results.length} ${results.length === 1 ? 'tarefa' : 'tarefas'}`;
+  $('project-task-list').innerHTML = results.map(({ date, task }) => `
+    <li>
+      <button class="project-task-link" type="button" data-date="${escapeHTML(date)}" data-task-id="${escapeHTML(task.id)}">
+        <span class="task-copy"><span class="task-name">${escapeHTML(task.title)}</span>
+          <span class="task-meta">${taskClassification(task)}<span>${statusLabels[task.status] ?? 'Reprogramada'}</span></span>
+        </span>
+        <time datetime="${escapeHTML(date)}">${dateFromKey(date).toLocaleDateString('pt-BR')}</time>
+        ${icon('right')}
+      </button>
+    </li>`).join('') || '<li class="empty-tasks">Nenhuma tarefa com projeto ou assunto.</li>';
 }
 
 function pendingReview(onDate = activeDate) {
@@ -192,23 +256,26 @@ function reviewDeck(pending) {
 function reviewReason({ key, task }) {
   if (task.reviewOn) return `Retomada agendada · ${shortDate(task.reviewOn)}`;
   if (task.status === 'blocked') return `Bloqueada · ${shortDate(task.blockedOn ?? key)}`;
+  if (task.status === 'waiting') return `Aguardando ${task.person} · desde ${shortDate(key)}`;
   return key === shiftDate(activeDate, -1) ? `Em aberto desde ontem · ${shortDate(key)}` : `Em aberto desde ${shortDate(key)}`;
 }
 
 function reviewPrompt(entry, others) {
   const { key, task } = entry;
   const question = task.question ?? (task.deferrals >= 3 ? 'O que está impedindo esta tarefa de avançar?'
-    : task.status === 'blocked' ? 'Esta tarefa ainda está bloqueada?' : 'Você conseguiu concluir esta tarefa?');
+    : task.status === 'blocked' ? 'Esta tarefa ainda está bloqueada?'
+      : task.status === 'waiting' ? `${task.person} já respondeu?` : 'Você conseguiu concluir esta tarefa?');
   return `
     <div class="prompt">
       <div class="prompt-header">${reviewReason(entry)}</div>
       <h3 tabindex="-1">${escapeHTML(question)}</h3>
       ${task.source?.text.replace(/[.!?]+$/u, '') === task.title ? '' : `<p>${escapeHTML(task.title)}</p>`}
+      ${task.project || task.category ? `<div class="task-meta">${taskClassification(task)}</div>` : ''}
       ${task.source ? `<blockquote>${escapeHTML(task.source.text)}</blockquote>` : ''}
       ${task.status === 'blocked' && task.blockerReason && task.blockerReason !== task.source?.text ? `<p class="review-blocker">${escapeHTML(task.blockerReason)}</p>` : ''}
       <button class="source-link" type="button" data-review-source>${icon('book')} Ver anotação de ${shortDate(task.source?.date ?? key)}</button>
       <div class="prompt-actions">
-        <button class="button button-primary" type="button" data-review="done">${icon('check')} ${task.question ? 'Sim, foi resolvido' : task.status === 'blocked' ? 'Marcar concluída' : 'Sim, concluí'}</button>
+        <button class="button button-primary" type="button" data-review="done">${icon('check')} ${task.question ? 'Sim, foi resolvido' : task.status === 'blocked' ? 'Marcar concluída' : task.status === 'waiting' ? 'Sim, recebi' : 'Sim, concluí'}</button>
         ${task.status === 'blocked' && !task.question ? '<button class="button button-secondary" type="button" data-review="open">Desbloquear</button>' : ''}
         ${key < activeDate ? `<button class="button button-secondary" type="button" data-review="carry">${icon('return')} Trazer para este dia</button>` : ''}
         <button class="button button-quiet wait-button" type="button" data-review="wait" ${activeDate === lastDate ? 'disabled' : ''}>${icon('clock')} Reagendar retomada</button>
@@ -330,7 +397,7 @@ function renderDay() {
 function showWorkspace(view) {
   const settingsView = $('settings-view');
   const leavingSettings = view !== 'settings' && !settingsView.hidden;
-  for (const [name, navId] of [['diary', 'go-today'], ['intelligence', 'go-intelligence'], ['settings', 'open-settings']]) {
+  for (const [name, navId] of [['diary', 'go-today'], ['projects', 'go-projects'], ['intelligence', 'go-intelligence'], ['settings', 'open-settings']]) {
     const selected = view === name;
     $(name + '-view').hidden = !selected;
     const element = $(navId);
@@ -368,20 +435,42 @@ function showToast(message) {
   toastTimeout = setTimeout(() => { $('toast').hidden = true; }, 2800);
 }
 
-function editTask(task, focusField = 'task-title') {
+function renderStatusFields() {
+  const status = $('task-status').value;
+  $('task-blocked-fields').hidden = status !== 'blocked';
+  $('task-waiting-fields').hidden = status !== 'waiting';
+  $('waiting-person').required = status === 'waiting';
+}
+
+function editTask(task, focusField = 'task-title', status = task?.status) {
   editingTaskId = task?.id ?? null;
   $('task-dialog-title').textContent = task ? 'Editar tarefa' : 'Nova tarefa';
   $('task-title').value = task?.title ?? '';
   $('task-title').setCustomValidity('');
-  $('task-category').value = task?.category ?? '';
+  $('task-project').value = task?.project ?? '';
+  $('task-subject').value = task?.category ?? '';
+  const tasks = Object.values(days).flatMap((day) => day.tasks);
+  $('task-projects').replaceChildren(...classificationOptions(tasks, 'project').map((name) => new Option('', name)));
+  renderSubjectSuggestions();
   $('task-details').hidden = task?.status === 'moved';
-  $('task-status').value = task?.status === 'moved' ? 'open' : task?.status ?? 'open';
+  $('task-status').value = status === 'moved' ? 'open' : status ?? 'open';
   $('blocked-reason').value = task?.status === 'blocked' ? task.blockerReason ?? '' : '';
-  $('task-blocked-fields').hidden = $('task-status').value !== 'blocked';
+  $('waiting-person').value = task?.person ?? '';
+  $('waiting-review').min = shiftDate(activeDate, 1);
+  $('waiting-review').max = lastDate;
+  $('waiting-review').value = task?.status === 'waiting' ? task.reviewOn ?? '' : '';
+  renderStatusFields();
   $('remove-task').hidden = !task;
   $('save-task').textContent = task ? 'Salvar alterações' : 'Adicionar tarefa';
   $('task-dialog').showModal();
   $(focusField).focus();
+}
+
+function renderSubjectSuggestions() {
+  const project = classificationKey($('task-project').value.trim());
+  const tasks = Object.values(days).flatMap((day) => day.tasks)
+    .filter((task) => classificationKey(task.project) === project);
+  $('task-subjects').replaceChildren(...classificationOptions(tasks, 'category').map((name) => new Option('', name)));
 }
 
 function updateDiary(note = '') {
@@ -490,23 +579,41 @@ $('insert-bullet').addEventListener('click', () => {
 });
 $('insert-time').addEventListener('click', () => insertNote(`${clockFormat.format(new Date())} `));
 $('add-task').addEventListener('click', () => editTask());
-$('task-status').addEventListener('change', () => {
-  $('task-blocked-fields').hidden = $('task-status').value !== 'blocked';
-});
+$('task-project').addEventListener('input', renderSubjectSuggestions);
+$('task-status').addEventListener('change', renderStatusFields);
 $('task-title').addEventListener('input', () => $('task-title').setCustomValidity(''));
+$('waiting-person').addEventListener('input', () => $('waiting-person').setCustomValidity(''));
 $('task-form').addEventListener('submit', (event) => {
   event.preventDefault();
   const title = $('task-title').value.trim();
-  const category = $('task-category').value.trim();
+  const project = $('task-project').value.trim();
+  const category = $('task-subject').value.trim();
   if (!title) {
     $('task-title').setCustomValidity('Digite o nome da tarefa.');
     $('task-title').reportValidity();
     return;
   }
+  if ($('task-status').value === 'waiting' && !$('waiting-person').value.trim()) {
+    $('waiting-person').setCustomValidity('Informe quem você está aguardando.');
+    $('waiting-person').reportValidity();
+    return;
+  }
   const existingTask = activeDay().tasks.find((task) => task.id === editingTaskId);
   const task = existingTask ?? newTask(title, category);
   Object.assign(task, { title, category });
-  if (task.status !== 'moved') setTaskStatus(task, $('task-status').value, activeDate, $('blocked-reason').value.trim());
+  if (project) task.project = project;
+  else delete task.project;
+  if (task.status !== 'moved') {
+    const previousReview = task.reviewOn;
+    setTaskStatus(task, $('task-status').value, activeDate, $('blocked-reason').value.trim());
+    if (task.status === 'waiting') {
+      task.person = $('waiting-person').value.trim();
+      const review = $('waiting-review').value;
+      if (review && review !== previousReview) scheduleReview(task, review, activeDate);
+      else if (review) task.reviewOn = review;
+      else delete task.reviewOn;
+    }
+  }
   if (!existingTask) activeDay().tasks.push(task);
   $('task-dialog').close();
   updateDiary();
@@ -524,6 +631,11 @@ $('task-list').addEventListener('change', (event) => {
   const select = event.target.closest('.row-status');
   if (!select) return;
   const task = activeDay().tasks.find((item) => item.id === select.closest('[data-id]').dataset.id);
+  if (select.value === 'waiting' && !task.person) {
+    select.value = task.status;
+    editTask(task, 'waiting-person', 'waiting');
+    return;
+  }
   setTaskStatus(task, select.value, activeDate);
   updateDiary();
   $('task-list').querySelector(`[data-id="${CSS.escape(task.id)}"] .row-status`).focus();
@@ -566,7 +678,7 @@ $('closing-form').addEventListener('submit', (event) => {
     task.source = { date: activeDate, text };
     if (kind === 'blocker') {
       setTaskStatus(task, 'blocked', activeDate, text);
-      task.reviewOn = $(`closing-date-${index}`).value;
+      scheduleReview(task, $(`closing-date-${index}`).value, activeDate);
       task.question = question;
     }
     day.tasks.push(task);
@@ -612,6 +724,7 @@ $('assistant-content').addEventListener('click', (event) => {
   }
   if (action === 'carry') {
     const carried = newTask(task.title, task.category, task.status);
+    if (task.project) carried.project = task.project;
     carried.deferrals = (task.deferrals ?? 0) + 1;
     if (task.person) carried.person = task.person;
     if (task.status === 'blocked') {
@@ -621,6 +734,7 @@ $('assistant-content').addEventListener('click', (event) => {
     if (task.source) carried.source = task.source;
     if (task.question) carried.question = task.question;
     activeDay().tasks.unshift(carried);
+    logTaskEvent(task, { on: activeDate, kind: 'moved', from: task.status, to: activeDate });
     task.status = 'moved';
     task.movedTo = activeDate;
   } else {
@@ -630,7 +744,7 @@ $('assistant-content').addEventListener('click', (event) => {
 });
 $('waiting-form').addEventListener('submit', (event) => {
   event.preventDefault();
-  waitingTask.reviewOn = $('waiting-date').value;
+  scheduleReview(waitingTask, $('waiting-date').value, activeDate);
   waitingTask.deferrals = (waitingTask.deferrals ?? 0) + 1;
   $('waiting-dialog').close();
   finishReview(`Retomada agendada para ${shortDate(waitingTask.reviewOn)}`);
@@ -641,6 +755,17 @@ $('go-today').addEventListener('click', () => {
   const fromDrawer = !$('nav-scrim').hidden;
   navigate(today);
   if (fromDrawer) $('mobile-menu').focus();
+});
+$('go-projects').addEventListener('click', () => {
+  showWorkspace('projects');
+  renderProjects();
+  setNavigation(false);
+  $('projects-title').focus();
+});
+$('project-filter').addEventListener('change', renderProjects);
+$('subject-filter').addEventListener('change', renderProjects);
+document.addEventListener('rastro:change', () => {
+  if (!$('projects-view').hidden) renderProjects();
 });
 $('previous-day').addEventListener('click', () => navigate(shiftDate(activeDate, -1)));
 $('next-day').addEventListener('click', () => navigate(shiftDate(activeDate, 1)));
@@ -662,6 +787,7 @@ $('import-diary').addEventListener('change', async (event) => {
   picker.disabled = true;
   try {
     await storage.importFile(file);
+    document.dispatchEvent(new Event('rastro:change'));
     renderDay();
     $('import-file').hidden = true;
     $('import-status').textContent = 'Diário importado.';
@@ -710,7 +836,8 @@ document.addEventListener('click', (event) => {
     if (dialog) dialog.close();
     const focusTarget = $('nav-scrim').hidden ? $('open-calendar') : $('mobile-menu');
     navigate(link.dataset.date);
-    focusTarget.focus();
+    const taskEdit = link.dataset.taskId && $('task-list').querySelector(`[data-id="${CSS.escape(link.dataset.taskId)}"] .task-edit`);
+    (taskEdit || focusTarget).focus();
   }
   const close = event.target.closest('.close-dialog');
   if (close) close.closest('dialog').close();
@@ -718,6 +845,6 @@ document.addEventListener('click', (event) => {
 
 export {
   $, activeDate, activeDay, dateFromKey, dateKey, dateLabel, days, escapeHTML, firstDate, icon,
-  isPending, lastDate, navigate, newTask, pendingReview, setNavigation, setTaskStatus, shiftDate, shortDate,
+  isPending, lastDate, navigate, newId, newTask, pendingReview, scheduleReview, setNavigation, setTaskStatus, shiftDate, shortDate,
   showToast, showWorkspace, startDiary, today, updateDiary,
 };

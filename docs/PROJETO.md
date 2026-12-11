@@ -6,7 +6,7 @@ A experiência central é simples. Você escreve no diário, revisa o que vale g
 
 ## Fluxo de uso
 
-1. **Durante o dia**, escreva nas anotações e acompanhe as tarefas na tela principal. Abra **Assistente de trabalho** para transformar um relato em anotação e, quando houver uma ação explícita, em tarefa ou lembrete. Revise o texto, a data e os itens antes de salvar. Use **Bloqueada** para registrar um impedimento e, se houver, seu motivo.
+1. **Durante o dia**, escreva nas anotações e acompanhe as tarefas na tela principal. Ao criar ou editar uma tarefa, preencha **Projeto** para indicar a frente de trabalho e **Assunto** para indicar o tema específico. Em **Projetos e assuntos**, use os filtros para consultar tarefas de vários dias e abrir o registro de origem. Abra **Assistente de trabalho** para transformar um relato em anotação e, quando houver uma ação explícita, em tarefa ou lembrete. Revise o texto, a data e os itens antes de salvar. Use **Bloqueada** para registrar um impedimento e, se houver, seu motivo.
 2. **Em Fechar o dia**, revise as sugestões de decisões, tarefas e bloqueios. Selecione o que vai guardar e defina quando revisar cada bloqueio. Você também pode confirmar o fechamento sem selecionar sugestões.
 3. **Abra Retomadas e lembretes** para ver os acompanhamentos agendados e retomar pendências anteriores. Você pode concluir, desbloquear, trazer uma tarefa de outro dia ou reagendar a revisão. Na **Assistente de trabalho**, use **Sugerir próximos passos** para pedir até três ações baseadas nas pendências e anotações recentes.
 4. **Em Inteligência**, consulte o histórico, gere um resumo semanal, capture tarefas em linguagem natural ou prepare um texto para compartilhar.
@@ -18,23 +18,27 @@ A experiência central é simples. Você escreve no diário, revisa o que vale g
 | --- | --- |
 | Diário por data | Anotações livres com salvamento automático, contagem de palavras e controles para ampliar o editor, inserir lista e horário. Em uma lista, Enter continua os marcadores e Enter em um item vazio encerra a lista. |
 | Histórico e calendário | Registros recentes, lista de datas com conteúdo, seletor de data e navegação entre dias. A referência de hoje é atualizada pela data do dispositivo. |
-| Tarefas do dia | Criar, editar, excluir e concluir tarefas. Uma tarefa tem título, etiqueta opcional e status. O seletor na própria lista muda o status e a caixa de conclusão permite concluir ou reabrir em um clique. O motivo do bloqueio e a data de revisão aparecem junto ao título quando disponíveis. |
+| Tarefas do dia | Criar, editar, excluir e concluir tarefas. Uma tarefa tem título, status e campos opcionais de projeto e assunto. O seletor na própria lista muda o status e a caixa de conclusão permite concluir ou reabrir em um clique. O motivo do bloqueio e a data de revisão aparecem junto ao título quando disponíveis. |
+| Projetos e assuntos | Um projeto reúne tarefas de vários assuntos. Uma tarefa também pode ter apenas um projeto ou apenas um assunto. O formulário sugere nomes a partir das tarefas do diário, com assuntos do projeto preenchido. A tela reúne tarefas classificadas de diferentes datas e permite combinar os filtros de projeto e assunto. As antigas etiquetas aparecem como assuntos. |
 | Tarefas bloqueadas | Uma tarefa pode ser marcada como **Bloqueada** ao criar ou editar. O motivo é opcional. Desbloquear coloca a tarefa **Em aberto**. Concluir marca o trabalho como realizado. |
+| Aguardando alguém | **Aguardando** indica que a tarefa depende da resposta de uma pessoa, sem ser um bloqueio. A pessoa é obrigatória e **Cobrar em** é opcional. Escolher esse status na lista sem pessoa abre a edição da tarefa. A retomada pergunta se a pessoa já respondeu e **Sim, recebi** conclui a tarefa. A análise de anotações pode propor concluir ou reabrir a tarefa quando a pessoa responder. |
+| Histórico da tarefa | Cada mudança de status, retomada agendada e reprogramação para outro dia gera um evento com a data do diário. A tarefa guarda os 50 eventos mais recentes. Tarefas anteriores a esse registro não têm eventos retroativos. |
 | Fechamento do dia | Regras locais identificam decisões, tarefas e bloqueios nas anotações. O usuário pode fechar o dia com os registros que já tem e escolher quais sugestões salvar. Tarefas entram na lista do dia, decisões ficam no fechamento e bloqueios recebem data de retomada. Reabrir o fechamento mantém as sugestões já confirmadas fora da lista. |
 | Retomadas e lembretes | Mostra um cartão ativo e até dois itens adicionais. Prioriza revisões marcadas para a data aberta, inclusive lembretes criados para o próprio dia, depois revisões vencidas. Mostra a data, o motivo e o trecho de origem quando disponível. |
 | Reagendar retomada | Define uma nova data de revisão e retira a pendência da fila até essa data. A agenda funciona dentro do Rastro. |
 | Assistente de trabalho | Transforma um relato em nota revisável e extrai até uma tarefa ou lembrete. A nota fica no dia aberto. A tarefa fica na data confirmada, com o dia aberto como padrão quando o relato não indica data. Se a opção de lembrar estiver marcada, a tarefa entra na fila de retomada na data confirmada. |
 | Próximos passos do dia | Sugere até três ações, explica por que merecem atenção e oferece links para as anotações ou tarefas que serviram de base. |
-| Trazer para este dia | Cria uma tarefa no dia aberto e marca a original como **Reprogramada**. O histórico mantém a referência ao novo dia. Bloqueio, pessoa relacionada e fonte acompanham a tarefa quando aplicável. |
+| Trazer para este dia | Cria uma tarefa no dia aberto e marca a original como **Reprogramada**. O histórico mantém a referência ao novo dia. Projeto, assunto, bloqueio, pessoa relacionada e fonte acompanham a tarefa quando aplicável. |
 | Detecção de resoluções com IA | Analisa a anotação do dia e procura evidência de conclusão ou desbloqueio em tarefas pendentes. Pode sugerir também uma tarefa de acompanhamento. Na POC web a análise roda após uma pausa na digitação ou pelo botão **Analisar anotações**. No desktop usa-se o botão. |
 | Perguntas para destravar | Após três adiamentos, a retomada pergunta o que impede o avanço. A ação **Pensar no próximo passo** também aparece em tarefas bloqueadas. A IA usa a resposta para propor uma tarefa curta e uma data, com confirmação antes de criar. |
-| Perguntar ao diário | A IA responde perguntas sobre acontecimentos, decisões, entregas e bloqueios. As respostas têm links para registros usados como fonte e abrem o trecho original quando ele ainda existe na anotação. Se faltam fontes, a interface informa que o diário é insuficiente para responder. |
+| Perguntar ao diário | No Assistente de trabalho, o chat mantém a conversa durante a sessão. Um índice local por palavras recupera até 16 trechos ao perguntar e incorpora edições e exclusões na consulta seguinte. A IA recebe os trechos e até quatro trocas anteriores para responder perguntas de acompanhamento sobre acontecimentos, decisões, entregas e bloqueios. As respostas têm links para registros usados como fonte e abrem o trecho original quando ele ainda existe na anotação. Se faltam fontes, a interface informa que o diário é insuficiente para responder. |
 | Captura em linguagem natural | Uma frase como “Na sexta, cobrar o parecer do Bruno” vira uma proposta com título, pessoa relacionada e data. Os três campos podem ser revisados antes de salvar. |
 | Inteligência | Exibe semanas de segunda a domingo, indicadores de dias com atividade, entregas, decisões registradas e bloqueios, além da linha do tempo por data. Os indicadores e a linha do tempo são calculados a partir dos registros. |
 | Resumo semanal com IA | **Resumir com IA** destaca até quatro acontecimentos da semana em tópicos curtos, por ordem de relevância. Cada item aponta para pelo menos um registro do diário. |
 | Rascunhos de atualização | Gera rascunho para reunião 1:1 ou atualização ao time, com fontes e seleção de itens. O texto final pode ser editado e copiado. O usuário decide onde compartilhar. |
+| Resumos salvos | **Salvar resumo** e **Salvar rascunho** guardam o resultado da semana visível. Os itens guardam uma cópia da data e do trecho de cada fonte, e o rascunho guarda os itens selecionados e o texto final. Salvar de novo o mesmo rascunho atualiza o registro. Em **Salvos nesta semana** é possível abrir, copiar e excluir, com confirmação em dois cliques. |
 | Interface responsiva | Na web, a navegação lateral vira uma gaveta em telas estreitas e a retomada ganha um atalho com a contagem de pendências. |
-| Paletas de cores | Em **Configurações → Aparência**, escolha Terracota (padrão), Oceano, Floresta ou Lavanda. A troca é imediata e a escolha é restaurada ao reabrir o Rastro. |
+| Paletas de cores | Em **Configurações → Aparência**, escolha Terracota (padrão), Oceano, Floresta, Lavanda, Âmbar, Cereja, Petróleo ou Grafite. A troca é imediata e a escolha é restaurada ao reabrir o Rastro. |
 
 ### Exemplo ponta a ponta
 
@@ -65,7 +69,7 @@ A interface valida IDs de fontes, datas e evidências antes de usar uma resposta
 | Persistência | `localStorage`, chave `rastro.diario.v1`, vinculada à origem e ao perfil do navegador. Em um perfil novo, carrega dados de exemplo. | SQLite local no diretório de dados do aplicativo, arquivo `rastro.sqlite3`. Um banco novo começa vazio. |
 | IA | Node encaminha `POST /api/intelligence` ao Ollama local em `127.0.0.1:11434`. Modelo padrão `qwen3.5:9b`. | O comando Rust `run_intelligence` usa a API Responses da OpenAI. O usuário escolhe o modelo em **Configurações**. O padrão é `gpt-6-luna`. O seletor também oferece `gpt-5.4-mini` e `gpt-5.4-nano`. Perfis com um modelo retirado da lista passam a usar Luna. |
 | Privacidade | O diário e as solicitações enviadas ao modelo local ficam no dispositivo. | O diário fica no SQLite local. Ações de IA enviam o contexto selecionado à OpenAI, com `store: false` na solicitação. |
-| Configuração | `RASTRO_PORT` e `RASTRO_MODEL`. | Perfil da OpenAI em **Configurações**, com chave de projeto e modelo guardados no cofre de credenciais do sistema. |
+| Configuração | `RASTRO_PORT` e `RASTRO_MODEL`. | Perfil da OpenAI em **Configurações**, com chave de projeto e modelo guardados na tabela `openai_profile` de `rastro.sqlite3`. |
 
 Os ambientes têm armazenamento independente. No macOS, o caminho de dados padrão é `~/Library/Application Support/com.rafhael.rastro/rastro.sqlite3`. Para migrar da POC, salve o valor de `rastro.diario.v1` em um arquivo JSON e use **Histórico → Importar diário da POC** enquanto o banco estiver vazio. O banco aplica a importação e os lotes de edição em transações. O botão **Tentar salvar** aparece quando o salvamento falha.
 
@@ -74,8 +78,10 @@ A paleta de cores usa a preferência `rastro.paleta` no `localStorage` do navega
 ### Contrato do diário
 
 - O diário é um objeto indexado por data local em `AAAA-MM-DD`. Cada dia contém `notes` e `tasks`. A confirmação do fechamento inclui `closing`, com uma lista vazia quando nenhuma sugestão foi aceita.
-- Uma tarefa tem ID hexadecimal de 32 caracteres, título, etiqueta e um dos estados `open`, `blocked`, `done` ou `moved`.
+- Uma tarefa tem ID hexadecimal de 32 caracteres, título, assunto no campo `category`, projeto opcional no campo `project` e um dos estados `open`, `waiting`, `blocked`, `done` ou `moved`. Em `waiting`, `person` indica quem é aguardado e `reviewOn` é a data de cobrança. O assunto usa o mesmo campo que guardava a etiqueta e o projeto é gravado no JSON existente da tarefa.
 - Metadados incluem a data de conclusão ou bloqueio, motivo, data de revisão, número de adiamentos, data de destino, pessoa relacionada e fonte com data e trecho. A interface também registra a data de desbloqueio em `unblockedOn`.
+- `history` é opcional e lista eventos `{ on, kind, from?, to? }`. `kind` é `status` (de um estado para outro), `review` (`to` com a data agendada) ou `moved` (`from` com o estado anterior e `to` com o dia de destino). O struct `Task` em Rust lista os campos aceitos, por isso um campo novo da tarefa precisa ser incluído nele para sobreviver ao salvamento no desktop.
+- Relatórios salvos ficam fora do diário: `{ id, kind: 'week' | 'draft', periodStart, periodEnd, createdOn, data: { audience?, items: [{ text, section?, sources: [{ date, text, quote, taskId? }] }], finalText? } }`. No SQLite ficam na tabela `reports` (migração 004). Na POC web, na chave `rastro.relatorios.v1` do `localStorage`.
 - Os itens de fechamento têm tipo `decision`, `task` ou `blocker` e o texto revisado. No SQLite, `days` guarda a confirmação do fechamento, enquanto `closing_items` guarda os itens escolhidos em ordem. A migração preserva como confirmados os fechamentos que já tinham itens gravados.
 
 ## Mapa do código
@@ -89,8 +95,9 @@ A paleta de cores usa a preferência `rastro.paleta` no `localStorage` do navega
 | [`server.mjs`](../server.mjs) | Servidor web local, rotas de assets, envio ao Ollama e validação com os mesmos esquemas de IA usados no macOS. |
 | [`src/main.ts`](../src/main.ts) e [`src/desktop.ts`](../src/desktop.ts) | Inicialização Tauri, ponte IPC, salvamento e invocação da IA. |
 | [`src-tauri/src/diary.rs`](../src-tauri/src/diary.rs) e [migração inicial](../src-tauri/migrations/001_initial.sql) | Contrato Rust, persistência SQLite, migração e importação. |
+| [`src-tauri/src/reports.rs`](../src-tauri/src/reports.rs) | Comandos e validação dos relatórios salvos. |
 | [`src-tauri/src/intelligence.rs`](../src-tauri/src/intelligence.rs) e [esquemas](../src-tauri/src/intelligence-modes.json) | Cliente da OpenAI, instruções e respostas estruturadas do macOS. |
-| [`src/settings.ts`](../src/settings.ts) e [`src-tauri/src/openai_profile.rs`](../src-tauri/src/openai_profile.rs) | Tela de configurações, seleção de modelo e armazenamento do perfil da OpenAI no Chaves. |
+| [`src/settings.ts`](../src/settings.ts) e [`src-tauri/src/openai_profile.rs`](../src-tauri/src/openai_profile.rs) | Tela de configurações, seleção de modelo e armazenamento local do perfil da OpenAI. |
 | [`src-tauri/tauri.conf.json`](../src-tauri/tauri.conf.json) | Janela, CSP e empacotamento macOS em `.app` e `.dmg`, com macOS 14 como mínimo configurado. |
 
 ## Executar e validar
@@ -108,9 +115,9 @@ O servidor aceita requisições para `127.0.0.1` ou `localhost` na porta configu
 
 ### Aplicativo macOS
 
-Com as ferramentas Rust e macOS disponíveis, instale as dependências e inicie o aplicativo. Em **Configurações → Gerenciar OpenAI**, selecione o modelo e informe uma chave de API de projeto. A chave salva fica no Chaves do macOS. A tela recebe o modelo e o estado da configuração.
+Com as ferramentas Rust e macOS disponíveis, instale as dependências e inicie o aplicativo. Em **Configurações → Gerenciar OpenAI**, selecione o modelo e informe uma chave de API de projeto. A tela recebe o modelo e o estado da configuração.
 
-O acesso ao Chaves começa ao clicar em **Gerenciar OpenAI** ou ao usar um recurso de IA que precisa da chave. O Rastro lê o perfil no primeiro acesso e mantém o resultado na memória do processo enquanto o aplicativo está aberto. Depois que uma troca ou remoção de chave é salva no Chaves, o perfil em memória é atualizado. Ao instalar um novo build local, o macOS pode pedir autorização novamente.
+O SQLite guarda a chave em texto simples. No macOS, o arquivo do banco tem permissão de leitura e escrita para o proprietário. Se houver um `openai-profile.json` na pasta de dados, o Rastro importa o perfil na primeira abertura e remove o JSON após gravar no banco. Um perfil já salvo no SQLite tem prioridade. Quem usava uma versão com o cofre do sistema precisa selecionar o modelo e salvar a chave novamente em **Configurações → Gerenciar OpenAI**.
 
 ```sh
 npm ci
@@ -139,6 +146,7 @@ A checagem de tipos, o build do frontend e os testes Rust passaram. O WebView na
 
 - **Histórico de mudanças.** A Central deriva resultados do estado salvo e das datas registradas na tarefa. Ela ainda não mantém uma trilha completa de todas as transições nem uma análise de bloqueios recorrentes entre semanas.
 - **Consulta ao diário.** Cada pergunta é independente. A busca é textual e limitada aos registros selecionados para a resposta.
-- **Saídas geradas.** Respostas, resumos e rascunhos são exibidos na sessão. Tarefas, notas e itens confirmados do fechamento são persistidos. Salvar ou versionar os textos gerados permanece em aberto.
+- **Saídas geradas.** Resumos semanais e rascunhos podem ser salvos. Respostas do chat continuam apenas na sessão e os relatórios salvos não têm versões.
+- **Aguardando no fechamento.** As regras locais do fechamento ainda classificam “aguardando” como bloqueio, porque os itens de fechamento só aceitam decisão, tarefa e bloqueio.
 - **Retomada na data combinada.** A revisão aparece ao abrir o dia no Rastro. Notificações do sistema estão fora do escopo atual.
 - **Adoção.** Contas, sincronização entre dispositivos, publicação e distribuição do aplicativo ficaram fora do escopo definido até aqui.

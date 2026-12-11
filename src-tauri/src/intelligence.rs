@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use tauri::State;
 
 const ENDPOINT: &str = "https://api.openai.com/v1/responses";
-use crate::openai_profile::ProfileStore;
+use crate::diary::Database;
 
 const MISSING_KEY: &str = "Adicione uma chave da OpenAI em Configurações.";
 
@@ -126,11 +126,11 @@ impl Intelligence {
 #[tauri::command]
 pub async fn run_intelligence(
     intelligence: State<'_, Intelligence>,
-    store: State<'_, ProfileStore>,
+    database: State<'_, Database>,
     mode: String,
     context: Value,
 ) -> Result<Value, String> {
-    let profile = store.load()?;
+    let profile = database.load_openai_profile()?;
     let key = profile.api_key.as_deref().ok_or(MISSING_KEY)?;
     let body = intelligence.request(&mode, &profile.model, context)?;
     intelligence.respond(key, body).await
@@ -139,11 +139,11 @@ pub async fn run_intelligence(
 #[tauri::command]
 pub async fn test_openai_connection(
     intelligence: State<'_, Intelligence>,
-    store: State<'_, ProfileStore>,
+    database: State<'_, Database>,
     model: String,
     api_key: Option<String>,
 ) -> Result<(), String> {
-    let profile = store.draft(model, api_key)?;
+    let profile = database.draft_openai_profile(model, api_key)?;
     let key = profile.api_key.as_deref().ok_or(MISSING_KEY)?;
     let body = json!({
         "model": profile.model,

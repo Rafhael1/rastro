@@ -37,15 +37,15 @@ Abra o arquivo `.dmg` dessa pasta e siga as instruções de instalação acima.
 
 Para fazer perguntas ao diário ou gerar um resumo semanal, você precisa de conexão com a internet e de uma chave de API de projeto da OpenAI. [Criar uma chave de API](https://platform.openai.com/api-keys)
 
-1. No Rastro, abra **Configurações**.
+1. No Rastro, abra **Configurações → Gerenciar OpenAI**.
 2. Escolha o modelo e cole a chave em **Chave da API**.
 3. Clique em **Testar conexão**. O teste usa um texto fixo. Quando a conexão funcionar, clique em **Salvar**.
 
-A chave fica no cofre do sistema operacional (Chaves no macOS, Gerenciador de Credenciais no Windows e Secret Service no Linux). Quando você aciona um recurso de IA, o Rastro envia à OpenAI os trechos do diário usados naquela ação. Você revisa as sugestões antes de aplicá-las ao diário.
+O Rastro salva a chave localmente e a lê sem pedir a senha do sistema. Se você já usava uma versão com o cofre do sistema, salve a chave novamente. Quando você aciona um recurso de IA, o Rastro envia à OpenAI os trechos do diário usados naquela ação. Você revisa as sugestões antes de aplicá-las ao diário.
 
 ## Onde ficam meus registros?
 
-O diário fica no armazenamento local de cada sistema. As chaves de IA ficam no cofre nativo do sistema operacional.
+O diário, o modelo e a chave da OpenAI ficam no banco local `rastro.sqlite3`. A chave é gravada em texto simples no banco.
 
 No macOS, o aplicativo guarda anotações, tarefas e fechamentos em um banco SQLite local. Para encontrar o arquivo, abra o Finder, pressione **⌘⇧G** e cole o caminho:
 

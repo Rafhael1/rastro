@@ -1,4 +1,8 @@
-use std::{collections::BTreeMap, path::Path, sync::Mutex};
+use std::{
+    collections::BTreeMap,
+    path::Path,
+    sync::{Mutex, MutexGuard},
+};
 
 use chrono::NaiveDate;
 use rusqlite::{params, Connection, TransactionBehavior};
@@ -22,6 +26,8 @@ struct Task {
     id: String,
     title: String,
     category: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    project: Option<String>,
     status: TaskStatus,
     completed_on: Option<NaiveDate>,
     blocked_on: Option<NaiveDate>,
@@ -33,12 +39,33 @@ struct Task {
     source: Option<Source>,
     question: Option<String>,
     person: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    history: Option<Vec<TaskEvent>>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct TaskEvent {
+    on: NaiveDate,
+    kind: TaskEventKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    from: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    to: Option<String>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum TaskEventKind {
+    Status,
+    Review,
+    Moved,
 }
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 enum TaskStatus {
     Open,
+    Waiting,
     Blocked,
     Done,
     Moved,
@@ -63,12 +90,16 @@ impl Database {
         Self::initialize(Connection::open(path)?)
     }
 
+    pub(crate) fn connection(&self) -> Result<MutexGuard<'_, Connection>, &'static str> {
+        self.0.lock().map_err(|_| "Conexão SQLite indisponível")
+    }
+
     fn initialize(mut connection: Connection) -> rusqlite::Result<Self> {
         connection.pragma_update(None, "foreign_keys", true)?;
         let migration = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let version =
             migration.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))?;
-        if version > 2 {
+        if version > 4 {
             return Err(rusqlite::Error::InvalidQuery);
         }
         if version == 0 {
@@ -76,14 +107,20 @@ impl Database {
         }
         if version < 2 {
             migration.execute_batch(include_str!("../migrations/002_closing_confirmation.sql"))?;
-            migration.pragma_update(None, "user_version", 2)?;
+        }
+        if version < 3 {
+            migration.execute_batch(include_str!("../migrations/003_openai_profile.sql"))?;
+        }
+        if version < 4 {
+            migration.execute_batch(include_str!("../migrations/004_reports.sql"))?;
+            migration.pragma_update(None, "user_version", 4)?;
         }
         migration.commit()?;
         Ok(Self(Mutex::new(connection)))
     }
 
     fn write(&self, changes: Diary, import: bool) -> Result<(), Box<dyn std::error::Error>> {
-        let mut connection = self.0.lock().map_err(|_| "Conexão SQLite indisponível")?;
+        let mut connection = self.connection()?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         if import
             && transaction.query_row("SELECT EXISTS(SELECT 1 FROM days)", [], |row| {
@@ -127,7 +164,7 @@ impl Database {
     }
 
     fn read(&self) -> Result<Value, Box<dyn std::error::Error>> {
-        let connection = self.0.lock().map_err(|_| "Conexão SQLite indisponível")?;
+        let connection = self.connection()?;
         // The ORDER BY clauses inside the aggregates preserve the editor's list order.
         let data: String = connection.query_row(
             "SELECT json_group_object(date, json_patch(json_object(
@@ -199,15 +236,71 @@ mod tests {
     }
 
     #[test]
+    fn keeps_waiting_status_and_task_history() {
+        let database = Database::open(Path::new(":memory:")).unwrap();
+        let task = json!({
+            "id": "f".repeat(32), "title": "Lista de participantes", "category": "", "status": "waiting",
+            "person": "Ana", "reviewOn": "2026-12-14",
+            "history": [
+                {"on": "2026-12-11", "kind": "status", "from": "open", "to": "waiting"},
+                {"on": "2026-12-11", "kind": "review", "to": "2026-12-14"}
+            ]
+        });
+        let diary = json!({"2026-12-11": {"notes": "", "tasks": [task]}});
+        database
+            .write(serde_json::from_value(diary).unwrap(), false)
+            .unwrap();
+        let saved = &database.read().unwrap()["2026-12-11"]["tasks"][0];
+        assert_eq!(saved["status"], "waiting");
+        assert_eq!(saved["history"], task["history"]);
+
+        let invalid = json!({"2026-12-11": {"notes": "", "tasks": [{
+            "id": "f".repeat(32), "title": "Tarefa", "category": "", "status": "open",
+            "history": [{"on": "2026-12-11", "kind": "renamed"}]
+        }]}});
+        assert!(serde_json::from_value::<Diary>(invalid).is_err());
+    }
+
+    #[test]
+    fn migrates_a_version_three_database_to_reports() {
+        let connection = Connection::open_in_memory().unwrap();
+        for migration in [
+            include_str!("../migrations/001_initial.sql"),
+            include_str!("../migrations/002_closing_confirmation.sql"),
+            include_str!("../migrations/003_openai_profile.sql"),
+        ] {
+            connection.execute_batch(migration).unwrap();
+        }
+        connection
+            .execute_batch(
+                "PRAGMA user_version = 3;
+                 INSERT INTO days VALUES ('2026-12-01', 'Anotação', 0);",
+            )
+            .unwrap();
+        let database = Database::initialize(connection).unwrap();
+        assert_eq!(database.read().unwrap()["2026-12-01"]["notes"], "Anotação");
+        let connection = database.connection().unwrap();
+        let version: u32 = connection
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        let reports: i64 = connection
+            .query_row("SELECT COUNT(*) FROM reports", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!((version, reports), (4, 0));
+    }
+
+    #[test]
     fn preserves_task_order_and_rolls_back_a_failed_batch() {
         let database = Database::open(Path::new(":memory:")).unwrap();
-        let task = |id| json!({"id": id, "title": "Tarefa", "category": "", "status": "open", "unblockedOn": "2026-12-01"});
+        let task = |id| json!({"id": id, "title": "Tarefa", "category": "Validação", "status": "open", "unblockedOn": "2026-12-01"});
         let first = "a".repeat(32);
         let second = "b".repeat(32);
+        let mut classified = task(&second);
+        classified["project"] = json!("Novo onboarding");
         let original = json!({
             "2026-12-01": {
                 "notes": "Reunião",
-                "tasks": [task(&second), task(&first)],
+                "tasks": [classified, task(&first)],
                 "closing": [{"kind": "decision", "text": "Decidido"}]
             }
         });
@@ -216,6 +309,12 @@ mod tests {
             .unwrap();
         let saved = database.read().unwrap();
         assert_eq!(saved["2026-12-01"]["tasks"][0]["id"], second);
+        assert_eq!(
+            saved["2026-12-01"]["tasks"][0]["project"],
+            "Novo onboarding"
+        );
+        assert_eq!(saved["2026-12-01"]["tasks"][1]["category"], "Validação");
+        assert!(saved["2026-12-01"]["tasks"][1].get("project").is_none());
         assert_eq!(saved["2026-12-01"]["tasks"][0]["unblockedOn"], "2026-12-01");
         assert_eq!(saved["2026-12-01"]["closing"][0]["text"], "Decidido");
 

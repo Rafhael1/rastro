@@ -106,7 +106,7 @@ test.addEventListener('click', () => {
 remove.addEventListener('click', () => {
   void perform('Removendo chave…', async () => {
     render(await invoke<Profile>('remove_openai_key'));
-    showStatus('Chave removida deste dispositivo.');
+    showStatus('Chave removida do perfil da OpenAI.');
   });
 });
 

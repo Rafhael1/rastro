@@ -6,7 +6,8 @@ type Task = {
   id: string;
   title: string;
   category: string;
-  status: 'open' | 'blocked' | 'done' | 'moved';
+  project?: string;
+  status: 'open' | 'waiting' | 'blocked' | 'done' | 'moved';
   completedOn?: DateKey | null;
   blockedOn?: DateKey | null;
   unblockedOn?: DateKey | null;
@@ -17,6 +18,7 @@ type Task = {
   source?: { date: DateKey; text: string } | null;
   question?: string | null;
   person?: string | null;
+  history?: { on: DateKey; kind: 'status' | 'review' | 'moved'; from?: string; to?: string }[];
 };
 
 export type Diary = Record<DateKey, {
@@ -104,4 +106,29 @@ export async function runIntelligence(mode: IntelligenceMode, context: Record<st
   } catch (error) {
     throw new Error(typeof error === 'string' ? error : 'Não foi possível executar a ação de IA.', { cause: error });
   }
+}
+
+export type Report = {
+  id: string;
+  kind: 'week' | 'draft';
+  periodStart: DateKey;
+  periodEnd: DateKey;
+  createdOn: DateKey;
+  data: {
+    audience?: string;
+    items: { text: string; section?: string; sources: { date: DateKey; text: string; quote: string; taskId?: string }[] }[];
+    finalText?: string;
+  };
+};
+
+export function loadReports() {
+  return invoke<Report[]>('load_reports');
+}
+
+export function saveReport(report: Report) {
+  return invoke<void>('save_report', { report });
+}
+
+export function deleteReport(id: string) {
+  return invoke<void>('delete_report', { id });
 }

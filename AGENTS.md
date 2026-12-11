@@ -20,7 +20,7 @@
 - Mantenha datas no formato local `AAAA-MM-DD` e a interface em português brasileiro. Use os auxiliares de data existentes e teste virada de dia, navegação histórica e limites de semana quando o fluxo depender deles.
 - Diferencie concluir, desbloquear, reagendar e trazer uma tarefa para outro dia. Preserve o registro de origem, a ordem da lista, a fonte e a data de revisão nas transições correspondentes.
 - Mantenha explícita a confirmação antes de aplicar propostas de IA ao diário. Valide a tarefa, a data e a evidência atuais antes de salvar. Identificadores citados em respostas, resumos e rascunhos devem existir no conjunto de fontes enviado.
-- Preserve a política de envio de cada ambiente. Na POC web, a análise pode ser automática com o Ollama local. No Tauri, ações que enviam contexto à OpenAI partem de uma interação explícita. Guarde a chave da OpenAI no Chaves do macOS via backend Rust e mantenha a credencial fora de arquivos versionados.
+- Preserve a política de envio de cada ambiente. Na POC web, a análise pode ser automática com o Ollama local. No Tauri, ações que enviam contexto à OpenAI partem de uma interação explícita. Guarde a chave da OpenAI na pasta de dados do aplicativo via backend Rust e mantenha a credencial fora de arquivos versionados.
 - Ao mudar o contrato persistido, confira a interface, o serializador Rust, as migrações e dados já existentes. Ao mudar um modo de IA, revise os esquemas em `server.mjs` e `src-tauri/src/intelligence-modes.json`.
 - Use os componentes e tokens de `styles.css`. Preserve rótulos acessíveis, navegação por teclado e o fluxo em telas estreitas.
 

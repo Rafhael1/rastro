@@ -11,6 +11,7 @@
     <symbol id="logo" viewBox="0 0 24 24"><path d="M3 16.5 8.5 11l4 4 8-8M15.5 7h5v5"/></symbol>
     <symbol id="book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2ZM8 7h8M8 11h5"/></symbol>
     <symbol id="history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 1 2.5 6.2M3 12V6m0 6h6m3-4v4l3 2"/></symbol>
+    <symbol id="folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></symbol>
     <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18m-13 5h2m4 0h2"/></symbol>
     <symbol id="left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
     <symbol id="right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
@@ -33,6 +34,7 @@
       <div class="brand"><span class="brand-mark"><svg aria-hidden="true"><use href="#logo"/></svg></span><span>rastro<span class="brand-period">.</span></span></div>
       <nav class="main-nav" aria-label="Área de trabalho">
         <button class="nav-link nav-active" id="go-today" type="button" aria-current="page"><svg aria-hidden="true"><use href="#book"/></svg> Diário</button>
+        <button class="nav-link" id="go-projects" type="button"><svg aria-hidden="true"><use href="#folder"/></svg> Projetos e assuntos</button>
         <button class="nav-link" id="go-intelligence" type="button"><svg aria-hidden="true"><use href="#spark"/></svg> Inteligência</button>
         <button class="nav-link" id="open-history" type="button"><svg aria-hidden="true"><use href="#history"/></svg> Histórico</button>
         <button class="nav-link" id="open-settings" type="button"><svg aria-hidden="true"><use href="#settings"/></svg> Configurações</button>
@@ -84,7 +86,7 @@
             </section>
           </div>
           <aside class="assistant-column" aria-label="Acompanhamento do dia">
-            <details class="panel work-assistant">
+            <details id="work-assistant" class="panel work-assistant">
               <summary class="disclosure" aria-describedby="privacy-note"><svg aria-hidden="true"><use href="#spark"/></svg> Assistente de trabalho <svg class="disclosure-chevron" aria-hidden="true"><use href="#right"/></svg></summary>
               <div class="work-assistant-body">
                 <form id="work-assistant-form" class="intel-form">
@@ -96,6 +98,12 @@
                   </div>
                 </form>
                 <div id="work-assistant-result" aria-live="polite"></div>
+                <form id="diary-chat-form" class="intel-form">
+                  <label for="diary-question"><strong>Converse com o diário</strong></label>
+                  <div id="diary-conversation" role="log" aria-label="Conversa com o diário"></div>
+                  <textarea id="diary-question" rows="2" maxlength="800" required placeholder="O que ficou pendente com a Ana?"></textarea>
+                  <button type="submit" class="button button-primary" id="ask-diary" aria-describedby="privacy-note">Perguntar ao diário</button>
+                </form>
               </div>
             </details>
             <details class="panel assistant-panel" id="review-panel">
@@ -114,6 +122,19 @@
           </aside>
         </div>
         </div>
+        <div id="projects-view" hidden>
+          <header class="date-header">
+            <h1 id="projects-title" tabindex="-1">Projetos e assuntos</h1>
+          </header>
+          <section class="panel tasks" aria-labelledby="project-tasks-heading">
+            <div class="section-heading"><div><h2 id="project-tasks-heading">Tarefas</h2><p id="project-task-count" role="status"></p></div></div>
+            <div class="project-filters">
+              <div><label for="project-filter">Projeto</label><div class="select-field"><select id="project-filter"></select></div></div>
+              <div><label for="subject-filter">Assunto</label><div class="select-field"><select id="subject-filter"></select></div></div>
+            </div>
+            <ul class="task-list project-task-list" id="project-task-list"></ul>
+          </section>
+        </div>
         <div id="intelligence-view" hidden>
           <header class="date-header">
             <h1 id="intelligence-title" tabindex="-1">Inteligência</h1>
@@ -127,8 +148,12 @@
           <div class="day-grid intelligence-grid">
             <div class="day-column">
               <section class="panel intel-panel" aria-labelledby="week-heading">
-                <div class="section-heading intel-heading"><h2 id="week-heading">Resumo semanal</h2><button type="button" class="button button-secondary" id="generate-week" aria-describedby="privacy-note">Resumir com IA</button></div>
+                <div class="section-heading intel-heading"><h2 id="week-heading" tabindex="-1">Resumo semanal</h2><button type="button" class="button button-secondary" id="generate-week" aria-describedby="privacy-note">Resumir com IA</button></div>
                 <div id="week-summary" aria-live="polite"></div>
+                <div id="saved-reports-section" hidden>
+                  <h3 class="intel-subheading">Salvos nesta semana</h3>
+                  <div id="saved-reports"></div>
+                </div>
                 <h3 class="intel-subheading">Registros da semana</h3>
                 <div id="week-timeline"></div>
               </section>
@@ -136,11 +161,10 @@
             <div class="assistant-column">
               <section class="panel intel-panel" aria-labelledby="chat-heading">
                 <div class="section-heading"><h2 id="chat-heading">Converse com o Rastro</h2></div>
+                <button id="open-diary-chat" type="button" class="button button-secondary">Abrir chat do diário</button>
                 <form id="intel-form" class="intel-form">
-                  <label class="sr-only" for="intel-mode">O que você quer fazer?</label>
-                  <div class="select-field"><select id="intel-mode"><option value="ask">Perguntar ao diário</option><option value="capture">Capturar tarefa</option></select></div>
-                  <label class="sr-only" for="intel-input">Mensagem</label><textarea id="intel-input" rows="3" maxlength="800" required placeholder="Por que mudamos o fluxo de permissões?"></textarea>
-                  <button class="button button-primary" type="submit" id="send-intel" aria-describedby="privacy-note">Enviar</button>
+                  <label class="sr-only" for="intel-input">Mensagem</label><textarea id="intel-input" rows="3" maxlength="800" required placeholder="Descreva uma tarefa para capturar."></textarea>
+                  <button class="button button-primary" type="submit" id="send-intel" aria-describedby="privacy-note">Capturar tarefa</button>
                 </form>
                 <div id="intel-answer" aria-live="polite"></div>
               </section>
@@ -181,6 +205,10 @@
                       <option value="oceano">Oceano</option>
                       <option value="floresta">Floresta</option>
                       <option value="lavanda">Lavanda</option>
+                      <option value="ambar">Âmbar</option>
+                      <option value="cereja">Cereja</option>
+                      <option value="petroleo">Petróleo</option>
+                      <option value="grafite">Grafite</option>
                     </select>
                   </div>
                   <div class="palette-preview" aria-hidden="true"><span></span><span></span><span></span></div>
@@ -200,7 +228,7 @@
               </div>
               <div class="settings-control" id="openai-access">
                 <button type="button" class="button button-secondary" id="manage-openai" aria-controls="settings-form" aria-expanded="false" aria-describedby="openai-access-note">Gerenciar OpenAI <svg aria-hidden="true"><use href="#right"/></svg></button>
-                <p class="intel-message" id="openai-access-note">O sistema pode pedir autorização para acessar o cofre de credenciais.</p>
+                <p class="intel-message" id="openai-access-note">O Rastro guarda a chave no banco de dados local.</p>
               </div>
             </div>
             <form id="settings-form" hidden>
@@ -236,11 +264,18 @@
     <form id="task-form">
       <div class="dialog-heading"><h2 id="task-dialog-title">Nova tarefa</h2><button type="button" class="icon-button close-dialog" aria-label="Fechar"><svg aria-hidden="true"><use href="#close"/></svg></button></div>
       <label for="task-title">Tarefa</label><input id="task-title" name="title" maxlength="100" placeholder="O que você precisa fazer?" required>
-      <label for="task-category">Etiqueta <span>(opcional)</span></label><input id="task-category" name="category" maxlength="24" placeholder="Ex.: Produto">
+      <label for="task-project">Projeto <span>(opcional)</span></label><input id="task-project" name="project" maxlength="48" list="task-projects" placeholder="Ex.: Novo onboarding">
+      <datalist id="task-projects"></datalist>
+      <label for="task-subject">Assunto <span>(opcional)</span></label><input id="task-subject" name="subject" maxlength="24" list="task-subjects" placeholder="Ex.: Validação">
+      <datalist id="task-subjects"></datalist>
       <div id="task-details">
         <label for="task-status">Status</label>
         <div class="select-field"><select id="task-status"></select></div>
         <div id="task-blocked-fields" hidden><label for="blocked-reason">Motivo do bloqueio <span>(opcional)</span></label><input id="blocked-reason" maxlength="160" placeholder="O que impede o avanço?"></div>
+        <div id="task-waiting-fields" hidden>
+          <label for="waiting-person">Aguardando quem?</label><input id="waiting-person" maxlength="60" placeholder="Ex.: Ana">
+          <label for="waiting-review">Cobrar em <span>(opcional)</span></label><input type="date" id="waiting-review">
+        </div>
       </div>
       <div class="dialog-actions"><button type="button" class="button button-quiet" id="remove-task" hidden>Excluir tarefa</button><button type="submit" class="button button-primary" id="save-task">Adicionar tarefa</button></div>
     </form>

@@ -71,3 +71,21 @@ export async function runIntelligence(mode, context, signal) {
   if (!response.ok) throw new Error(result.error);
   return result;
 }
+
+const reportsKey = 'rastro.relatorios.v1';
+
+function storedReports() {
+  return JSON.parse(localStorage.getItem(reportsKey) ?? '[]');
+}
+
+export async function loadReports() {
+  return storedReports().sort((a, b) => b.periodStart.localeCompare(a.periodStart) || b.createdOn.localeCompare(a.createdOn));
+}
+
+export async function saveReport(report) {
+  localStorage.setItem(reportsKey, JSON.stringify([...storedReports().filter(({ id }) => id !== report.id), report]));
+}
+
+export async function deleteReport(id) {
+  localStorage.setItem(reportsKey, JSON.stringify(storedReports().filter((report) => report.id !== id)));
+}
