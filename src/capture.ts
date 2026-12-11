@@ -1,7 +1,5 @@
-import '@fontsource-variable/dm-sans/wght.css';
-import '@fontsource-variable/geist/wght.css';
-import '@fontsource/ibm-plex-mono/latin-400.css';
-import '@fontsource/ibm-plex-mono/latin-500.css';
+import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
+import '@fontsource-variable/literata/opsz.css';
 import '../styles.css';
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -21,7 +19,7 @@ const weekday = new Intl.DateTimeFormat('pt-BR', { weekday: 'long' });
 let reference = '';
 let job: AbortController | undefined;
 
-document.documentElement.dataset.palette = localStorage.getItem('rastro.paleta') ?? 'terracota';
+document.documentElement.dataset.palette = localStorage.getItem('rastro.paleta') ?? 'nanquim';
 
 function dateKey(date: Date) {
   return [String(date.getFullYear()).padStart(4, '0'), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
@@ -174,6 +172,6 @@ void window.onCloseRequested((event) => {
 });
 void window.onFocusChanged(({ payload: focused }) => {
   if (!focused) return;
-  document.documentElement.dataset.palette = localStorage.getItem('rastro.paleta') ?? 'terracota';
+  document.documentElement.dataset.palette = localStorage.getItem('rastro.paleta') ?? 'nanquim';
   if (!captureForm.hidden) input.focus();
 });

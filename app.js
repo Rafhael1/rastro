@@ -5,6 +5,7 @@ const $ = (id) => document.getElementById(id);
 const icon = (name) => `<svg aria-hidden="true"><use href="#${name}"/></svg>`;
 const dayFormat = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
 const monthFormat = new Intl.DateTimeFormat('pt-BR', { month: 'short' });
+const weekdayFormat = new Intl.DateTimeFormat('pt-BR', { weekday: 'short' });
 const clockFormat = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' });
 const firstDate = '0001-01-02';
 const lastDate = '9999-12-30';
@@ -148,6 +149,29 @@ function renderRecent() {
     </button>`).join('');
   $('recent-days').innerHTML = renderLinks(ordered.slice(0, 4));
   $('history-days').innerHTML = renderLinks(ordered);
+  renderTrail();
+}
+
+function renderTrail() {
+  const monday = shiftDate(activeDate, -((dateFromKey(activeDate).getDay() + 6) % 7));
+  $('day-trail').innerHTML = Array.from({ length: 7 }, (_, index) => shiftDate(monday, index)).map((key) => {
+    const day = days[key];
+    const tasks = day?.tasks.filter((task) => task.status !== 'moved') ?? [];
+    const done = tasks.filter((task) => task.status === 'done').length;
+    const hasNotes = Boolean(day?.notes.trim());
+    const summary = [hasNotes && 'com anotações', tasks.length && `${tasks.length} ${tasks.length === 1 ? 'tarefa' : 'tarefas'}`].filter(Boolean).join(', ') || 'sem registros';
+    const marks = [
+      hasNotes ? '<i data-kind="note"></i>' : '',
+      ...tasks.slice(0, 5).map((_, index) => `<i data-kind="${index < done ? 'done' : 'task'}"></i>`),
+    ].join('');
+    const outside = key < firstDate || key > lastDate;
+    return `<li><button type="button" class="trail-day" data-date="${key}" ${outside ? 'disabled' : ''}
+      ${key === activeDate ? 'aria-current="date"' : ''} ${key === today ? 'data-today' : ''} aria-label="${dateLabel(key)}, ${summary}">
+      <span class="trail-weekday">${weekdayFormat.format(dateFromKey(key)).replace('.', '')}</span>
+      <span class="trail-number">${dateFromKey(key).getDate()}</span>
+      <span class="trail-marks" aria-hidden="true">${marks}</span>
+    </button></li>`;
+  }).join('');
 }
 
 function renderWordCount() {
@@ -884,7 +908,8 @@ document.addEventListener('click', (event) => {
     const focusTarget = $('nav-scrim').hidden ? $('open-calendar') : $('mobile-menu');
     navigate(link.dataset.date);
     const taskEdit = link.dataset.taskId && $('task-list').querySelector(`[data-id="${CSS.escape(link.dataset.taskId)}"] .task-edit`);
-    (taskEdit || focusTarget).focus();
+    const trailDay = link.classList.contains('trail-day') && $('day-trail').querySelector('[aria-current]');
+    (taskEdit || trailDay || focusTarget).focus();
   }
   const close = event.target.closest('.close-dialog');
   if (close) close.closest('dialog').close();

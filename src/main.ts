@@ -1,8 +1,5 @@
-import '@fontsource-variable/dm-sans/wght.css';
-import '@fontsource-variable/geist/wght.css';
-import '@fontsource/ibm-plex-mono/latin-400.css';
-import '@fontsource/ibm-plex-mono/latin-500.css';
-import '@fontsource/ibm-plex-mono/latin-600.css';
+import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
+import '@fontsource-variable/literata/opsz.css';
 import '../styles.css';
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { startDiary } from '../app.js';
