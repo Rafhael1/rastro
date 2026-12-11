@@ -1,6 +1,6 @@
 import { buildDiarySearch } from './diary-search.js';
 import {
-  $, activeDate, activeDay, dateFromKey, dateKey, dateLabel, days, escapeHTML, firstDate, icon,
+  $, activeDate, activeDay, appendNote, dateFromKey, dateKey, dateLabel, days, escapeHTML, firstDate, icon,
   isPending, lastDate, navigate, newId, newTask, pendingReview, scheduleReview, setNavigation, setTaskStatus, shiftDate, shortDate,
   showToast, showWorkspace, today, updateDiary,
 } from './app.js';
@@ -733,6 +733,27 @@ function applyActions(event) {
     if (origin) statusMessage(origin, message);
     showToast(message);
   }
+}
+
+/** Applies a record confirmed in the quick capture window. Returns an error message or ''. */
+export function applyCapture({ reference, note, create }) {
+  if (!validKey(reference) || (!note && !create)) return 'Registro inválido. Prepare o registro novamente.';
+  if (create) {
+    const title = create.title.trim().slice(0, 100);
+    if (!title || !validKey(create.date)) return 'Informe o nome da tarefa e uma data válida.';
+    if (days[create.date]?.tasks.some((task) => task.status !== 'moved' && equivalentTitle(task.title, title))) {
+      return 'Já existe uma tarefa com esse nome nessa data.';
+    }
+    const task = newTask(title, '');
+    const person = create.person.trim().slice(0, 60);
+    if (person) task.person = person;
+    if (note) task.source = { date: reference, text: note };
+    if (create.reminder) scheduleReview(task, create.date, reference);
+    (days[create.date] ??= { notes: '', tasks: [] }).tasks.push(task);
+  }
+  if (note) appendNote(reference, note.slice(0, 1600));
+  updateDiary();
+  return '';
 }
 
 function openUnblock(id) {

@@ -66,6 +66,14 @@
             <button type="button" class="button button-secondary" id="review-shortcut" hidden><svg aria-hidden="true"><use href="#return"/></svg><span id="review-shortcut-label"></span></button>
           </div>
         </header>
+        <section class="panel briefing" id="briefing" aria-labelledby="briefing-heading" hidden>
+          <div class="section-heading"><h2 id="briefing-heading">Seu dia</h2><button type="button" class="button button-quiet" id="dismiss-briefing">Dispensar</button></div>
+          <ul class="briefing-list" id="briefing-list"></ul>
+          <div class="briefing-actions">
+            <button type="button" class="button button-secondary" id="briefing-review"><svg aria-hidden="true"><use href="#return"/></svg> Ver retomadas</button>
+            <button type="button" class="button button-secondary" id="briefing-focus" aria-describedby="privacy-note"><svg aria-hidden="true"><use href="#spark"/></svg> Sugerir foco do dia</button>
+          </div>
+        </section>
         <div class="day-grid">
           <div class="day-column">
             <section class="panel journal" aria-labelledby="journal-heading">
@@ -214,6 +222,21 @@
                   <div class="palette-preview" aria-hidden="true"><span></span><span></span><span></span></div>
                 </div>
                 <p class="intel-message" id="palette-status" role="status" data-state="error"></p>
+              </div>
+            </div>
+          </section>
+          <section class="panel settings-panel" id="menu-bar-settings" aria-labelledby="menu-bar-title" hidden>
+            <div class="settings-row">
+              <div class="settings-heading">
+                <span class="settings-icon"><svg aria-hidden="true"><use href="#clock"/></svg></span>
+                <div>
+                  <h2 id="menu-bar-title">Barra de menus</h2>
+                  <p>Lembretes e captura rápida com a janela fechada.</p>
+                </div>
+              </div>
+              <div class="settings-control">
+                <label class="action-choice" for="keep-in-menu-bar"><input type="checkbox" id="keep-in-menu-bar"> Manter o Rastro na barra de menus ao fechar a janela</label>
+                <p class="intel-message" id="capture-shortcut-status">Captura rápida: ⌘⇧Espaço.</p>
               </div>
             </div>
           </section>

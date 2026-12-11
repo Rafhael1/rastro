@@ -10,7 +10,7 @@ A experiência central é simples. Você escreve no diário, revisa o que vale g
 2. **Em Fechar o dia**, revise as sugestões de decisões, tarefas e bloqueios. Selecione o que vai guardar e defina quando revisar cada bloqueio. Você também pode confirmar o fechamento sem selecionar sugestões.
 3. **Abra Retomadas e lembretes** para ver os acompanhamentos agendados e retomar pendências anteriores. Você pode concluir, desbloquear, trazer uma tarefa de outro dia ou reagendar a revisão. Na **Assistente de trabalho**, use **Sugerir próximos passos** para pedir até três ações baseadas nas pendências e anotações recentes.
 4. **Em Inteligência**, consulte o histórico, gere um resumo semanal, capture tarefas em linguagem natural ou prepare um texto para compartilhar.
-5. **Em Configurações**, escolha a paleta de cores em **Aparência**. No desktop, use **Gerenciar OpenAI** para abrir os campos de modelo e chave da API.
+5. **Em Configurações**, escolha a paleta de cores em **Aparência**. No desktop, use **Gerenciar OpenAI** para abrir os campos de modelo e chave da API e **Barra de menus** para manter o Rastro em execução ao fechar a janela.
 
 ## Funcionalidades planejadas e implementadas
 
@@ -24,6 +24,9 @@ A experiência central é simples. Você escreve no diário, revisa o que vale g
 | Aguardando alguém | **Aguardando** indica que a tarefa depende da resposta de uma pessoa, sem ser um bloqueio. A pessoa é obrigatória e **Cobrar em** é opcional. Escolher esse status na lista sem pessoa abre a edição da tarefa. A retomada pergunta se a pessoa já respondeu e **Sim, recebi** conclui a tarefa. A análise de anotações pode propor concluir ou reabrir a tarefa quando a pessoa responder. |
 | Histórico da tarefa | Cada mudança de status, retomada agendada e reprogramação para outro dia gera um evento com a data do diário. A tarefa guarda os 50 eventos mais recentes. Tarefas anteriores a esse registro não têm eventos retroativos. |
 | Fechamento do dia | Regras locais identificam decisões, tarefas e bloqueios nas anotações. O usuário pode fechar o dia com os registros que já tem e escolher quais sugestões salvar. Tarefas entram na lista do dia, decisões ficam no fechamento e bloqueios recebem data de retomada. Reabrir o fechamento mantém as sugestões já confirmadas fora da lista. |
+| Seu dia | Ao abrir o dia atual antes do fechamento, um cartão resume retomadas marcadas para hoje, retomadas atrasadas, tarefas em aberto de dias anteriores, até três pessoas a cobrar, até três bloqueios mais antigos e as decisões do último dia com fechamento nos sete dias anteriores. Tudo é calculado localmente. **Sugerir foco do dia** abre a assistente e pede os próximos passos à IA. **Dispensar** oculta o cartão até o dia seguinte. |
+| Notificações (desktop) | A partir das 8h, uma única notificação por dia informa quantas retomadas vencem hoje ou já venceram, sem texto do diário. Se a janela estiver em foco, o cartão **Seu dia** faz esse papel e nenhuma notificação é enviada. A permissão é pedida na primeira vez que houver algo a notificar. |
+| Barra de menus e captura rápida (desktop) | O ícone na barra de menus abre o Rastro, a captura rápida ou encerra o aplicativo. Em **Configurações → Barra de menus**, a opção desligada por padrão mantém o Rastro em execução ao fechar a janela, para que notificações e atalho continuem ativos. O atalho ⌘⇧Espaço (Ctrl+Shift+Espaço fora do macOS) abre a captura rápida. Ela envia o relato ao modo `record` e mostra a anotação e a tarefa para revisão. A janela principal valida e grava o registro confirmado. Esc fecha a captura. |
 | Retomadas e lembretes | Mostra um cartão ativo e até dois itens adicionais. Prioriza revisões marcadas para a data aberta, inclusive lembretes criados para o próprio dia, depois revisões vencidas. Mostra a data, o motivo e o trecho de origem quando disponível. |
 | Reagendar retomada | Define uma nova data de revisão e retira a pendência da fila até essa data. A agenda funciona dentro do Rastro. |
 | Assistente de trabalho | Transforma um relato em nota revisável e extrai até uma tarefa ou lembrete. A nota fica no dia aberto. A tarefa fica na data confirmada, com o dia aberto como padrão quando o relato não indica data. Se a opção de lembrar estiver marcada, a tarefa entra na fila de retomada na data confirmada. |
@@ -73,7 +76,7 @@ A interface valida IDs de fontes, datas e evidências antes de usar uma resposta
 
 Os ambientes têm armazenamento independente. No macOS, o caminho de dados padrão é `~/Library/Application Support/com.rafhael.rastro/rastro.sqlite3`. Para migrar da POC, salve o valor de `rastro.diario.v1` em um arquivo JSON e use **Histórico → Importar diário da POC** enquanto o banco estiver vazio. O banco aplica a importação e os lotes de edição em transações. O botão **Tentar salvar** aparece quando o salvamento falha.
 
-A paleta de cores usa a preferência `rastro.paleta` no `localStorage` do navegador ou do WebView do aplicativo desktop.
+A paleta de cores usa a preferência `rastro.paleta` no `localStorage` do navegador ou do WebView do aplicativo desktop. O mesmo armazenamento guarda `rastro.briefing.dispensado` (data em que o cartão **Seu dia** foi dispensado) e, no desktop, `rastro.barraDeMenus` e `rastro.notificacao.data`.
 
 ### Contrato do diário
 
@@ -97,6 +100,8 @@ A paleta de cores usa a preferência `rastro.paleta` no `localStorage` do navega
 | [`src-tauri/src/diary.rs`](../src-tauri/src/diary.rs) e [migração inicial](../src-tauri/migrations/001_initial.sql) | Contrato Rust, persistência SQLite, migração e importação. |
 | [`src-tauri/src/reports.rs`](../src-tauri/src/reports.rs) | Comandos e validação dos relatórios salvos. |
 | [`src-tauri/src/intelligence.rs`](../src-tauri/src/intelligence.rs) e [esquemas](../src-tauri/src/intelligence-modes.json) | Cliente da OpenAI, instruções e respostas estruturadas do macOS. |
+| [`briefing.js`](../briefing.js) | Cartão **Seu dia**, calculado a partir das retomadas, bloqueios e decisões. |
+| [`src/notifications.ts`](../src/notifications.ts), [`src/capture.ts`](../src/capture.ts), [`capture.html`](../capture.html) e [`src-tauri/src/shell.rs`](../src-tauri/src/shell.rs) | Notificação diária, janela de captura rápida, ícone da barra de menus, atalho global e encerramento após salvar. |
 | [`src/settings.ts`](../src/settings.ts) e [`src-tauri/src/openai_profile.rs`](../src-tauri/src/openai_profile.rs) | Tela de configurações, seleção de modelo e armazenamento local do perfil da OpenAI. |
 | [`src-tauri/tauri.conf.json`](../src-tauri/tauri.conf.json) | Janela, CSP e empacotamento macOS em `.app` e `.dmg`, com macOS 14 como mínimo configurado. |
 
@@ -148,5 +153,6 @@ A checagem de tipos, o build do frontend e os testes Rust passaram. O WebView na
 - **Consulta ao diário.** Cada pergunta é independente. A busca é textual e limitada aos registros selecionados para a resposta.
 - **Saídas geradas.** Resumos semanais e rascunhos podem ser salvos. Respostas do chat continuam apenas na sessão e os relatórios salvos não têm versões.
 - **Aguardando no fechamento.** As regras locais do fechamento ainda classificam “aguardando” como bloqueio, porque os itens de fechamento só aceitam decisão, tarefa e bloqueio.
-- **Retomada na data combinada.** A revisão aparece ao abrir o dia no Rastro. Notificações do sistema estão fora do escopo atual.
+- **Retomada na data combinada.** No desktop, a notificação diária só chega com o Rastro em execução, inclusive na barra de menus. A POC web não envia notificações.
+- **Atalho de captura.** O atalho é fixo. Se outro aplicativo já usa ⌘⇧Espaço, **Configurações** avisa e a captura continua disponível pelo ícone da barra de menus.
 - **Adoção.** Contas, sincronização entre dispositivos, publicação e distribuição do aplicativo ficaram fora do escopo definido até aqui.

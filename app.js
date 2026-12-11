@@ -473,14 +473,17 @@ function renderSubjectSuggestions() {
   $('task-subjects').replaceChildren(...classificationOptions(tasks, 'category').map((name) => new Option('', name)));
 }
 
+function appendNote(date, note) {
+  const day = days[date] ??= { notes: '', tasks: [] };
+  if (day.notes && !day.notes.endsWith('\n\n')) day.notes += day.notes.endsWith('\n') ? '\n' : '\n\n';
+  day.notes += note;
+  if (date !== activeDate) return;
+  renderNotes();
+  document.dispatchEvent(new Event('rastro:notes'));
+}
+
 function updateDiary(note = '') {
-  if (note) {
-    const day = activeDay();
-    if (day.notes && !day.notes.endsWith('\n\n')) day.notes += day.notes.endsWith('\n') ? '\n' : '\n\n';
-    day.notes += note;
-    renderNotes();
-    document.dispatchEvent(new Event('rastro:notes'));
-  }
+  if (note) appendNote(activeDate, note);
   persist();
   renderTasks();
   renderAssistant();
@@ -844,7 +847,7 @@ document.addEventListener('click', (event) => {
 });
 
 export {
-  $, activeDate, activeDay, dateFromKey, dateKey, dateLabel, days, escapeHTML, firstDate, icon,
+  $, activeDate, activeDay, appendNote, dateFromKey, dateKey, dateLabel, days, escapeHTML, firstDate, icon,
   isPending, lastDate, navigate, newId, newTask, pendingReview, scheduleReview, setNavigation, setTaskStatus, shiftDate, shortDate,
   showToast, showWorkspace, startDiary, today, updateDiary,
 };

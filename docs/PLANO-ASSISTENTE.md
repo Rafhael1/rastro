@@ -2,7 +2,7 @@
 
 This plan covers the five areas proposed for the next stage of Rastro. It is written against the current code (`app.js`, `intelligence.js`, `src-tauri/src/diary.rs`, migrations 001–003) and against the invariants in `AGENTS.md`.
 
-**Status:** Phase 1 is implemented (see the notes in its section). Phases 2–6 are not started.
+**Status:** Phases 1 and 2 are implemented (see the notes in each section). Phases 3–6 are not started.
 
 ## Order and dependencies
 
@@ -69,6 +69,8 @@ Each phase is one PR, verified with the steps in its section plus the checks in 
 ---
 
 ## Phase 2: proactive day
+
+> Implemented. Differences from the plan below: "Sugerir foco do dia" is a button in both environments, with no automatic run on the web. Notifications start at 08:00 and are skipped while the window has focus. Close-to-tray is a Settings option, off by default; with it off, closing saves and quits the app. The shortcut is fixed at `CommandOrControl+Shift+Space` (`⌥⌘Space` is the Finder search on macOS) and is registered in Rust. Settings reports when another app holds it. The capture window is a separate page (`capture.html`) instead of a `?view=capture` route, so it does not load the whole diary.
 
 ### 2a. Morning briefing
 

@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 
 type DateKey = string;
@@ -28,6 +29,17 @@ export type Diary = Record<DateKey, {
 }>;
 
 type SaveStatus = 'loading' | 'saving' | 'saved' | 'error';
+
+const menuBarKey = 'rastro.barraDeMenus';
+
+export function keepsInMenuBar() {
+  return localStorage.getItem(menuBarKey) === 'sim';
+}
+
+export function setKeepsInMenuBar(keep: boolean) {
+  if (keep) localStorage.setItem(menuBarKey, 'sim');
+  else localStorage.removeItem(menuBarKey);
+}
 
 export function initializeStorage(diary: Diary, showStatus: (status: SaveStatus) => void) {
   const saved = new Map<string, string>();
@@ -74,15 +86,25 @@ export function initializeStorage(diary: Diary, showStatus: (status: SaveStatus)
       showStatus('loading');
       loadEntries(await invoke<Diary>('load_diary'));
       const window = getCurrentWindow();
-      await window.onCloseRequested(async (event) => {
-        event.preventDefault();
+      const quit = async () => {
         try {
           await flush();
-          await window.destroy();
+          await invoke('quit_app');
+        } catch {
+          showStatus('error');
+        }
+      };
+      await window.onCloseRequested(async (event) => {
+        event.preventDefault();
+        if (!keepsInMenuBar()) return quit();
+        try {
+          await flush();
+          await window.hide();
         } catch {
           showStatus('error');
         }
       });
+      await listen('rastro:quit', quit);
       showStatus('saved');
     },
     async importFile(file: File) {

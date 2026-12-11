@@ -18,6 +18,17 @@
         "height": 900,
         "minWidth": 700,
         "minHeight": 560
+      },
+      {
+        "label": "capture",
+        "title": "Captura rápida",
+        "url": "capture.html",
+        "width": 480,
+        "height": 600,
+        "resizable": false,
+        "alwaysOnTop": true,
+        "center": true,
+        "visible": false
       }
     ],
     "security": {

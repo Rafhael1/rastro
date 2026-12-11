@@ -4,11 +4,14 @@ mod diary;
 mod intelligence;
 mod openai_profile;
 mod reports;
+mod shell;
 
-use tauri::Manager;
+use tauri::{Manager, RunEvent};
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
             let directory = app.path().app_data_dir()?;
             std::fs::create_dir_all(&directory)?;
@@ -30,6 +33,7 @@ fn main() {
             database.migrate_openai_profile(&directory.join("openai-profile.json"))?;
             app.manage(database);
             app.manage(intelligence::Intelligence::new()?);
+            shell::setup(app)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -44,7 +48,22 @@ fn main() {
             reports::load_reports,
             reports::save_report,
             reports::delete_report,
+            shell::quit_app,
+            shell::capture_shortcut_available,
         ])
-        .run(tauri::generate_context!())
-        .expect("Não foi possível iniciar o Rastro");
+        .build(tauri::generate_context!())
+        .expect("Não foi possível iniciar o Rastro")
+        .run(|app, event| {
+            // Clicking the Dock icon brings back a main window hidden in the menu bar.
+            #[cfg(target_os = "macos")]
+            if let RunEvent::Reopen {
+                has_visible_windows: false,
+                ..
+            } = event
+            {
+                shell::show_window(app, "main");
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = (app, event);
+        });
 }
