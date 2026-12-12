@@ -1,5 +1,5 @@
 use chrono::NaiveDate;
-use rusqlite::params;
+use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -83,33 +83,65 @@ impl Database {
     }
 
     fn save_report(&self, report: Report) -> Result<(), Box<dyn std::error::Error>> {
-        if !valid_id(&report.id) {
-            return Err("Identificador de relatório inválido.".into());
-        }
-        if report.period_end < report.period_start || report.data.items.is_empty() {
-            return Err("Relatório incompleto.".into());
-        }
-        self.connection()?.execute(
-            "INSERT INTO reports (id, kind, period_start, period_end, created_on, data)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-             ON CONFLICT(id) DO UPDATE SET data = excluded.data",
-            params![
-                report.id,
-                report.kind.as_str(),
-                report.period_start.to_string(),
-                report.period_end.to_string(),
-                report.created_on.to_string(),
-                serde_json::to_string(&report.data)?,
-            ],
-        )?;
+        let mut connection = self.connection()?;
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let id = report.id.clone();
+        upsert_report(&transaction, report)?;
+        crate::sync::mark_dirty(&transaction, "report", &[id])?;
+        transaction.commit()?;
         Ok(())
     }
 
     fn delete_report(&self, id: &str) -> Result<(), Box<dyn std::error::Error>> {
-        self.connection()?
-            .execute("DELETE FROM reports WHERE id = ?1", [id])?;
+        let mut connection = self.connection()?;
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        transaction.execute("DELETE FROM reports WHERE id = ?1", [id])?;
+        crate::sync::mark_dirty(&transaction, "report", &[id.to_string()])?;
+        transaction.commit()?;
         Ok(())
     }
+}
+
+pub(crate) fn upsert_report(
+    connection: &Connection,
+    report: Report,
+) -> Result<(), Box<dyn std::error::Error>> {
+    if !valid_id(&report.id) {
+        return Err("Identificador de relatório inválido.".into());
+    }
+    if report.period_end < report.period_start || report.data.items.is_empty() {
+        return Err("Relatório incompleto.".into());
+    }
+    connection.execute(
+        "INSERT INTO reports (id, kind, period_start, period_end, created_on, data)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT(id) DO UPDATE SET data = excluded.data",
+        params![
+            report.id,
+            report.kind.as_str(),
+            report.period_start.to_string(),
+            report.period_end.to_string(),
+            report.created_on.to_string(),
+            serde_json::to_string(&report.data)?,
+        ],
+    )?;
+    Ok(())
+}
+
+/// The report as the interface reads it, or `None` after it was deleted.
+pub(crate) fn read_report(
+    connection: &Connection,
+    id: &str,
+) -> Result<Option<String>, Box<dyn std::error::Error>> {
+    Ok(connection
+        .query_row(
+            "SELECT json_object('id', id, 'kind', kind, 'periodStart', period_start,
+                 'periodEnd', period_end, 'createdOn', created_on, 'data', json(data))
+             FROM reports WHERE id = ?1",
+            [id],
+            |row| row.get(0),
+        )
+        .optional()?)
 }
 
 #[tauri::command]

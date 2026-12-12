@@ -44,9 +44,25 @@ export function setKeepsInMenuBar(keep: boolean) {
   else localStorage.removeItem(menuBarKey);
 }
 
+export type SyncStatus = { available: boolean; key: string | null; syncedAt: number | null; pending: number };
+type SyncOutcome = { status: SyncStatus; changes: { dates: string[]; reports: boolean } };
+type SyncCommand = 'sync_now' | 'enable_sync' | 'join_sync' | 'rotate_sync_key';
+
+let runSync: ((command: SyncCommand, args?: Record<string, unknown>) => Promise<SyncStatus>) | undefined;
+
+/** Runs a sync command after saving and reloads the days it changed. */
+export function synchronize(command: SyncCommand = 'sync_now', args?: Record<string, unknown>) {
+  if (!runSync) throw new Error('O diário ainda não foi aberto.');
+  return runSync(command, args);
+}
+
 export function initializeStorage(diary: Diary, showStatus: (status: SaveStatus) => void) {
   const saved = new Map<string, string>();
   let inFlight: Promise<void> | undefined;
+  // Saves wait while a sync runs, so they never overwrite a merged day before it is reloaded.
+  let syncing: Promise<unknown> | undefined;
+  /** Days a sync changed while the editor had unsaved edits: the version those edits started from. */
+  const pendingBases = new Map<string, string>();
 
   function loadEntries(entries: Diary) {
     Object.assign(diary, entries);
@@ -57,6 +73,7 @@ export function initializeStorage(diary: Diary, showStatus: (status: SaveStatus)
 
   async function writeChanges() {
     while (true) {
+      await syncing;
       const changes = new Map<string, string>();
       for (const [date, entry] of Object.entries(diary)) {
         const previous = saved.get(date);
@@ -66,16 +83,36 @@ export function initializeStorage(diary: Diary, showStatus: (status: SaveStatus)
       }
       if (!changes.size) return;
       showStatus('saving');
-      await invoke('save_diary', {
+      const bases = [...changes.keys()].filter((date) => pendingBases.has(date));
+      const merged = await invoke<Diary>('save_diary', {
         changes: Object.fromEntries([...changes].map(([date, snapshot]) => [date, JSON.parse(snapshot)])),
+        bases: Object.fromEntries(bases.map((date) => [date, JSON.parse(pendingBases.get(date)!)])),
       });
-      for (const [date, snapshot] of changes) saved.set(date, snapshot);
+      for (const [date, snapshot] of changes) {
+        saved.set(date, snapshot);
+        pendingBases.delete(date);
+      }
+      const shown = [];
+      for (const [date, day] of Object.entries(merged)) {
+        if (JSON.stringify(diary[date]) === changes.get(date)) {
+          diary[date] = day;
+          saved.set(date, JSON.stringify(day));
+          shown.push(date);
+        } else {
+          // Typed during this save: the next save merges again from what was sent.
+          pendingBases.set(date, changes.get(date)!);
+        }
+      }
+      if (shown.length) document.dispatchEvent(new CustomEvent('rastro:synced', { detail: { dates: shown, reports: false } }));
     }
   }
 
   function flush() {
     inFlight ??= writeChanges().then(
-      () => showStatus('saved'),
+      () => {
+        showStatus('saved');
+        document.dispatchEvent(new Event('rastro:saved'));
+      },
       (error: unknown) => {
         showStatus('error');
         throw error;
@@ -83,6 +120,35 @@ export function initializeStorage(diary: Diary, showStatus: (status: SaveStatus)
     ).finally(() => { inFlight = undefined; });
     return inFlight;
   }
+
+  async function reload({ dates, reports }: SyncOutcome['changes']) {
+    if (!dates.length && !reports) return;
+    const entries = await invoke<Diary>('load_diary');
+    for (const date of dates) {
+      const unsaved = JSON.stringify(diary[date]) !== saved.get(date);
+      // Edits typed during the sync stay in the editor and are merged on the next save.
+      if (unsaved) pendingBases.set(date, pendingBases.get(date) ?? saved.get(date) ?? 'null');
+      else diary[date] = entries[date];
+      saved.set(date, JSON.stringify(entries[date]));
+    }
+    document.dispatchEvent(new CustomEvent('rastro:synced', { detail: { dates, reports } }));
+  }
+
+  runSync = async (command, args) => {
+    await flush();
+    const run = invoke<SyncOutcome>(command, args).then(async (outcome) => {
+      await reload(outcome.changes);
+      return outcome.status;
+    });
+    syncing = run.catch(() => undefined);
+    try {
+      return await run;
+    } catch (error) {
+      throw new Error(typeof error === 'string' ? error : 'Não foi possível sincronizar.', { cause: error });
+    } finally {
+      syncing = undefined;
+    }
+  };
 
   return {
     async load() {
@@ -156,4 +222,16 @@ export function saveReport(report: Report) {
 
 export function deleteReport(id: string) {
   return invoke<void>('delete_report', { id });
+}
+
+export function getSyncStatus() {
+  return invoke<SyncStatus>('get_sync_status');
+}
+
+export async function leaveSync(command: 'disconnect_sync' | 'delete_cloud_data') {
+  try {
+    return await invoke<SyncStatus>(command);
+  } catch (error) {
+    throw new Error(typeof error === 'string' ? error : 'Não foi possível concluir a ação.', { cause: error });
+  }
 }

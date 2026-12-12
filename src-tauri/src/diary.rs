@@ -130,7 +130,7 @@ impl Database {
         let migration = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let version =
             migration.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))?;
-        if version > 6 {
+        if version > 7 {
             return Err(rusqlite::Error::InvalidQuery);
         }
         if version == 0 {
@@ -156,11 +156,31 @@ impl Database {
             migration.execute_batch(include_str!("../migrations/006_decisions.sql"))?;
             migration.pragma_update(None, "user_version", 6)?;
         }
+        if version < 7 {
+            migration.execute_batch(include_str!("../migrations/007_sync.sql"))?;
+            migration.pragma_update(None, "user_version", 7)?;
+        }
         migration.commit()?;
         Ok(Self(Mutex::new(connection)))
     }
 
-    fn write(&self, changes: Diary, import: bool) -> Result<(), Box<dyn std::error::Error>> {
+    pub(crate) fn write(
+        &self,
+        changes: Diary,
+        import: bool,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        self.save(changes, BTreeMap::new(), import).map(|_| ())
+    }
+
+    /// Saves days from the editor. A day listed in `bases` changed in a sync while the editor
+    /// still had edits based on `bases[date]` (`null` when it was never saved): those edits are
+    /// merged with the stored day. Returns the merged days so the editor can show them.
+    fn save(
+        &self,
+        mut changes: Diary,
+        bases: BTreeMap<NaiveDate, Value>,
+        import: bool,
+    ) -> Result<BTreeMap<String, Value>, Box<dyn std::error::Error>> {
         let mut connection = self.connection()?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         if import
@@ -170,60 +190,109 @@ impl Database {
         {
             return Err("A importação precisa de um diário vazio.".into());
         }
-        for date in changes.keys() {
-            let date = date.to_string();
-            transaction.execute("DELETE FROM tasks WHERE day = ?1", [&date])?;
-            transaction.execute("DELETE FROM closing_items WHERE day = ?1", [&date])?;
+        let mut merged = BTreeMap::new();
+        for (date, base) in bases {
+            let key = date.to_string();
+            let (Some(local), Some(current)) = (changes.get(&date), read_day(&transaction, &key)?)
+            else {
+                continue;
+            };
+            let normalize = |value: Value| -> Result<Value, Box<dyn std::error::Error>> {
+                Ok(serde_json::to_value(serde_json::from_value::<Day>(value)?)?)
+            };
+            let base = (!base.is_null()).then(|| normalize(base)).transpose()?;
+            let day: Day = serde_json::from_value(crate::sync::merge_day(
+                base.as_ref(),
+                &serde_json::to_value(local)?,
+                &normalize(current)?,
+            ))?;
+            merged.insert(key, serde_json::to_value(&day)?);
+            changes.insert(date, day);
         }
-        for (date, entry) in changes {
-            if !entry
-                .attachments
-                .iter()
-                .chain(entry.tasks.iter().flat_map(|task| &task.attachments))
-                .all(Attachment::valid)
-            {
-                return Err("Anexo inválido.".into());
-            }
-            let date = date.to_string();
-            transaction.execute(
+        let dates: Vec<String> = changes.keys().map(ToString::to_string).collect();
+        write_days(&transaction, changes)?;
+        crate::sync::mark_dirty(&transaction, "day", &dates)?;
+        transaction.commit()?;
+        Ok(merged)
+    }
+
+    pub(crate) fn read(&self) -> Result<Value, Box<dyn std::error::Error>> {
+        let connection = self.connection()?;
+        read_days(&connection)
+    }
+}
+
+/// Replaces whole days inside the caller's transaction, keeping list order.
+pub(crate) fn write_days(
+    transaction: &Connection,
+    changes: Diary,
+) -> Result<(), Box<dyn std::error::Error>> {
+    for date in changes.keys() {
+        let date = date.to_string();
+        transaction.execute("DELETE FROM tasks WHERE day = ?1", [&date])?;
+        transaction.execute("DELETE FROM closing_items WHERE day = ?1", [&date])?;
+    }
+    for (date, entry) in changes {
+        if !entry
+            .attachments
+            .iter()
+            .chain(entry.tasks.iter().flat_map(|task| &task.attachments))
+            .all(Attachment::valid)
+        {
+            return Err("Anexo inválido.".into());
+        }
+        let date = date.to_string();
+        transaction.execute(
                 "INSERT INTO days (date, notes, closing_confirmed, attachments) VALUES (?1, ?2, ?3, ?4)
                  ON CONFLICT(date) DO UPDATE SET notes = excluded.notes,
                      closing_confirmed = excluded.closing_confirmed, attachments = excluded.attachments",
                 params![date, entry.notes, entry.closing.is_some(), serde_json::to_string(&entry.attachments)?],
             )?;
-            for (position, task) in entry.tasks.iter().enumerate() {
-                if task.id.len() != 32 || !task.id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-                    return Err("Identificador de tarefa inválido.".into());
-                }
-                let data = serde_json::to_string(task)?;
-                transaction.execute(
-                    "INSERT INTO tasks (id, day, position, data) VALUES (?1, ?2, ?3, ?4)",
-                    params![task.id, date, i64::try_from(position)?, data],
-                )?;
+        for (position, task) in entry.tasks.iter().enumerate() {
+            if task.id.len() != 32 || !task.id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                return Err("Identificador de tarefa inválido.".into());
             }
-            for (position, item) in entry.closing.into_iter().flatten().enumerate() {
-                transaction.execute(
-                    "INSERT INTO closing_items (day, position, kind, text, context, revisit_on)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                    params![
-                        date,
-                        i64::try_from(position)?,
-                        item.kind,
-                        item.text,
-                        item.context,
-                        item.revisit_on.map(|date| date.to_string())
-                    ],
-                )?;
-            }
+            let data = serde_json::to_string(task)?;
+            transaction.execute(
+                "INSERT INTO tasks (id, day, position, data) VALUES (?1, ?2, ?3, ?4)",
+                params![task.id, date, i64::try_from(position)?, data],
+            )?;
         }
-        transaction.commit()?;
-        Ok(())
+        for (position, item) in entry.closing.into_iter().flatten().enumerate() {
+            transaction.execute(
+                "INSERT INTO closing_items (day, position, kind, text, context, revisit_on)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    date,
+                    i64::try_from(position)?,
+                    item.kind,
+                    item.text,
+                    item.context,
+                    item.revisit_on.map(|date| date.to_string())
+                ],
+            )?;
+        }
     }
+    Ok(())
+}
 
-    fn read(&self) -> Result<Value, Box<dyn std::error::Error>> {
-        let connection = self.connection()?;
-        // The ORDER BY clauses inside the aggregates preserve the editor's list order.
-        let data: String = connection.query_row(
+pub(crate) fn read_days(connection: &Connection) -> Result<Value, Box<dyn std::error::Error>> {
+    read_where(connection, None)
+}
+
+fn read_day(
+    connection: &Connection,
+    date: &str,
+) -> Result<Option<Value>, Box<dyn std::error::Error>> {
+    Ok(read_where(connection, Some(date))?.get(date).cloned())
+}
+
+fn read_where(
+    connection: &Connection,
+    date: Option<&str>,
+) -> Result<Value, Box<dyn std::error::Error>> {
+    // The ORDER BY clauses inside the aggregates preserve the editor's list order.
+    let data: String = connection.query_row(
             "SELECT json_group_object(date, json_patch(json_object(
                 'notes', notes,
                 'attachments', json(attachments),
@@ -232,12 +301,11 @@ impl Database {
                 'closing', json((SELECT json_group_array(json_patch(json_object('kind', kind, 'text', text),
                                 json_object('context', context, 'revisitOn', revisit_on)) ORDER BY position)
                             FROM closing_items WHERE day = days.date))
-             ) ELSE '{}' END)) FROM days",
-            [],
+             ) ELSE '{}' END)) FROM days WHERE ?1 IS NULL OR date = ?1",
+            [date],
             |row| row.get(0),
         )?;
-        Ok(serde_json::from_str(&data)?)
-    }
+    Ok(serde_json::from_str(&data)?)
 }
 
 #[tauri::command]
@@ -248,9 +316,13 @@ pub fn load_diary(database: State<'_, Database>) -> Result<Value, String> {
 }
 
 #[tauri::command]
-pub fn save_diary(database: State<'_, Database>, changes: Diary) -> Result<(), String> {
+pub fn save_diary(
+    database: State<'_, Database>,
+    changes: Diary,
+    bases: Option<BTreeMap<NaiveDate, Value>>,
+) -> Result<BTreeMap<String, Value>, String> {
     database
-        .write(changes, false)
+        .save(changes, bases.unwrap_or_default(), false)
         .map_err(|_| "Não foi possível salvar o diário.".into())
 }
 
@@ -388,7 +460,33 @@ mod tests {
         let reports: i64 = connection
             .query_row("SELECT COUNT(*) FROM reports", [], |row| row.get(0))
             .unwrap();
-        assert_eq!((version, reports), (6, 0));
+        assert_eq!((version, reports), (7, 0));
+    }
+
+    #[test]
+    fn merges_editor_changes_with_a_day_changed_by_sync() {
+        let database = Database::open(Path::new(":memory:")).unwrap();
+        let day = |notes: &str| json!({"2026-12-11": {"notes": notes, "tasks": []}});
+        let diary = |notes: &str| serde_json::from_value::<Diary>(day(notes)).unwrap();
+        database.write(diary("Início"), false).unwrap();
+        // A sync stored another device's text while the editor kept its own edit.
+        database.write(diary("Início\nRemoto"), false).unwrap();
+        let bases = BTreeMap::from([(
+            "2026-12-11".parse().unwrap(),
+            day("Início")["2026-12-11"].clone(),
+        )]);
+        let merged = database.save(diary("Início\nLocal"), bases, false).unwrap();
+        let saved = database.read().unwrap();
+        assert_eq!(merged["2026-12-11"]["notes"], saved["2026-12-11"]["notes"]);
+        let notes = saved["2026-12-11"]["notes"].as_str().unwrap();
+        assert!(notes.contains("Remoto") && notes.contains("Local"));
+
+        // Without a base, the editor's version replaces the stored day.
+        let plain = database
+            .save(diary("Só local"), BTreeMap::new(), false)
+            .unwrap();
+        assert!(plain.is_empty());
+        assert_eq!(database.read().unwrap()["2026-12-11"]["notes"], "Só local");
     }
 
     #[test]

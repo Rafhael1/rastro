@@ -62,6 +62,17 @@ jobs:
               raise SystemExit("A tag da release deve corresponder à versão do app nos três manifestos.")
 
           subprocess.run(["git", "check-ref-format", f"refs/tags/{tag}"], check=True)
+      - name: Conferir endereço da sincronização
+        env:
+          RASTRO_SYNC_URL: ${{ vars.RASTRO_SYNC_URL }}
+        shell: python
+        run: |
+          import os
+          import re
+
+          url = os.environ["RASTRO_SYNC_URL"]
+          if not re.fullmatch(r"https://[^\s/]+(/[^\s]*)?/api", url):
+              raise SystemExit("Defina a variável RASTRO_SYNC_URL do repositório com o endereço HTTPS do serviço, terminado em /api.")
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
@@ -78,6 +89,7 @@ jobs:
       - name: Empacotar instalador
         env:
           APPLE_SIGNING_IDENTITY: '-'
+          RASTRO_SYNC_URL: ${{ vars.RASTRO_SYNC_URL }}
         run: npm run build -- --bundles ${{ matrix.bundle }} -- --locked
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -838,6 +838,12 @@ $('subject-filter').addEventListener('change', renderProjects);
 document.addEventListener('rastro:change', () => {
   if (!$('projects-view').hidden) renderProjects();
 });
+// Only the desktop app syncs; the merged days are already in `days` when this fires.
+document.addEventListener('rastro:synced', ({ detail }) => {
+  if (!detail.dates.length) return;
+  renderDay();
+  document.dispatchEvent(new Event('rastro:change'));
+});
 $('previous-day').addEventListener('click', () => navigate(shiftDate(activeDate, -1)));
 $('next-day').addEventListener('click', () => navigate(shiftDate(activeDate, 1)));
 $('go-tomorrow').addEventListener('click', () => navigate(shiftDate(activeDate, 1)));

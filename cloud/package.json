@@ -1,0 +1,28 @@
+{
+  "name": "rastro-sync",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Serviço de sincronização cifrada do Rastro (Azure Functions)",
+  "type": "module",
+  "main": "dist/src/functions.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "npm run build && func start",
+    "test": "npm run build && node --test \"dist/test/*.test.js\"",
+    "serve:test": "npm run build && node dist/test/http.js",
+    "azurite": "azurite --inMemoryPersistence --silent --skipApiVersionCheck"
+  },
+  "dependencies": {
+    "@azure/data-tables": "^13.3.2",
+    "@azure/functions": "^4.17.1",
+    "@azure/storage-blob": "^12.34.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "azurite": "^3.38.0",
+    "typescript": "^5.9.3"
+  }
+}

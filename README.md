@@ -29,6 +29,8 @@ No aplicativo desktop, abra **Configurações → Gerenciar OpenAI**, escolha um
 
 O diário e o perfil da OpenAI ficam no arquivo `rastro.sqlite3` no diretório de dados do aplicativo. No macOS, ele fica em `~/Library/Application Support/com.rafhael.rastro/`. A chave da OpenAI fica em texto simples no banco. Se você usava uma versão com o cofre do sistema, salve a chave novamente em **Configurações → Gerenciar OpenAI**. Ao acionar um recurso de IA, o app envia à OpenAI o contexto selecionado para aquela ação. Você revisa as sugestões antes de aplicá-las ao diário.
 
+Para usar o Rastro em mais de um computador, abra **Configurações → Sincronização** e clique em **Ativar sincronização**. Copie a chave exibida e informe-a em **Usar uma chave existente** nos outros computadores. O diário é cifrado antes de sair do dispositivo, e o serviço não consegue lê-lo. Guarde a chave: sem ela, os dados da nuvem não podem ser recuperados. [Como funciona a sincronização](docs/PROJETO.md#sincronização)
+
 Se você já usava a POC no navegador, consulte [como importar o diário](docs/PROJETO.md#ambientes-e-dados) para o aplicativo desktop.
 
 ## Desenvolvimento
@@ -47,6 +49,8 @@ npm run check
 npm run build:web
 cargo test --locked --manifest-path src-tauri/Cargo.toml
 ```
+
+O serviço de sincronização fica em [`cloud/`](cloud/README.md). Defina `RASTRO_SYNC_URL` ao compilar o app para apontá-lo para o serviço.
 
 A [documentação do projeto](docs/PROJETO.md) descreve a [POC web com Ollama](docs/PROJETO.md#poc-web), seus dados separados do desktop e [como publicar uma release no GitHub Actions](docs/PROJETO.md#builds-e-releases). Consulte [AGENTS.md](AGENTS.md) para as orientações de contribuição.
 

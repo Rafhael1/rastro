@@ -269,6 +269,44 @@
               </div>
             </div>
           </section>
+          <section class="panel settings-panel" id="sync-settings" aria-labelledby="sync-title" hidden>
+            <div class="settings-row">
+              <div class="settings-heading">
+                <span class="settings-icon"><svg aria-hidden="true"><use href="#shield"/></svg></span>
+                <div>
+                  <h2 id="sync-title">Sincronização</h2>
+                  <p>Mantenha o diário igual em seus computadores. Os dados são cifrados antes de sair deste dispositivo.</p>
+                </div>
+              </div>
+              <div class="settings-control" id="sync-off" hidden>
+                <button type="button" class="button button-primary" id="enable-sync">Ativar sincronização</button>
+                <form id="join-sync-form" class="sync-join">
+                  <label for="sync-key-input">Já tem uma chave? Use-a para conectar este computador.</label>
+                  <div class="sync-key-field">
+                    <input id="sync-key-input" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="64" placeholder="RSTR-XXXX-XXXX-…" required>
+                    <button type="submit" class="button button-secondary" id="join-sync">Conectar</button>
+                  </div>
+                </form>
+              </div>
+              <div class="settings-control" id="sync-on" hidden>
+                <label for="sync-key">Chave de sincronização</label>
+                <div class="sync-key-field">
+                  <textarea id="sync-key" rows="2" readonly spellcheck="false" aria-describedby="sync-key-note"></textarea>
+                  <button type="button" class="button button-secondary" id="copy-sync-key">Copiar</button>
+                </div>
+                <p class="intel-message" id="sync-key-note">Use esta chave nos outros computadores. Guarde uma cópia: sem ela, não é possível abrir os dados da nuvem.</p>
+                <p class="intel-message" id="sync-summary"></p>
+                <div class="settings-actions">
+                  <button type="button" class="button button-quiet" id="delete-cloud-data">Apagar dados da nuvem</button>
+                  <button type="button" class="button button-quiet" id="rotate-sync-key">Trocar chave</button>
+                  <button type="button" class="button button-quiet" id="disconnect-sync">Desconectar este computador</button>
+                  <button type="button" class="button button-secondary" id="sync-now">Sincronizar agora</button>
+                </div>
+              </div>
+              <p class="intel-message settings-control" id="sync-unavailable" hidden>A sincronização não está disponível nesta versão do Rastro.</p>
+            </div>
+            <p class="intel-message" id="sync-status" role="status"></p>
+          </section>
           <section class="panel settings-panel" id="openai-settings" aria-labelledby="openai-title" hidden>
             <div class="settings-row">
               <div class="settings-heading">
