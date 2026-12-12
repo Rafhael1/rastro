@@ -11,7 +11,7 @@ use std::{
 
 use chacha20poly1305::{
     aead::{Aead, KeyInit, Payload},
-    XChaCha20Poly1305, XNonce,
+    Key, XChaCha20Poly1305, XNonce,
 };
 use data_encoding::{BASE32_NOPAD, BASE64, HEXLOWER};
 use hkdf::Hkdf;
@@ -90,18 +90,18 @@ impl Keys {
         let hkdf = Hkdf::<Sha256>::new(Some(b"rastro-sync-v1"), &secret);
         let mut vault = [0; 16];
         let mut auth = [0; 32];
-        let mut encryption = [0; 32];
+        let mut encryption = Key::default();
         for (info, output) in [
             (&b"vault"[..], &mut vault[..]),
             (b"auth", &mut auth[..]),
-            (b"encrypt", &mut encryption[..]),
+            (b"encrypt", encryption.as_mut_slice()),
         ] {
             hkdf.expand(info, output).expect("tamanho de saída válido");
         }
         Ok(Self {
             vault_id: HEXLOWER.encode(&vault),
             auth_token: HEXLOWER.encode(&auth),
-            cipher: XChaCha20Poly1305::new(&encryption.into()),
+            cipher: XChaCha20Poly1305::new(&encryption),
         })
     }
 
