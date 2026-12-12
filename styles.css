@@ -612,7 +612,7 @@ dialog .reminder-choice, .capture .reminder-choice { margin-top: 10px; }
 .sync-join { margin-top: 18px; }
 .sync-key-field { display: flex; gap: 8px; }
 .sync-key-field { align-items: flex-start; }
-.sync-key-field input, .sync-key-field textarea { flex: 1; min-width: 0; font-family: var(--mono); font-size: 12px; }
+.sync-key-field input, .sync-key-field textarea { flex: 1; min-width: 0; font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
 #sync-key { resize: none; overflow-wrap: anywhere; }
 #remove-openai-key { margin-inline-end: auto; }
 @media (max-width: 620px) {
