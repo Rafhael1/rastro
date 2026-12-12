@@ -11,8 +11,12 @@ import '../briefing.js';
 import '../people.js';
 import { startNotifications } from './notifications';
 import './settings';
+import { startSync } from './sync';
 
-void startDiary().then(startNotifications);
+void startDiary().then(() => {
+  startNotifications();
+  void startSync();
+});
 void listen<Parameters<typeof applyCapture>[0]>('rastro:capture', ({ payload }) => {
   void emitTo('capture', 'rastro:capture-result', applyCapture(payload));
 });

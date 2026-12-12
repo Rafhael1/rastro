@@ -11,7 +11,7 @@ A experiência central é simples. Você escreve no diário, revisa o que vale g
 3. **Abra Retomadas e lembretes** para ver os acompanhamentos agendados e retomar pendências anteriores. Você pode concluir, desbloquear, trazer uma tarefa de outro dia ou reagendar a revisão. Na **Assistente de trabalho**, use **Sugerir próximos passos** para pedir até três ações baseadas nas pendências e anotações recentes.
 4. **Em Pessoas e decisões**, escolha uma pessoa para ver o que você deve a ela, o que aguarda dela, o que foi concluído com ela nos últimos 30 dias e as decisões que a citam. **Preparar 1:1** abre o rascunho da semana na Inteligência só com registros que citam a pessoa. A lista de decisões tem busca, e as decisões com data de revisão vencida pedem **Mantida** ou **Revisar**, que cria uma tarefa de revisão para hoje.
 5. **Em Inteligência**, consulte o histórico, gere um resumo semanal, capture tarefas em linguagem natural ou prepare um texto para compartilhar.
-6. **Em Configurações**, escolha a paleta de cores em **Aparência**. No desktop, use **Gerenciar OpenAI** para abrir os campos de modelo e chave da API e **Barra de menus** para manter o Rastro em execução ao fechar a janela.
+6. **Em Configurações**, escolha a paleta de cores em **Aparência**. No desktop, use **Gerenciar OpenAI** para abrir os campos de modelo e chave da API e **Barra de menus** para manter o Rastro em execução ao fechar a janela. Em **Sincronização**, ative a sincronização ou conecte este computador com uma chave existente.
 
 ## Funcionalidades planejadas e implementadas
 
@@ -44,6 +44,7 @@ A experiência central é simples. Você escreve no diário, revisa o que vale g
 | Rascunhos de atualização | Gera rascunho para reunião 1:1 ou atualização ao time, com fontes e seleção de itens. O texto final pode ser editado e copiado. O usuário decide onde compartilhar. |
 | Resumos salvos | **Salvar resumo** e **Salvar rascunho** guardam o resultado da semana visível. Os itens guardam uma cópia da data e do trecho de cada fonte, e o rascunho guarda os itens selecionados e o texto final. Salvar de novo o mesmo rascunho atualiza o registro. Em **Salvos nesta semana** é possível abrir, copiar e excluir, com confirmação em dois cliques. |
 | Interface responsiva | Na web, a navegação lateral vira uma gaveta em telas estreitas e a retomada ganha um atalho com a contagem de pendências. |
+| Sincronização entre dispositivos | Apenas no desktop. **Ativar sincronização** gera uma chave `RSTR-XXXX-…` e envia o diário cifrado. Em outro computador, **Usar uma chave existente** recebe os dados e mescla com o diário local. A sincronização roda ao abrir o Rastro, ao focar a janela, 30 segundos após um salvamento e em **Sincronizar agora**. Não há conta nem login: quem tem a chave acessa os dados. **Trocar chave** move o diário para um cofre novo e apaga o anterior, desconectando os computadores que ainda usam a chave antiga. |
 | Paletas de cores | Em **Configurações → Aparência**, escolha Terracota (padrão), Oceano, Floresta, Lavanda, Âmbar, Cereja, Petróleo ou Grafite. A troca é imediata e a escolha é restaurada ao reabrir o Rastro. |
 
 ### Exemplo ponta a ponta
@@ -81,6 +82,18 @@ Os ambientes têm armazenamento independente. No macOS, o caminho de dados padr�
 
 No macOS, o banco tem permissões de leitura e escrita para o proprietário. Se existir um `openai-profile.json` na pasta de dados, o Rastro migra o perfil ao abrir e remove o JSON após gravar no SQLite. Um perfil já salvo no banco tem prioridade. Se você usava uma versão com o cofre do sistema, salve a chave novamente em **Configurações → Gerenciar OpenAI**.
 
+### Sincronização
+
+A chave de sincronização tem 160 bits aleatórios. O app deriva dela, com HKDF-SHA256, o identificador público do cofre, o token enviado ao serviço e a chave de cifra, que nunca sai do dispositivo. Cada dia e cada resumo salvo viajam como um registro cifrado com XChaCha20-Poly1305, autenticado com o cofre, o tipo e o identificador do registro. O serviço guarda só o hash do token, a revisão e o conteúdo cifrado. Sem a chave, os dados da nuvem não podem ser abertos.
+
+No SQLite, `sync_account` guarda a chave, o cursor de recebimento e o horário da última sincronização. `sync_state` marca o que falta enviar e guarda a última versão sincronizada de cada registro, base da mesclagem em três vias (migração 007). Os salvamentos do diário e dos resumos marcam os registros na mesma transação, apenas com a sincronização ativa.
+
+Cada rodada recebe as revisões novas, mescla e envia o que ficou marcado, com a revisão de base. Se outro dispositivo enviou antes, o serviço devolve conflito e a rodada recomeça. Na mesclagem de um dia, prevalece o lado que mudou em relação à base. Quando os dois mudaram, as anotações são unidas com o separador “— Anotações mescladas de dois dispositivos —”. As tarefas são mescladas pelo ID, com a versão remota prevalecendo na mesma tarefa, e uma exclusão só vale se o outro lado não editou a tarefa. Anexos são unidos e o fechamento remoto prevalece. Em resumos salvos, a versão remota prevalece. Ao conectar um computador que já tem dados, tudo é mesclado sem base, o que preserva os dois lados. Durante a sincronização, os salvamentos aguardam. Os dias alterados são recarregados na interface, exceto os que têm edições ainda não salvas: o editor mantém essas edições e o próximo salvamento envia também a versão de onde elas partiram, para que o Rust as mescle com o dia sincronizado pelas mesmas regras. Um registro acima de 16 MB, em geral por anexos, impede a sincronização até ser reduzido.
+
+**Trocar chave** sincroniza com o cofre atual, cria um cofre com uma chave nova, apaga o cofre antigo e envia o diário de novo. Um computador com a chave antiga recebe a mensagem de que a chave foi trocada e precisa ser conectado com a nova; suas alterações não enviadas são mescladas ao conectar. O serviço limita a criação de cofres a cinco por hora por endereço de origem.
+
+O endereço do serviço é definido na compilação por `RASTRO_SYNC_URL`. O serviço publicado responde em `https://rastro-sync-c95539.azurewebsites.net/api`, e o workflow de releases lê esse valor da variável `RASTRO_SYNC_URL` do repositório, interrompendo a release se ela faltar. Sem o endereço, **Configurações** informa que a sincronização não está disponível. O serviço fica em [`cloud/`](../cloud/README.md): Azure Functions com Azure Table Storage para revisões e Blob Storage para o conteúdo cifrado. A POC web não sincroniza.
+
 Os anexos ficam no armazenamento local do diário e são incluídos na importação. Na POC, eles compartilham a cota de armazenamento do navegador com as anotações e tarefas. As ações de IA usam apenas os campos textuais selecionados pelo fluxo, sem incluir os anexos.
 
 A paleta de cores usa a preferência `rastro.paleta` no `localStorage` do navegador ou do WebView do aplicativo desktop. O mesmo armazenamento guarda `rastro.briefing.dispensado` (data em que o cartão **Seu dia** foi dispensado) e, no desktop, `rastro.barraDeMenus` e `rastro.notificacao.data`.
@@ -107,6 +120,8 @@ A paleta de cores usa a preferência `rastro.paleta` no `localStorage` do navega
 | [`src/main.ts`](../src/main.ts) e [`src/desktop.ts`](../src/desktop.ts) | Inicialização Tauri, ponte IPC, salvamento e invocação da IA. |
 | [`src-tauri/src/diary.rs`](../src-tauri/src/diary.rs) e [migração inicial](../src-tauri/migrations/001_initial.sql) | Contrato Rust, persistência SQLite, migração e importação. |
 | [`src-tauri/src/reports.rs`](../src-tauri/src/reports.rs) | Comandos e validação dos relatórios salvos. |
+| [`src-tauri/src/sync.rs`](../src-tauri/src/sync.rs) e [`src/sync.ts`](../src/sync.ts) | Chave, cifra, mesclagem e rodadas de sincronização. Seção **Sincronização** em Configurações e gatilhos automáticos. |
+| [`cloud/`](../cloud/README.md) | Serviço de sincronização em Azure Functions. Guarda registros cifrados por cofre. |
 | [`src-tauri/src/intelligence.rs`](../src-tauri/src/intelligence.rs) e [esquemas](../src-tauri/src/intelligence-modes.json) | Cliente da OpenAI, instruções e respostas estruturadas do macOS. |
 | [`briefing.js`](../briefing.js) | Cartão **Seu dia**, calculado a partir das retomadas, bloqueios e decisões. |
 | [`people.js`](../people.js) | Tela **Pessoas e decisões**, revisão de decisões e início da preparação de 1:1. |
@@ -155,7 +170,7 @@ Se a release for criada pela tela **Releases** do GitHub, o workflow valida a ve
 ### Verificações úteis
 
 - `npm run check` verifica a tipagem e `npm run build:web` compila o frontend Tauri.
-- `cargo test --locked --manifest-path src-tauri/Cargo.toml` cobre o contrato da API de IA e a integridade dos lotes de gravação.
+- `cargo test --locked --manifest-path src-tauri/Cargo.toml` cobre o contrato da API de IA, a integridade dos lotes de gravação e a cifra e a mesclagem da sincronização. O teste de dois dispositivos contra o serviço local está descrito em [`cloud/README.md`](../cloud/README.md).
 - Teste a jornada web com dados de exemplo. Crie um bloqueio, defina quando retomar, avance a data, registre a resolução, revise as ações, consulte uma fonte e recarregue para conferir o estado persistido.
 - Na assistente, registre um fato junto com um lembrete para amanhã. Confira a anotação no dia de origem, a tarefa e o lembrete na data prevista após recarregar, e o link de uma sugestão para o registro usado. Teste também um relato sem detalhes ou uma data sem registros.
 - Para mudanças na Central, confira uma semana sem dados, uma semana com registros e a navegação por fonte em tela estreita. Para mudanças de armazenamento, teste também um registro criado antes da alteração.
@@ -170,4 +185,5 @@ A checagem de tipos, o build do frontend e os testes Rust passaram. O WebView na
 - **Aguardando no fechamento.** As regras locais do fechamento ainda classificam “aguardando” como bloqueio, porque os itens de fechamento só aceitam decisão, tarefa e bloqueio.
 - **Retomada na data combinada.** No desktop, a notificação diária só chega com o Rastro em execução, inclusive na barra de menus. A POC web não envia notificações.
 - **Atalho de captura.** O atalho é fixo. Se outro aplicativo já usa ⌘⇧Espaço, **Configurações** avisa e a captura continua disponível pelo ícone da barra de menus.
-- **Adoção.** Contas, sincronização entre dispositivos, publicação e distribuição do aplicativo ficaram fora do escopo definido até aqui.
+- **Adoção.** Contas, publicação e distribuição do aplicativo ficaram fora do escopo definido até aqui.
+- **Sincronização.** Trocar a chave desconecta todos os outros computadores, sem revogar um só. O perfil da OpenAI não é sincronizado. Quando a mesclagem de um dia coincide com uma digitação no mesmo dia, o próximo salvamento mescla de novo, e as anotações podem aparecer duplicadas com o separador.

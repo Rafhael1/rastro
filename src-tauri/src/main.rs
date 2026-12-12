@@ -5,6 +5,7 @@ mod intelligence;
 mod openai_profile;
 mod reports;
 mod shell;
+mod sync;
 
 use tauri::{webview::DownloadEvent, Manager, RunEvent, WebviewWindowBuilder};
 
@@ -33,6 +34,7 @@ fn main() {
             database.migrate_openai_profile(&directory.join("openai-profile.json"))?;
             app.manage(database);
             app.manage(intelligence::Intelligence::new()?);
+            app.manage(sync::Sync::new());
             WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
                 .on_download(|webview, event| match event {
                     DownloadEvent::Requested { url, destination } => {
@@ -60,6 +62,13 @@ fn main() {
             reports::save_report,
             reports::delete_report,
             shell::quit_app,
+            sync::get_sync_status,
+            sync::enable_sync,
+            sync::join_sync,
+            sync::sync_now,
+            sync::rotate_sync_key,
+            sync::disconnect_sync,
+            sync::delete_cloud_data,
             shell::capture_shortcut_available,
         ])
         .build(tauri::generate_context!())

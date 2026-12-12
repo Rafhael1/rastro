@@ -963,3 +963,8 @@ document.addEventListener('rastro:day', () => {
 document.addEventListener('rastro:change', () => {
   if (!$('intelligence-view').hidden) renderWeek();
 });
+document.addEventListener('rastro:synced', ({ detail }) => {
+  if (!detail.reports || !reports) return;
+  reports = undefined;
+  if (!$('intelligence-view').hidden) void openReports();
+});

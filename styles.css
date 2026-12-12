@@ -142,7 +142,7 @@ button:disabled { cursor: default; opacity: .35; }
 svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .symbols { position: absolute; width: 0; height: 0; overflow: hidden; }
 
-:where(dialog input:not([type='checkbox']), .capture input:not([type='checkbox']), #openai-key, #decision-filter, textarea:not(#notes), select) {
+:where(dialog input:not([type='checkbox']), .capture input:not([type='checkbox']), #openai-key, #sync-key-input, #decision-filter, textarea:not(#notes), select) {
   display: block;
   width: 100%;
   min-width: 0;
@@ -156,8 +156,8 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 }
 :is(input, textarea)::placeholder { color: var(--dim); opacity: 1; }
 :where(textarea:not(#notes)) { resize: vertical; }
-:where(dialog input:not([type='checkbox']), .capture input:not([type='checkbox']), #openai-key, #decision-filter, textarea:not(#notes), select):hover:enabled { border-color: var(--field-hover-border); }
-:where(dialog input:not([type='checkbox']), .capture input:not([type='checkbox']), #openai-key, #decision-filter, textarea:not(#notes), select):focus-visible {
+:where(dialog input:not([type='checkbox']), .capture input:not([type='checkbox']), #openai-key, #sync-key-input, #decision-filter, textarea:not(#notes), select):hover:enabled { border-color: var(--field-hover-border); }
+:where(dialog input:not([type='checkbox']), .capture input:not([type='checkbox']), #openai-key, #sync-key-input, #decision-filter, textarea:not(#notes), select):focus-visible {
   border-color: var(--accent);
   outline-offset: 2px;
 }
@@ -171,7 +171,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
   text-overflow: ellipsis;
 }
 .select-field select:disabled { cursor: default; }
-:where(dialog input:not([type='checkbox']), .capture input:not([type='checkbox']), #openai-key, #decision-filter, textarea:not(#notes)):disabled,
+:where(dialog input:not([type='checkbox']), .capture input:not([type='checkbox']), #openai-key, #sync-key-input, #decision-filter, textarea:not(#notes)):disabled,
 .select-field:has(select:disabled) { opacity: .55; }
 .select-field::after {
   content: '';
@@ -432,7 +432,7 @@ dialog label span, .capture label span { color: var(--muted); font-weight: 400; 
   #review-shortcut { display: inline-flex; }
   .day-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .editor textarea { min-height: 155px; font-size: 16px; }
-  :where(dialog input:not([type='checkbox']), .capture input:not([type='checkbox']), #openai-key, #decision-filter, textarea:not(#notes), select) { font-size: 16px; }
+  :where(dialog input:not([type='checkbox']), .capture input:not([type='checkbox']), #openai-key, #sync-key-input, #decision-filter, textarea:not(#notes), select) { font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
@@ -546,6 +546,11 @@ dialog .reminder-choice, .capture .reminder-choice { margin-top: 10px; }
 .settings-fields { border: 0; min-inline-size: 0; margin: 0; padding: 0; }
 #settings-form { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--line); }
 .settings-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.sync-join { margin-top: 18px; }
+.sync-key-field { display: flex; gap: 8px; }
+.sync-key-field { align-items: flex-start; }
+.sync-key-field input, .sync-key-field textarea { flex: 1; min-width: 0; font-family: var(--mono); font-size: 12px; }
+#sync-key { resize: none; overflow-wrap: anywhere; }
 #remove-openai-key { margin-inline-end: auto; }
 @media (max-width: 620px) {
   .settings-row { grid-template-columns: minmax(0, 1fr); }
