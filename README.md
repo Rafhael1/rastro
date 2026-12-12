@@ -2,7 +2,7 @@
 
 O Rastro é um diário de trabalho para Linux, macOS e Windows. Registre decisões, acompanhe tarefas e retome pendências com o contexto de onde surgiram. O diário funciona offline e salva automaticamente no seu computador. A IA é opcional.
 
-[Baixar o Rastro](https://github.com/Rafhael1/rastro/releases/latest) · [Documentação do projeto](docs/PROJETO.md)
+[Baixar o Rastro](https://github.com/Rafhael1/rastro/releases/latest) · [Usar no navegador](https://rastro.rafhaelfreitas.com.br) · [Documentação do projeto](docs/PROJETO.md)
 
 ## Instalação
 
@@ -13,6 +13,8 @@ Abra a página de [releases](https://github.com/Rafhael1/rastro/releases) e esco
 | Ubuntu 24.04 x64 | `.deb` · `amd64` | Abra o terminal na pasta do pacote. Substitua `ARQUIVO.deb` pelo nome do pacote baixado em `sudo apt install ./ARQUIVO.deb`. |
 | macOS 14 ou posterior, Apple Silicon | `.dmg` · `aarch64` | Abra o DMG, arraste o Rastro para **Aplicativos** e abra o app por lá. |
 | Windows x64 | `.exe` · `x64-setup` | Abra o instalador e siga as instruções da tela. |
+
+Para usar sem instalar, abra [rastro.rafhaelfreitas.com.br](https://rastro.rafhaelfreitas.com.br). A versão web funciona offline depois do primeiro acesso e pode ser instalada como aplicativo pelo navegador (**Instalar app** no Chrome e no Edge, **Adicionar à Tela de Início** no iPhone). O diário fica no armazenamento daquele navegador e não sincroniza com o desktop. [Detalhes da versão web](docs/PROJETO.md#versão-web-publicada)
 
 As versões para macOS usam assinatura ad hoc e são distribuídas sem notarização. As versões para Windows são distribuídas sem assinatura de publicador.
 
