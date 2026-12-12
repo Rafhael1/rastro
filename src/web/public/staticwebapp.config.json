@@ -5,7 +5,7 @@
     { "route": "/sw.js", "headers": { "cache-control": "no-cache" } }
   ],
   "globalHeaders": {
-    "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob:; frame-src blob:; connect-src 'self' https://api.openai.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+    "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob:; frame-src blob:; connect-src 'self' https://api.openai.com https://rastro-sync-c95539.azurewebsites.net; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
     "cache-control": "no-cache"

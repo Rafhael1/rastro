@@ -1,5 +1,4 @@
-import { getCurrentWindow } from '@tauri-apps/api/window';
-import { getSyncStatus, leaveSync, synchronize, type SyncStatus } from './desktop';
+import { getSyncStatus, leaveSync, onWindowFocus, synchronize, type SyncStatus } from './desktop';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const panel = $('sync-settings');
@@ -136,7 +135,5 @@ export async function startSync() {
     clearTimeout(timer);
     timer = setTimeout(syncInBackground, afterSaveDelay);
   });
-  await getCurrentWindow().onFocusChanged(({ payload: focused }) => {
-    if (focused) syncInBackground();
-  });
+  await onWindowFocus(syncInBackground);
 }

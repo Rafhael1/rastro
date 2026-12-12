@@ -66,4 +66,6 @@ Para conferir o serviço publicado, rode o teste de dois dispositivos contra ele
 RASTRO_SYNC_TEST_URL=https://rastro-sync-c95539.azurewebsites.net/api cargo test --manifest-path src-tauri/Cargo.toml sync:: -- --include-ignored
 ```
 
+O CORS da Function App aceita a origem `https://rastro.rafhaelfreitas.com.br`, da versão web publicada (`az functionapp cors add -g rastro-sync -n rastro-sync-c95539 --allowed-origins <origem>`). O app desktop não depende de CORS.
+
 As rotas usam `authLevel: anonymous`, porque o token do cofre é a autenticação. O endereço de origem vem do último item de `X-Forwarded-For`, que a Azure preenche; os contadores guardam só o hash do endereço. As linhas antigas de `_limits` não são removidas automaticamente e ocupam poucos bytes cada.

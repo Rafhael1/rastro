@@ -960,6 +960,28 @@ mod tests {
             .is_err());
     }
 
+    /// Registro cifrado pela versão web (src/web/sync-core.ts) com a chave de vinte bytes 7.
+    #[test]
+    fn opens_records_sealed_by_the_web_version() {
+        let key = format_key(&[7; KEY_BYTES]);
+        assert_eq!(key, "RSTR-A4DQ-OBYH-A4DQ-OBYH-A4DQ-OBYH-A4DQ-OBYH");
+        let keys = Keys::derive(&key).unwrap();
+        assert_eq!(keys.vault_id, "bea48bb785323a1d2c815e60f6a2088e");
+        assert_eq!(
+            keys.auth_token,
+            "be55553afe0bd3136db79d6d4c1cbd7e6b86e5b0f339ed766f616864665ebc2c"
+        );
+        let opened = keys
+            .decrypt(
+                "day",
+                "2026-12-11",
+                "InO6JRzupmqr0FcuWkkFGV1iVsS40D9H",
+                "5vXR37hyWOMG+Eqq2zfAXo4b/vnBdHC3mUV+ox2/FK9e0RIF",
+            )
+            .unwrap();
+        assert_eq!(opened, json!({"notes": "Reunião"}));
+    }
+
     #[test]
     fn merges_days_changed_on_two_devices() {
         let base = json!({"notes": "Início", "attachments": [], "tasks": [task('a', "A"), task('b', "B"), task('c', "C")]});
