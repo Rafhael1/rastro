@@ -84,7 +84,7 @@ A versão web fica em [rastro.rafhaelfreitas.com.br](https://rastro.rafhaelfreit
 
 | | Versão web publicada |
 | --- | --- |
-| Persistência | `localStorage` do navegador, com as mesmas chaves da POC (`rastro.diario.v1` e `rastro.relatorios.v1`), mas em outra origem. Um navegador novo começa vazio. **Histórico → Importar diário (JSON)** aceita o mesmo arquivo da POC. |
+| Persistência | `localStorage` do navegador, com as mesmas chaves da POC (`rastro.diario.v1` e `rastro.relatorios.v1`), mas em outra origem. Um navegador novo começa vazio. **Histórico → Importar diário (JSON)** aceita o mesmo arquivo da POC. Só uma aba por navegador abre o diário: [`src/web/main.ts`](../src/web/main.ts) segura a trava `rastro.aba` (Web Locks) enquanto a aba está aberta. As outras mostram um aviso e abrem o diário quando a aba ativa é fechada. |
 | IA | O navegador chama a API Responses da OpenAI diretamente, com as instruções e os esquemas de `src-tauri/src/intelligence-modes.json`, `store: false` e os mesmos modelos do desktop. Como no desktop, a IA só é acionada por uma interação explícita: não há análise automática ao digitar. |
 | Chave da OpenAI | **Configurações → Gerenciar OpenAI** guarda modelo e chave em `rastro.openai.v1`, no `localStorage` daquele navegador. A chave vai apenas para `api.openai.com`, permitido no `connect-src` da CSP. |
 | PWA | `manifest.webmanifest`, ícones em `src/web/public/icons` e um service worker gerado no build com a lista dos arquivos do bundle. Ele guarda os arquivos na instalação, serve os assets do cache e busca a página na rede, usando o cache quando não há conexão. Uma versão nova troca o cache na ativação. |

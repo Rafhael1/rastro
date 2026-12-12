@@ -293,7 +293,7 @@ function reviewDeck(pending) {
 function reviewReason({ key, task }) {
   if (task.reviewOn) return `Retomada agendada · ${shortDate(task.reviewOn)}`;
   if (task.status === 'blocked') return `Bloqueada · ${shortDate(task.blockedOn ?? key)}`;
-  if (task.status === 'waiting') return `Aguardando ${task.person} · desde ${shortDate(key)}`;
+  if (task.status === 'waiting') return `Aguardando ${escapeHTML(task.person)} · desde ${shortDate(key)}`;
   return key === shiftDate(activeDate, -1) ? `Em aberto desde ontem · ${shortDate(key)}` : `Em aberto desde ${shortDate(key)}`;
 }
 
