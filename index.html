@@ -8,7 +8,7 @@
 </head>
 <body>
   <svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
-    <symbol id="logo" viewBox="0 0 24 24"><path d="M3 16.5 8.5 11l4 4 8-8M15.5 7h5v5"/></symbol>
+    <symbol id="logo" viewBox="0 0 24 24"><path d="M4 20c4.5 0 3.5-6 8-6s3.5-6 7-6" stroke-dasharray="0 3.4" stroke-width="2.4"/><circle cx="19" cy="8" r="2" fill="currentColor" stroke="none"/></symbol>
     <symbol id="book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2ZM8 7h8M8 11h5"/></symbol>
     <symbol id="history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 1 2.5 6.2M3 12V6m0 6h6m3-4v4l3 2"/></symbol>
     <symbol id="folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></symbol>
@@ -61,14 +61,15 @@
             <p id="date-label"></p>
           </div>
           <div class="day-actions">
-            <div class="day-controls" aria-label="Navegar entre dias">
-              <button type="button" class="icon-button" id="previous-day" aria-label="Dia anterior" title="Dia anterior"><svg aria-hidden="true"><use href="#left"/></svg></button>
-              <button type="button" class="date-button" id="open-calendar" aria-label="Escolher uma data" title="Escolher uma data"><svg aria-hidden="true"><use href="#calendar"/></svg><span id="date-short"></span></button>
-              <button type="button" class="icon-button" id="next-day" aria-label="Dia seguinte" title="Dia seguinte"><svg aria-hidden="true"><use href="#right"/></svg></button>
-            </div>
             <button type="button" class="button button-secondary" id="review-shortcut" hidden><svg aria-hidden="true"><use href="#return"/></svg><span id="review-shortcut-label"></span></button>
           </div>
         </header>
+        <nav class="day-trail" aria-label="Navegar entre dias">
+          <button type="button" class="icon-button" id="previous-day" aria-label="Dia anterior" title="Dia anterior"><svg aria-hidden="true"><use href="#left"/></svg></button>
+          <ol id="day-trail"></ol>
+          <button type="button" class="icon-button" id="next-day" aria-label="Dia seguinte" title="Dia seguinte"><svg aria-hidden="true"><use href="#right"/></svg></button>
+          <button type="button" class="date-button" id="open-calendar" aria-label="Escolher uma data" title="Escolher uma data"><svg aria-hidden="true"><use href="#calendar"/></svg><span id="date-short"></span></button>
+        </nav>
         <section class="panel briefing" id="briefing" aria-labelledby="briefing-heading" hidden>
           <div class="section-heading"><h2 id="briefing-heading">Seu dia</h2><button type="button" class="button button-quiet" id="dismiss-briefing">Dispensar</button></div>
           <ul class="briefing-list" id="briefing-list"></ul>
@@ -236,7 +237,8 @@
                 <div class="palette-field">
                   <div class="select-field">
                     <select id="color-palette">
-                      <option value="terracota">Terracota (padrão)</option>
+                      <option value="nanquim">Nanquim (padrão)</option>
+                      <option value="terracota">Terracota</option>
                       <option value="oceano">Oceano</option>
                       <option value="floresta">Floresta</option>
                       <option value="lavanda">Lavanda</option>
