@@ -9,6 +9,7 @@
     "dev:web": "vite --host 127.0.0.1 --port 1420 --strictPort",
     "dev:pwa": "vite --mode web --host 127.0.0.1 --port 1430 --strictPort",
     "check": "tsc --noEmit",
+    "test:web": "node --test src/web/*.test.mjs",
     "tauri": "tauri"
   },
   "type": "module",
@@ -16,6 +17,7 @@
   "dependencies": {
     "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.1",
     "@fontsource-variable/literata": "^5.3.1",
+    "@noble/ciphers": "^2.5.0",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-notification": "^2.8.1"
   },

@@ -1,7 +1,8 @@
 // Runtime da versão web publicada: diário no localStorage e IA pela OpenAI com a chave do próprio usuário.
 import { validAttachments } from '../../attachments.js';
 import modeDefinitions from '../../src-tauri/src/intelligence-modes.json';
-import type { Diary, Report } from '../desktop';
+import type { Diary, Report, SyncStatus } from '../desktop';
+import { leave, runCommand, status, type LocalStore, type SyncCommand } from './sync-engine';
 
 type SaveStatus = 'loading' | 'saving' | 'saved' | 'error' | 'full';
 type Mode = { instruction: string; format: Record<string, unknown> };
@@ -23,8 +24,10 @@ export function saveProfile(profile: Profile) {
   localStorage.setItem(profileKey, JSON.stringify(profile));
 }
 
+let store: LocalStore | undefined;
+
 export function initializeStorage(diary: Diary, showStatus: (status: SaveStatus) => void) {
-  async function flush() {
+  function save() {
     try {
       localStorage.setItem(diaryKey, JSON.stringify(diary));
       showStatus('saved');
@@ -33,6 +36,18 @@ export function initializeStorage(diary: Diary, showStatus: (status: SaveStatus)
       throw error;
     }
   }
+
+  async function flush() {
+    save();
+    document.dispatchEvent(new Event('rastro:saved'));
+  }
+
+  store = {
+    days: diary as LocalStore['days'],
+    reports: storedReports,
+    setReports: (reports) => localStorage.setItem(reportsKey, JSON.stringify(reports)),
+    save,
+  };
 
   return {
     async load() {
@@ -102,6 +117,45 @@ export async function runIntelligence(mode: string, context: Record<string, unkn
     max_output_tokens: 2400,
     text: { format: { type: 'json_schema', name: mode, strict: true, schema: definition.format } },
   }, signal);
+}
+
+function openedStore() {
+  if (!store) throw new Error('O diário ainda não foi aberto.');
+  return store;
+}
+
+let running: Promise<unknown> | undefined;
+
+/** Roda um comando de sincronização e avisa a interface dos dias e resumos alterados. */
+export async function synchronize(command: SyncCommand = 'sync_now', args?: Record<string, unknown>): Promise<SyncStatus> {
+  if (running) throw new Error('Uma sincronização já está em andamento.');
+  const local = openedStore();
+  const run = runCommand(local, command, args);
+  running = run;
+  try {
+    const changes = await run;
+    if (changes.dates.length || changes.reports) document.dispatchEvent(new CustomEvent('rastro:synced', { detail: changes }));
+    return status(local);
+  } finally {
+    running = undefined;
+  }
+}
+
+export async function getSyncStatus() {
+  return status(openedStore());
+}
+
+export async function leaveSync(command: 'disconnect_sync' | 'delete_cloud_data') {
+  await leave(command);
+  return status(openedStore());
+}
+
+/** Na web, voltar à aba equivale a focar a janela do desktop. */
+export async function onWindowFocus(listener: () => void) {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') listener();
+  });
+  window.addEventListener('online', listener);
 }
 
 function storedReports(): Report[] {

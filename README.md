@@ -14,7 +14,7 @@ Abra a página de [releases](https://github.com/Rafhael1/rastro/releases) e esco
 | macOS 14 ou posterior, Apple Silicon | `.dmg` · `aarch64` | Abra o DMG, arraste o Rastro para **Aplicativos** e abra o app por lá. |
 | Windows x64 | `.exe` · `x64-setup` | Abra o instalador e siga as instruções da tela. |
 
-Para usar sem instalar, abra [rastro.rafhaelfreitas.com.br](https://rastro.rafhaelfreitas.com.br). A versão web funciona offline depois do primeiro acesso e pode ser instalada como aplicativo pelo navegador (**Instalar app** no Chrome e no Edge, **Adicionar à Tela de Início** no iPhone). O diário fica no armazenamento daquele navegador e não sincroniza com o desktop. [Detalhes da versão web](docs/PROJETO.md#versão-web-publicada)
+Para usar sem instalar, abra [rastro.rafhaelfreitas.com.br](https://rastro.rafhaelfreitas.com.br). A versão web funciona offline depois do primeiro acesso e pode ser instalada como aplicativo pelo navegador (**Instalar app** no Chrome e no Edge, **Adicionar à Tela de Início** no iPhone). O diário fica no armazenamento daquele navegador e pode ser sincronizado com o desktop e outros navegadores pela mesma chave de sincronização. [Detalhes da versão web](docs/PROJETO.md#versão-web-publicada)
 
 As versões para macOS usam assinatura ad hoc e são distribuídas sem notarização. As versões para Windows são distribuídas sem assinatura de publicador.
 
@@ -31,7 +31,7 @@ No aplicativo desktop, abra **Configurações → Gerenciar OpenAI**, escolha um
 
 O diário e o perfil da OpenAI ficam no arquivo `rastro.sqlite3` no diretório de dados do aplicativo. No macOS, ele fica em `~/Library/Application Support/com.rafhael.rastro/`. A chave da OpenAI fica em texto simples no banco. Se você usava uma versão com o cofre do sistema, salve a chave novamente em **Configurações → Gerenciar OpenAI**. Ao acionar um recurso de IA, o app envia à OpenAI o contexto selecionado para aquela ação. Você revisa as sugestões antes de aplicá-las ao diário.
 
-Para usar o Rastro em mais de um computador, abra **Configurações → Sincronização** e clique em **Ativar sincronização**. Copie a chave exibida e informe-a em **Usar uma chave existente** nos outros computadores. O diário é cifrado antes de sair do dispositivo, e o serviço não consegue lê-lo. Guarde a chave: sem ela, os dados da nuvem não podem ser recuperados. [Como funciona a sincronização](docs/PROJETO.md#sincronização)
+Para usar o Rastro em mais de um computador ou navegador, abra **Configurações → Sincronização** e clique em **Ativar sincronização**. Copie a chave exibida e informe-a em **Usar uma chave existente** nos outros computadores. O diário é cifrado antes de sair do dispositivo, e o serviço não consegue lê-lo. Guarde a chave: sem ela, os dados da nuvem não podem ser recuperados. [Como funciona a sincronização](docs/PROJETO.md#sincronização)
 
 Se você já usava a POC no navegador, consulte [como importar o diário](docs/PROJETO.md#ambientes-e-dados) para o aplicativo desktop.
 
