@@ -6,6 +6,7 @@ import { startDiary } from '../app.js';
 import { applyCapture } from '../intelligence.js';
 import '../briefing.js';
 import '../people.js';
+import '../mascot.js';
 import { startNotifications } from './notifications';
 import './settings';
 import { startSync } from './sync';

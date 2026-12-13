@@ -52,6 +52,17 @@
       <header class="topbar">
         <button type="button" class="icon-button mobile-menu" id="mobile-menu" aria-label="Abrir navegação" aria-controls="sidebar" aria-expanded="false"><svg aria-hidden="true"><use href="#menu"/></svg></button>
         <div class="save-status" id="save-status"><svg aria-hidden="true"><use href="#check"/></svg> <span role="status">Abrindo diário…</span><button class="button button-quiet" id="retry-save" type="button" hidden>Tentar salvar</button></div>
+        <div class="bico-companion" id="bico-companion">
+          <button type="button" class="bico-trigger" id="bico-trigger" aria-expanded="false" aria-controls="bico-panel" aria-label="Bico">
+            <span class="bico-avatar" id="bico-avatar"></span><span class="bico-title" id="bico-title"></span><span class="bico-badge" id="bico-badge" aria-hidden="true" hidden></span>
+          </button>
+          <section class="bico-panel" id="bico-panel" role="dialog" aria-labelledby="bico-panel-title" hidden>
+            <header><span id="bico-panel-mascot"></span><div><h2 id="bico-panel-title"></h2><p id="bico-panel-message"></p></div></header>
+            <p class="nav-label">O que o Bico notou</p>
+            <ul class="bico-signals" id="bico-signals"></ul>
+            <button type="button" class="button button-secondary" data-bico="chat"><svg aria-hidden="true"><use href="#spark"/></svg> Conversar com o diário</button>
+          </section>
+        </div>
       </header>
       <main class="main-content">
         <div id="diary-view">
@@ -71,7 +82,7 @@
           <button type="button" class="date-button" id="open-calendar" aria-label="Escolher uma data" title="Escolher uma data"><svg aria-hidden="true"><use href="#calendar"/></svg><span id="date-short"></span></button>
         </nav>
         <section class="panel briefing" id="briefing" aria-labelledby="briefing-heading" hidden>
-          <div class="section-heading"><h2 id="briefing-heading">Seu dia</h2><button type="button" class="button button-quiet" id="dismiss-briefing">Dispensar</button></div>
+          <div class="section-heading"><span class="briefing-mascot" id="briefing-mascot"></span><div><h2 id="briefing-heading">Seu dia</h2><p class="briefing-greeting" id="briefing-greeting"></p></div><button type="button" class="button button-quiet" id="dismiss-briefing">Dispensar</button></div>
           <ul class="briefing-list" id="briefing-list"></ul>
           <div class="briefing-actions">
             <button type="button" class="button button-secondary" id="briefing-review"><svg aria-hidden="true"><use href="#return"/></svg> Ver retomadas</button>
@@ -119,6 +130,15 @@
                 <form id="diary-chat-form" class="intel-form">
                   <label for="diary-question"><strong>Converse com o diário</strong></label>
                   <div id="diary-conversation" role="log" aria-label="Conversa com o diário"></div>
+                  <div class="chat-intro" id="chat-intro">
+                    <span id="chat-intro-mascot"></span>
+                    <div><p>Oi, eu sou o Bico. Pergunte sobre o que está no seu diário.</p>
+                    <div class="chat-suggestions" aria-label="Sugestões de pergunta">
+                      <button type="button" class="source-chip">O que ficou pendente esta semana?</button>
+                      <button type="button" class="source-chip">Que decisões tomei recentemente?</button>
+                      <button type="button" class="source-chip">O que estou aguardando de outras pessoas?</button>
+                    </div></div>
+                  </div>
                   <textarea id="diary-question" rows="2" maxlength="800" required placeholder="O que ficou pendente com a Ana?"></textarea>
                   <button type="submit" class="button button-primary" id="ask-diary" aria-describedby="privacy-note">Perguntar ao diário</button>
                 </form>
@@ -196,8 +216,10 @@
             </div>
             <div class="assistant-column">
               <section class="panel intel-panel" aria-labelledby="chat-heading">
-                <div class="section-heading"><h2 id="chat-heading">Converse com o Rastro</h2></div>
-                <button id="open-diary-chat" type="button" class="button button-secondary">Abrir chat do diário</button>
+                <div class="section-heading intel-heading">
+                  <h2 id="chat-heading">Converse com o Rastro</h2>
+                  <button id="open-diary-chat" type="button" class="button button-secondary">Abrir chat do diário</button>
+                </div>
                 <form id="intel-form" class="intel-form">
                   <label class="sr-only" for="intel-input">Mensagem</label><textarea id="intel-input" rows="3" maxlength="800" required placeholder="Descreva uma tarefa para capturar."></textarea>
                   <button class="button button-primary" type="submit" id="send-intel" aria-describedby="privacy-note">Capturar tarefa</button>
