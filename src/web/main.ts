@@ -30,10 +30,11 @@ async function waitForTab() {
 
 await waitForTab();
 
-const [{ startDiary }, , , { startSync }] = await Promise.all([
+const [{ startDiary }, , , , { startSync }] = await Promise.all([
   import('../../app.js'),
   import('../../briefing.js'),
   import('../../people.js'),
+  import('../../mascot.js'),
   import('../sync'),
   import('./settings'),
 ]);

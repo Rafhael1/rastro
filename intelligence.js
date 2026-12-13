@@ -4,7 +4,18 @@ import {
   isPending, lastDate, navigate, newId, newTask, pendingReview, scheduleReview, setNavigation, setTaskStatus, shiftDate, shortDate,
   showToast, showWorkspace, today, updateDiary,
 } from './app.js';
-import { deleteReport, loadReports, runIntelligence, saveReport } from './src/desktop';
+import { mascotSVG } from './mascot-art.js';
+import { deleteReport, loadReports, runIntelligence as invokeIntelligence, saveReport } from './src/desktop';
+
+/** Executa um modo de IA e avisa o Bico enquanto ele "pensa". */
+async function runIntelligence(...args) {
+  document.dispatchEvent(new CustomEvent('rastro:thinking', { detail: true }));
+  try {
+    return await invokeIntelligence(...args);
+  } finally {
+    document.dispatchEvent(new CustomEvent('rastro:thinking', { detail: false }));
+  }
+}
 
 const sectionOrder = ['Acontecimentos', 'Entregas', 'Decisões', 'Bloqueios', 'Próximos passos'];
 let weekStart;
@@ -40,7 +51,8 @@ function validKey(key, min = firstDate) {
 }
 
 function statusMessage(target, message, state = '') {
-  target.innerHTML = '<p class="intel-message" data-state="' + state + '">' + escapeHTML(message) + '</p>';
+  const thinking = state === 'busy' ? mascotSVG({ state: 'think', size: 14, head: true }) : '';
+  target.innerHTML = '<p class="intel-message" data-state="' + state + '">' + thinking + escapeHTML(message) + '</p>';
 }
 
 function sourceCatalog(start = firstDate, end = lastDate, forChat = false) {
@@ -117,8 +129,13 @@ async function askDiary(event) {
   const heading = document.createElement('strong');
   heading.textContent = question;
   const reply = document.createElement('div');
-  turn.append(heading, reply);
+  const says = document.createElement('div');
+  says.className = 'bico-says';
+  says.innerHTML = mascotSVG({ state: 'rest', size: 18, head: true });
+  says.append(reply);
+  turn.append(heading, says);
   $('diary-conversation').append(turn);
+  $('chat-intro').hidden = true;
   input.value = '';
   $('ask-diary').disabled = true;
   statusMessage(reply, 'Consultando o diário…', 'busy');
@@ -345,7 +362,7 @@ async function storeReport(output, kind, button) {
     showToast(kind === 'week' ? 'Resumo salvo' : 'Rascunho salvo');
   } catch (error) {
     button.disabled = false;
-    showToast(error.message ?? 'Não foi possível salvar.');
+    showToast(error.message ?? 'Não foi possível salvar.', 'alert');
   }
 }
 
@@ -865,7 +882,7 @@ $('saved-reports').addEventListener('click', async (event) => {
       await navigator.clipboard.writeText(reportText(report));
       showToast('Texto copiado');
     } catch {
-      showToast('Não foi possível copiar o texto');
+      showToast('Não foi possível copiar o texto', 'alert');
     }
   }
   if (!remove) return;
@@ -883,7 +900,7 @@ $('saved-reports').addEventListener('click', async (event) => {
     showToast('Resumo excluído');
   } catch (error) {
     remove.disabled = false;
-    showToast(error.message ?? 'Não foi possível excluir.');
+    showToast(error.message ?? 'Não foi possível excluir.', 'alert');
   }
 });
 $('draft-result').addEventListener('click', async (event) => {
@@ -904,6 +921,13 @@ $('draft-result').addEventListener('click', async (event) => {
   }
 });
 $('diary-chat-form').addEventListener('submit', askDiary);
+$('chat-intro-mascot').innerHTML = mascotSVG({ state: 'rest', size: 30 });
+$('chat-intro').addEventListener('click', (event) => {
+  const suggestion = event.target.closest('button');
+  if (!suggestion) return;
+  $('diary-question').value = suggestion.textContent;
+  $('diary-chat-form').requestSubmit();
+});
 $('open-diary-chat').addEventListener('click', () => {
   navigate(activeDate);
   $('work-assistant').open = true;

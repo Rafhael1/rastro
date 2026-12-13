@@ -1,5 +1,6 @@
 import { initializeStorage } from './src/desktop';
 import { createAttachmentEditor, createAttachmentPreview } from './attachments.js';
+import { mascotSVG } from './mascot-art.js';
 
 const $ = (id) => document.getElementById(id);
 const icon = (name) => `<svg aria-hidden="true"><use href="#${name}"/></svg>`;
@@ -473,12 +474,15 @@ function refreshToday() {
   renderDay();
 }
 
-function showToast(message) {
+/** Aviso curto falado pelo Bico. `mood` escolhe a expressão: `ok`, `celebrate` ou `alert`. */
+function showToast(message, mood = 'ok') {
   clearTimeout(toastTimeout);
-  $('toast').innerHTML = `${icon('check')}<span></span>`;
+  $('toast').innerHTML = `${mascotSVG({ state: mood, size: 18, head: true })}<span></span>`;
   $('toast').lastElementChild.textContent = message;
+  $('toast').dataset.mood = mood;
   $('toast').hidden = false;
-  toastTimeout = setTimeout(() => { $('toast').hidden = true; }, 2800);
+  toastTimeout = setTimeout(() => { $('toast').hidden = true; }, mood === 'celebrate' ? 3600 : 2800);
+  document.dispatchEvent(new CustomEvent('rastro:moment', { detail: mood }));
 }
 
 function renderStatusFields() {
@@ -715,6 +719,10 @@ $('task-list').addEventListener('click', (event) => {
   }
   setTaskStatus(task, task.status === 'done' ? 'open' : 'done', activeDate);
   updateDiary();
+  const listed = activeDay().tasks.filter(({ status }) => status !== 'moved');
+  if (task.status === 'done' && listed.length > 1 && listed.every(({ status }) => status === 'done')) {
+    showToast('Todas as tarefas do dia concluídas!', 'celebrate');
+  }
   $('task-list').querySelector(`[data-id="${CSS.escape(task.id)}"] .task-check`).focus();
 });
 
@@ -754,7 +762,7 @@ $('closing-form').addEventListener('submit', (event) => {
     day.tasks.push(task);
   }
   updateDiary();
-  showToast('Fechamento confirmado');
+  showToast('Dia fechado. Bom trabalho!', 'celebrate');
 });
 
 $('assistant-content').addEventListener('click', (event) => {
