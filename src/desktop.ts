@@ -224,6 +224,12 @@ export function deleteReport(id: string) {
   return invoke<void>('delete_report', { id });
 }
 
+export function onWindowFocus(listener: () => void) {
+  return getCurrentWindow().onFocusChanged(({ payload: focused }) => {
+    if (focused) listener();
+  });
+}
+
 export function getSyncStatus() {
   return invoke<SyncStatus>('get_sync_status');
 }

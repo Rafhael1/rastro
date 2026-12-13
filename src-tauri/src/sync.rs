@@ -11,7 +11,7 @@ use std::{
 
 use chacha20poly1305::{
     aead::{Aead, KeyInit, Payload},
-    XChaCha20Poly1305, XNonce,
+    Key, XChaCha20Poly1305, XNonce,
 };
 use data_encoding::{BASE32_NOPAD, BASE64, HEXLOWER};
 use hkdf::Hkdf;
@@ -90,18 +90,18 @@ impl Keys {
         let hkdf = Hkdf::<Sha256>::new(Some(b"rastro-sync-v1"), &secret);
         let mut vault = [0; 16];
         let mut auth = [0; 32];
-        let mut encryption = [0; 32];
+        let mut encryption = Key::default();
         for (info, output) in [
             (&b"vault"[..], &mut vault[..]),
             (b"auth", &mut auth[..]),
-            (b"encrypt", &mut encryption[..]),
+            (b"encrypt", encryption.as_mut_slice()),
         ] {
             hkdf.expand(info, output).expect("tamanho de saída válido");
         }
         Ok(Self {
             vault_id: HEXLOWER.encode(&vault),
             auth_token: HEXLOWER.encode(&auth),
-            cipher: XChaCha20Poly1305::new(&encryption.into()),
+            cipher: XChaCha20Poly1305::new(&encryption),
         })
     }
 
@@ -958,6 +958,28 @@ mod tests {
         assert!(other
             .decrypt("day", "2026-12-11", &nonce, &payload)
             .is_err());
+    }
+
+    /// Registro cifrado pela versão web (src/web/sync-core.ts) com a chave de vinte bytes 7.
+    #[test]
+    fn opens_records_sealed_by_the_web_version() {
+        let key = format_key(&[7; KEY_BYTES]);
+        assert_eq!(key, "RSTR-A4DQ-OBYH-A4DQ-OBYH-A4DQ-OBYH-A4DQ-OBYH");
+        let keys = Keys::derive(&key).unwrap();
+        assert_eq!(keys.vault_id, "bea48bb785323a1d2c815e60f6a2088e");
+        assert_eq!(
+            keys.auth_token,
+            "be55553afe0bd3136db79d6d4c1cbd7e6b86e5b0f339ed766f616864665ebc2c"
+        );
+        let opened = keys
+            .decrypt(
+                "day",
+                "2026-12-11",
+                "InO6JRzupmqr0FcuWkkFGV1iVsS40D9H",
+                "5vXR37hyWOMG+Eqq2zfAXo4b/vnBdHC3mUV+ox2/FK9e0RIF",
+            )
+            .unwrap();
+        assert_eq!(opened, json!({"notes": "Reunião"}));
     }
 
     #[test]

@@ -2,7 +2,7 @@
 
 Rastro é um diário pessoal de trabalho com IA. Ele ajuda a registrar acontecimentos, decisões e tarefas ao longo do dia, recuperar o contexto das pendências no próximo dia de trabalho e preparar atualizações a partir do próprio diário.
 
-A experiência central é simples. Você escreve no diário, revisa o que vale guardar no fechamento e retoma cada pendência com a pergunta e a anotação que explicam sua origem. A interface é em português brasileiro e foi implementada em HTML, CSS e JavaScript puro. A POC web e o aplicativo desktop compartilham essa interface.
+A experiência central é simples. Você escreve no diário, revisa o que vale guardar no fechamento e retoma cada pendência com a pergunta e a anotação que explicam sua origem. A interface é em português brasileiro e foi implementada em HTML, CSS e JavaScript puro. A POC web, a versão web publicada e o aplicativo desktop compartilham essa interface.
 
 ## Fluxo de uso
 
@@ -44,7 +44,7 @@ A experiência central é simples. Você escreve no diário, revisa o que vale g
 | Rascunhos de atualização | Gera rascunho para reunião 1:1 ou atualização ao time, com fontes e seleção de itens. O texto final pode ser editado e copiado. O usuário decide onde compartilhar. |
 | Resumos salvos | **Salvar resumo** e **Salvar rascunho** guardam o resultado da semana visível. Os itens guardam uma cópia da data e do trecho de cada fonte, e o rascunho guarda os itens selecionados e o texto final. Salvar de novo o mesmo rascunho atualiza o registro. Em **Salvos nesta semana** é possível abrir, copiar e excluir, com confirmação em dois cliques. |
 | Interface responsiva | Na web, a navegação lateral vira uma gaveta em telas estreitas e a retomada ganha um atalho com a contagem de pendências. |
-| Sincronização entre dispositivos | Apenas no desktop. **Ativar sincronização** gera uma chave `RSTR-XXXX-…` e envia o diário cifrado. Em outro computador, **Usar uma chave existente** recebe os dados e mescla com o diário local. A sincronização roda ao abrir o Rastro, ao focar a janela, 30 segundos após um salvamento e em **Sincronizar agora**. Não há conta nem login: quem tem a chave acessa os dados. **Trocar chave** move o diário para um cofre novo e apaga o anterior, desconectando os computadores que ainda usam a chave antiga. |
+| Sincronização entre dispositivos | No desktop e na versão web publicada, com a mesma chave. **Ativar sincronização** gera uma chave `RSTR-XXXX-…` e envia o diário cifrado. Em outro computador, **Usar uma chave existente** recebe os dados e mescla com o diário local. A sincronização roda ao abrir o Rastro, ao focar a janela, 30 segundos após um salvamento e em **Sincronizar agora**. Não há conta nem login: quem tem a chave acessa os dados. **Trocar chave** move o diário para um cofre novo e apaga o anterior, desconectando os computadores que ainda usam a chave antiga. |
 | Bico, o mascote | Um bico de pena que deixa um rastro pontilhado, com as cores da paleta ativa. No topo da tela, o Bico mostra um humor calculado localmente a partir de retomadas, bloqueios parados há cinco dias ou mais, cobranças, decisões a revisar e, depois das 17h, um dia com registros ainda sem fechamento. O painel **O que o Bico notou** lista esses avisos e leva direto à retomada, tarefa, pessoa ou fechamento. Durante uma ação de IA ele aparece pensando. Ele também fala nos avisos curtos, comemora o fechamento do dia e a conclusão de todas as tarefas do dia, cumprimenta no cartão **Seu dia** e sugere perguntas no chat vazio. Com movimento reduzido no sistema, fica parado. |
 | Paletas de cores | Em **Configurações → Aparência**, escolha Nanquim (padrão), Terracota, Oceano, Floresta, Lavanda, Âmbar, Cereja, Petróleo ou Grafite. A troca é imediata e a escolha é restaurada ao reabrir o Rastro. |
 
@@ -79,6 +79,25 @@ A interface valida IDs de fontes, datas e evidências antes de usar uma resposta
 | Privacidade | O diário e as solicitações enviadas ao modelo local ficam no dispositivo. | O diário fica no SQLite local. Ações de IA enviam o contexto selecionado à OpenAI, com `store: false` na solicitação. |
 | Configuração | `RASTRO_PORT` e `RASTRO_MODEL`. | Perfil da OpenAI em **Configurações**, com chave de projeto e modelo guardados na tabela `openai_profile` de `rastro.sqlite3`. A chave fica em texto simples no banco. |
 
+### Versão web publicada
+
+A versão web fica em [rastro.rafhaelfreitas.com.br](https://rastro.rafhaelfreitas.com.br). É um build estático da mesma interface, gerado por `npm run build:pwa` (Vite com `--mode web`) em `dist-web/`. Nesse modo, o `vite.config.js` troca `/src/main.ts` por [`src/web/main.ts`](../src/web/main.ts) no `index.html` e resolve `./src/desktop` para [`src/web/runtime.ts`](../src/web/runtime.ts), sem código do Tauri.
+
+| | Versão web publicada |
+| --- | --- |
+| Persistência | `localStorage` do navegador, com as mesmas chaves da POC (`rastro.diario.v1` e `rastro.relatorios.v1`), mas em outra origem. Um navegador novo começa vazio. **Histórico → Importar diário (JSON)** aceita o mesmo arquivo da POC. Só uma aba por navegador abre o diário: [`src/web/main.ts`](../src/web/main.ts) segura a trava `rastro.aba` (Web Locks) enquanto a aba está aberta. As outras mostram um aviso e abrem o diário quando a aba ativa é fechada. |
+| IA | O navegador chama a API Responses da OpenAI diretamente, com as instruções e os esquemas de `src-tauri/src/intelligence-modes.json`, `store: false` e os mesmos modelos do desktop. Como no desktop, a IA só é acionada por uma interação explícita: não há análise automática ao digitar. |
+| Chave da OpenAI | **Configurações → Gerenciar OpenAI** guarda modelo e chave em `rastro.openai.v1`, no `localStorage` daquele navegador. A chave vai apenas para `api.openai.com`, permitido no `connect-src` da CSP. |
+| PWA | `manifest.webmanifest`, ícones em `src/web/public/icons` e um service worker gerado no build com a lista dos arquivos do bundle. Ele guarda os arquivos na instalação, serve os assets do cache e busca a página na rede, usando o cache quando não há conexão. Uma versão nova troca o cache na ativação. |
+| Sincronização | A mesma do desktop, com a mesma chave `RSTR-…`: um navegador e um computador compartilham o cofre. [`src/web/sync-core.ts`](../src/web/sync-core.ts) reproduz a derivação, a cifra (XChaCha20-Poly1305 de `@noble/ciphers`) e a mesclagem de `sync.rs`, e [`src/web/sync-engine.ts`](../src/web/sync-engine.ts) as rodadas. A tela é a mesma [`src/sync.ts`](../src/sync.ts) do desktop. Veja abaixo as diferenças de estado. |
+| Ausente | Notificações, barra de menus e captura rápida. |
+
+A hospedagem é o Azure Static Web App `rastro-web` (grupo `rastro-web`, plano Free), com o domínio ligado por um CNAME `rastro` na zona DNS `rafhaelfreitas.com.br` (grupo `projetos-igreja`) e certificado gerenciado pela Azure. [`src/web/public/staticwebapp.config.json`](../src/web/public/staticwebapp.config.json) define a CSP, o cache imutável de `/assets/*` e o fallback para `index.html`.
+
+O workflow `.github/workflows/web.yml` publica a cada push na `main` e pode ser iniciado manualmente. Ele usa o segredo `AZURE_STATIC_WEB_APPS_API_TOKEN` do repositório, que vem de `az staticwebapp secrets list -n rastro-web -g rastro-web --query properties.apiKey -o tsv`. Para publicar da máquina local, rode `npm run build:pwa` e envie `dist-web` com `npx @azure/static-web-apps-cli deploy dist-web --env production --deployment-token <token>`. Em Macs com Apple Silicon sem Rosetta, o CLI baixa um binário x86, então rode o comando em um contêiner `node:22` com `--platform linux/amd64`.
+
+Para testar localmente, `npm run build:pwa` e `npx vite preview --mode web` servem o build em `http://localhost:4173`.
+
 Os ambientes têm armazenamento independente. No macOS, o caminho de dados padrão é `~/Library/Application Support/com.rafhael.rastro/rastro.sqlite3`. Para migrar da POC, salve o valor de `rastro.diario.v1` em um arquivo JSON e use **Histórico → Importar diário da POC** enquanto o banco estiver vazio. O banco aplica a importação e os lotes de edição em transações. O botão **Tentar salvar** aparece quando o salvamento falha.
 
 No macOS, o banco tem permissões de leitura e escrita para o proprietário. Se existir um `openai-profile.json` na pasta de dados, o Rastro migra o perfil ao abrir e remove o JSON após gravar no SQLite. Um perfil já salvo no banco tem prioridade. Se você usava uma versão com o cofre do sistema, salve a chave novamente em **Configurações → Gerenciar OpenAI**.
@@ -94,6 +113,10 @@ Cada rodada recebe as revisões novas, mescla e envia o que ficou marcado, com a
 **Trocar chave** sincroniza com o cofre atual, cria um cofre com uma chave nova, apaga o cofre antigo e envia o diário de novo. Um computador com a chave antiga recebe a mensagem de que a chave foi trocada e precisa ser conectado com a nova; suas alterações não enviadas são mescladas ao conectar. O serviço limita a criação de cofres a cinco por hora por endereço de origem.
 
 O endereço do serviço é definido na compilação por `RASTRO_SYNC_URL`. O serviço publicado responde em `https://rastro-sync-c95539.azurewebsites.net/api`, e o workflow de releases lê esse valor da variável `RASTRO_SYNC_URL` do repositório, interrompendo a release se ela faltar. Sem o endereço, **Configurações** informa que a sincronização não está disponível. O serviço fica em [`cloud/`](../cloud/README.md): Azure Functions com Azure Table Storage para revisões e Blob Storage para o conteúdo cifrado. A POC web não sincroniza.
+
+Na versão web publicada, a sincronização usa o mesmo serviço, a mesma chave e o mesmo formato de registro. O endereço vem de `RASTRO_SYNC_URL` no build (`npm run build:pwa`), lido da variável do repositório pelo workflow `web.yml`, e a Function App aceita requisições da origem `https://rastro.rafhaelfreitas.com.br` no CORS. O estado fica no `localStorage`: `rastro.sync.conta.v1` guarda a chave, o cursor e o horário da última sincronização, e `rastro.sync.estado.v1` guarda a revisão e a última versão sincronizada de cada registro. Em vez de marcar registros, a web considera pendente todo registro que difere dessa versão. Antes de enviar, ela completa `attachments` com uma lista vazia nos dias que não a têm, como exige o contrato Rust. As rodadas, a mesclagem, a troca de chave e as mensagens de erro seguem o desktop. Os gatilhos são abrir o Rastro, voltar à aba, recuperar a conexão, 30 segundos após um salvamento e **Sincronizar agora**. A versão sincronizada de cada registro ocupa espaço no armazenamento do navegador, que é limitado: dias com muitos anexos podem esgotá-lo.
+
+`npm run test:web` roda os testes de paridade da cifra e da mesclagem, e o teste Rust `opens_records_sealed_by_the_web_version` abre um registro cifrado pela versão web.
 
 Os anexos ficam no armazenamento local do diário e são incluídos na importação. Na POC, eles compartilham a cota de armazenamento do navegador com as anotações e tarefas. As ações de IA usam apenas os campos textuais selecionados pelo fluxo, sem incluir os anexos.
 
@@ -119,6 +142,7 @@ A paleta de cores usa a preferência `rastro.paleta` no `localStorage` do navega
 | [`browser-entry.js`](../browser-entry.js) e [`browser-runtime.js`](../browser-runtime.js) | Inicialização web, agendamento da análise local, armazenamento do navegador e cliente de IA. |
 | [`server.mjs`](../server.mjs) | Servidor web local, rotas de assets, envio ao Ollama e validação com os mesmos esquemas de IA usados no macOS. |
 | [`src/main.ts`](../src/main.ts) e [`src/desktop.ts`](../src/desktop.ts) | Inicialização Tauri, ponte IPC, salvamento e invocação da IA. |
+| [`src/web/`](../src/web/main.ts) | Versão web publicada: inicialização, armazenamento no navegador, cliente da OpenAI, configurações, service worker e arquivos do PWA. |
 | [`src-tauri/src/diary.rs`](../src-tauri/src/diary.rs) e [migração inicial](../src-tauri/migrations/001_initial.sql) | Contrato Rust, persistência SQLite, migração e importação. |
 | [`src-tauri/src/reports.rs`](../src-tauri/src/reports.rs) | Comandos e validação dos relatórios salvos. |
 | [`src-tauri/src/sync.rs`](../src-tauri/src/sync.rs) e [`src/sync.ts`](../src/sync.ts) | Chave, cifra, mesclagem e rodadas de sincronização. Seção **Sincronização** em Configurações e gatilhos automáticos. |
@@ -171,7 +195,7 @@ Se a release for criada pela tela **Releases** do GitHub, o workflow valida a ve
 
 ### Verificações úteis
 
-- `npm run check` verifica a tipagem e `npm run build:web` compila o frontend Tauri.
+- `npm run check` verifica a tipagem e `npm run build:web` compila o frontend Tauri. `npm run test:web` testa a cifra e a mesclagem da sincronização web.
 - `cargo test --locked --manifest-path src-tauri/Cargo.toml` cobre o contrato da API de IA, a integridade dos lotes de gravação e a cifra e a mesclagem da sincronização. O teste de dois dispositivos contra o serviço local está descrito em [`cloud/README.md`](../cloud/README.md).
 - Teste a jornada web com dados de exemplo. Crie um bloqueio, defina quando retomar, avance a data, registre a resolução, revise as ações, consulte uma fonte e recarregue para conferir o estado persistido.
 - Na assistente, registre um fato junto com um lembrete para amanhã. Confira a anotação no dia de origem, a tarefa e o lembrete na data prevista após recarregar, e o link de uma sugestão para o registro usado. Teste também um relato sem detalhes ou uma data sem registros.
@@ -187,5 +211,5 @@ A checagem de tipos, o build do frontend e os testes Rust passaram. O WebView na
 - **Aguardando no fechamento.** As regras locais do fechamento ainda classificam “aguardando” como bloqueio, porque os itens de fechamento só aceitam decisão, tarefa e bloqueio.
 - **Retomada na data combinada.** No desktop, a notificação diária só chega com o Rastro em execução, inclusive na barra de menus. A POC web não envia notificações.
 - **Atalho de captura.** O atalho é fixo. Se outro aplicativo já usa ⌘⇧Espaço, **Configurações** avisa e a captura continua disponível pelo ícone da barra de menus.
-- **Adoção.** Contas, publicação e distribuição do aplicativo ficaram fora do escopo definido até aqui.
+- **Adoção.** Não há contas. Sem a sincronização ativada, a versão web guarda o diário só no navegador em que foi usada.
 - **Sincronização.** Trocar a chave desconecta todos os outros computadores, sem revogar um só. O perfil da OpenAI não é sincronizado. Quando a mesclagem de um dia coincide com uma digitação no mesmo dia, o próximo salvamento mescla de novo, e as anotações podem aparecer duplicadas com o separador.
