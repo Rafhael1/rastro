@@ -100,6 +100,8 @@ const storage = initializeStorage(days, (status) => {
   $('retry-save').hidden = !failed;
 });
 
+export function flushDiary() { return storage.flush(); }
+
 function persist() {
   void storage.flush().catch(() => {
     // The status and retry control stay visible until the save succeeds.

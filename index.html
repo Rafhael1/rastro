@@ -264,6 +264,29 @@
               </div>
             </div>
           </section>
+          <section class="panel settings-panel" id="updates" aria-labelledby="updates-title" hidden>
+            <div class="settings-row">
+              <div class="settings-heading">
+                <span class="settings-icon"><svg aria-hidden="true"><use href="#logo"/></svg></span>
+                <div>
+                  <h2 id="updates-title">Atualizações</h2>
+                  <p id="installed-version"></p>
+                </div>
+              </div>
+              <div class="settings-control">
+                <button type="button" class="button button-secondary" id="check-update">Verificar atualizações</button>
+              </div>
+            </div>
+            <p class="intel-message" id="update-status" role="status"></p>
+            <dialog id="update-dialog" aria-labelledby="update-title">
+              <div class="dialog-heading"><h2 id="update-title"></h2></div>
+              <p id="update-progress" role="status"></p>
+              <div class="dialog-actions">
+                <button type="button" class="button button-secondary" id="later-update">Agora não</button>
+                <button type="button" class="button button-primary" id="install-update">Atualizar e reiniciar</button>
+              </div>
+            </dialog>
+          </section>
           <section class="panel settings-panel" id="sync-settings" aria-labelledby="sync-title" hidden>
             <div class="settings-row">
               <div class="settings-heading">
