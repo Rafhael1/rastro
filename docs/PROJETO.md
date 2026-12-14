@@ -181,7 +181,18 @@ npm run dev
 
 `npm run build` produz o pacote nativo. `npm run build:web` gera os assets Vite destinados ao Tauri. Para a POC de navegador com Ollama, use o servidor Node descrito acima.
 
+### Atualizações no desktop
+
+Em **Configurações → Atualizações**, use **Verificar atualizações** para consultar o `latest.json` da última release estável no GitHub. A consulta é manual. Encerre a captura rápida e confirme em **Atualizar e reiniciar**. O Tauri baixa o pacote da plataforma e verifica a assinatura e a versão assinada. O Rastro aguarda a gravação do diário antes de instalar. Se a gravação falhar, corrija o problema e repita a atualização. O sistema pode pedir autorização para instalar. No Windows, o instalador NSIS reinicia o app. No macOS e Debian, o Rastro solicita o reinício ao Tauri.
+
+A primeira versão com o atualizador precisa ser instalada pelo instalador convencional. A PWA segue usando o service worker.
+
 ### Builds e releases
+
+Antes da primeira publicação, gere um par de chaves com `npm run tauri -- signer generate -w "$HOME/.tauri/rastro.key"` em uma máquina confiável e defina uma senha. Guarde a chave privada e a senha com segurança. Em **Settings → Secrets and variables → Actions** do repositório, configure a variável `TAURI_SIGNING_PUBLIC_KEY` com o conteúdo do arquivo `.pub` e os secrets `TAURI_SIGNING_PRIVATE_KEY` e `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` com o conteúdo da chave privada e sua senha. Use o mesmo par nas próximas releases. Só os builds do workflow incorporam a chave pública e podem validar atualizações.
+
+O workflow assina o pacote Debian, o executável NSIS e o arquivo `.app.tar.gz` do macOS. O script `.github/scripts/manifest.py` reúne os links e as assinaturas em `latest.json`. A release inclui esse manifesto, o arquivo de atualização do macOS e os três instaladores. Para testar de ponta a ponta, instale a primeira release assinada e publique outra com versão superior. Verifique o reinício, a versão instalada e a permanência de uma anotação fictícia.
+
 
 O workflow `.github/workflows/desktop.yml` testa e empacota a aplicação em runners nativos ao publicar uma release ou iniciar a publicação pelo GitHub Actions.
 

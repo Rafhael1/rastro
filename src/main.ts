@@ -9,9 +9,11 @@ import '../mascot.js';
 import { startNotifications } from './notifications';
 import './settings';
 import { startSync } from './sync';
+import { startUpdates } from './updates';
 
 void startDiary().then(() => {
   startNotifications();
+  void startUpdates();
   void startSync();
 });
 void listen<Parameters<typeof applyCapture>[0]>('rastro:capture', ({ payload }) => {

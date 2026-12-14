@@ -7,6 +7,12 @@
     "core:window:allow-destroy",
     "core:event:allow-emit-to",
     "core:window:allow-hide",
+    "core:app:allow-version",
+    "core:resources:allow-close",
+    "updater:allow-check",
+    "updater:allow-download",
+    "updater:allow-install",
+    "process:allow-restart",
     "notification:default"
   ]
 }
