@@ -1,7 +1,7 @@
 import { hasTask, titleKey } from './briefing.js';
-import { buildDiarySearch } from './diary-search.js';
+import { buildDiarySearch, terms, relevance, relatedHistory, usefulSteps, validResolution } from './diary-search.js';
 import {
-  $, currentTask, openClosing, activeDate, activeDay, appendNote, dateFromKey, dateKey, dateLabel, days, escapeHTML, firstDate, icon,
+  $, currentTask, openClosing, reviewTitle, activeDate, activeDay, appendNote, dateFromKey, dateKey, dateLabel, days, escapeHTML, firstDate, icon,
   isPending, lastDate, navigate, newId, newTask, pendingReview, scheduleReview, setNavigation, setTaskStatus, shiftDate, shortDate,
   showToast, showWorkspace, today, updateDiary,
 } from './app.js';
@@ -434,24 +434,26 @@ function dayPlanSources(date) {
   const scheduledIds = new Set(scheduled.map(({ task }) => task.id));
   const current = days[date].tasks.filter((task) => task.status === 'open' && !scheduledIds.has(task.id)
     && (!task.reviewOn || task.reviewOn <= date)).map((task) => ({ key: date, task }));
-  const sources = [...scheduled.filter(({ task }) => task.reviewOn), ...current, ...scheduled.filter(({ task }) => !task.reviewOn)]
-    .slice(0, 12).map(({ key, task }) => ({
-      date: key, eventDate: key, section: task.status === 'blocked' ? 'Bloqueios' : 'Próximos passos',
-      text: [task.title, task.status === 'waiting' ? 'Aguardando ' + task.person : task.person,
-        task.status === 'blocked' && task.blockerReason, task.reviewOn && 'Retomada em ' + task.reviewOn]
-        .filter(Boolean).join(' · ').slice(0, 460),
-      quote: '', taskId: task.id,
-    }));
+  const eligible = [...scheduled.filter(({ task }) => task.reviewOn), ...current, ...scheduled.filter(({ task }) => !task.reviewOn)]
+    .slice(0, 12);
+  const sources = eligible.map(({ key, task }) => ({
+    date: key, eventDate: key, section: task.status === 'blocked' ? 'Bloqueios' : 'Próximos passos',
+    text: [task.title, task.project, task.category, task.status === 'waiting' ? 'Aguardando ' + task.person : task.person,
+      task.status === 'blocked' && task.blockerReason, task.reviewOn && 'Retomada em ' + task.reviewOn]
+      .filter(Boolean).join(' · ').slice(0, 460),
+    quote: '', taskId: task.id,
+  }));
 
-  for (let key = date, offset = 0; key >= firstDate && offset < 7; key = shiftDate(key, -1), offset += 1) {
-    const day = days[key];
-    if (!day) continue;
-    for (const item of (day.closing ?? []).filter(({ kind }) => kind === 'decision').slice(-2)) {
-      sources.push({ date: key, eventDate: key, section: 'Decisões', text: item.text.slice(0, 460), quote: item.text });
-    }
-    for (const line of day.notes.split(/\n+/u).map((line) => line.trim().slice(0, 460)).filter(Boolean).slice(-3)) {
-      sources.push({ date: key, eventDate: key, section: 'Acontecimentos', text: line, quote: line });
-    }
+  const day = days[date];
+  for (const item of (day.closing ?? []).filter(({ kind }) => kind === 'decision').slice(-2)) {
+    sources.push({ date, eventDate: date, section: 'Decisões', text: item.text.slice(0, 460), quote: item.text });
+  }
+  for (const line of day.notes.split(/\n+/u).map((line) => line.trim().slice(0, 460)).filter(Boolean).slice(-3)) {
+    sources.push({ date, eventDate: date, section: 'Acontecimentos', text: line, quote: line });
+  }
+  const history = relatedHistory(days, shiftDate(date, -7), date, eligible.map(({ task }) => task), day.notes);
+  for (const item of history) {
+    sources.push({ date: item.date, eventDate: item.date, section: 'Contexto anterior', text: item.text, quote: item.text });
   }
   return sources.slice(0, 24).map((source, index) => ({ ...source, id: 'R' + (index + 1) }));
 }
@@ -502,7 +504,7 @@ async function runWorkAssistant(mode) {
         create: { title: task, date, person: result.person, reminder: result.kind === 'reminder' },
       });
     } else {
-      const items = citedItems(result, sources);
+      const items = usefulSteps(result.items, sources, reference);
       if (!items.length) {
         statusMessage(target, 'Os registros disponíveis ainda não indicam um próximo passo concreto.');
         return;
@@ -521,10 +523,11 @@ async function runWorkAssistant(mode) {
   }
 }
 
-function scanCandidates(date) {
+function scanCandidates(date, notes) {
+  const words = terms(notes);
   return Object.entries(days).filter(([key]) => key <= date).sort(([a], [b]) => b.localeCompare(a))
-    .flatMap(([key, day]) => day.tasks.filter(isPending).map((task) => ({ key, task })))
-    .sort((a, b) => Number(b.task.status === 'blocked') - Number(a.task.status === 'blocked')).slice(0, 24);
+    .flatMap(([key, day]) => day.tasks.filter(isPending).map((task) => ({ key, task, score: relevance(task, words) })))
+    .sort((a, b) => b.score - a.score || Number(b.task.status !== 'open') - Number(a.task.status !== 'open')).slice(0, 24);
 }
 
 function clearScan() {
@@ -542,7 +545,7 @@ function renderProposals() {
   $('ai-updates').hidden = !proposals.length;
   $('ai-scan-result').innerHTML = proposals.map((proposal, index) =>
     '<article class="ai-proposal"><div><small>' + (proposal.update.to === 'done' ? 'Conclusão sugerida' : proposal.update.from === 'waiting' ? 'Resposta recebida' : 'Bloqueio resolvido') + '</small>'
-      + '<h3>' + escapeHTML(proposal.update.title) + '</h3><blockquote>' + escapeHTML(proposal.evidence.text) + '</blockquote>'
+      + '<h3>' + escapeHTML(reviewTitle(proposal.update)) + '</h3><blockquote>' + escapeHTML(proposal.evidence.text) + '</blockquote>'
       + (proposal.create ? '<p>Próximo passo sugerido · ' + escapeHTML(proposal.create.title) + '</p>' : '')
       + '</div><button type="button" class="button button-new" data-proposal="' + index + '">Revisar ações</button></article>',
   ).join('');
@@ -553,7 +556,7 @@ export async function scanNotes({ quiet = false } = {}) {
   clearScan();
   const date = activeDate;
   const notes = activeDay().notes.slice(-3500);
-  const candidates = scanCandidates(date);
+  const candidates = scanCandidates(date, notes);
   const target = $('ai-scan-result');
   if (!notes.trim() || !candidates.length) {
     if (quiet) return;
@@ -570,29 +573,31 @@ export async function scanNotes({ quiet = false } = {}) {
     statusMessage(target, 'Procurando atualizações nas pendências…', 'busy');
   }
   try {
-    const tasks = candidates.map(({ task }, index) => ({
-      id: 'T' + (index + 1), title: task.title, status: task.status, person: task.person, reason: task.blockerReason, source: task.source?.text,
+    const tasks = candidates.map(({ key, task }, index) => ({
+      id: 'T' + (index + 1), date: key, title: task.title, status: task.status, project: task.project,
+      category: task.category, person: task.person, reason: task.blockerReason, source: task.source?.text.slice(0, 260),
     }));
     const updates = candidates.map(({ key, task }) => ({
-      id: task.id, key, from: task.status, title: task.title, date, person: task.person, reviewOn: task.reviewOn, reason: task.blockerReason,
+      id: task.id, key, from: task.status, title: task.title, date, project: task.project, category: task.category, person: task.person, reviewOn: task.reviewOn, reason: task.blockerReason,
     }));
-    const result = await runIntelligence('resolve', { date, notes, tasks }, controller.signal);
+    const history = relatedHistory(days, shiftDate(date, -7), date, candidates.map(({ task }) => task), notes);
+    const result = await runIntelligence('resolve', { date, notes, tasks, history }, controller.signal);
     if (controller.signal.aborted) return;
     const seen = new Set();
     const nextTitles = new Set();
     for (const match of result.matches) {
       const update = updates[tasks.findIndex(({ id }) => id === match.taskId)];
       const evidence = match.evidence.trim();
-      if (!update || seen.has(match.taskId) || !evidence || !notes.includes(evidence)) continue;
+      if (!update || seen.has(match.taskId)) continue;
       const task = currentTask(update);
-      if (!task || task.status === match.status || task.source?.text.includes(evidence)) continue;
-      if (!['open', 'done'].includes(match.status)) continue;
+      if (!task || !validResolution(task, match, notes)) continue;
       seen.add(match.taskId);
       const next = match.nextTask.trim().slice(0, 100);
       const create = next && !hasTask(days, date, next) && !nextTitles.has(titleKey(next));
       if (create) nextTitles.add(titleKey(next));
       proposals.push({
         heading: 'Revisar atualização',
+        reason: match.remainingAction ? 'Ação liberada · ' + match.remainingAction : '',
         evidence: { date, text: evidence },
         update: { ...update, to: match.status },
         create: create ? { title: next, date, person: '' } : null,
@@ -613,7 +618,7 @@ export async function scanNotes({ quiet = false } = {}) {
 
 function proposalUpdate(update) {
   return '<div class="action-item"><label class="action-choice"><input type="checkbox" id="accept-update" checked> Atualizar tarefa existente</label>'
-    + '<p>' + escapeHTML(update.title) + '</p><label for="proposed-status">Novo status</label><div class="select-field"><select id="proposed-status">'
+    + '<p>' + escapeHTML(reviewTitle(update)) + '</p><label for="proposed-status">Novo status</label><div class="select-field"><select id="proposed-status">'
     + '<option value="done"' + (update.to === 'done' ? ' selected' : '') + '>Concluída</option>'
     + '<option value="open"' + (update.to === 'open' ? ' selected' : '') + '>Em aberto</option></select></div></div>';
 }
@@ -737,7 +742,7 @@ function openUnblock(id) {
   if (!entry || !isPending(entry.task)) return;
   const { task, date } = entry;
   unblockRequest = { task, reference: activeDate, sourceTask: {
-    id, key: date, date: activeDate, title: task.title, from: task.status, person: task.person,
+    id, key: date, date: activeDate, title: task.title, from: task.status, project: task.project, category: task.category, person: task.person,
     reviewOn: task.reviewOn, reason: task.blockerReason,
   } };
   $('unblock-task').textContent = entry.task.title;

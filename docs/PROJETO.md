@@ -63,7 +63,9 @@ Você escreve “A validação depende da lista que a Ana vai enviar” e confir
 | `week` | Resumir a semana | Até quatro fatos em ordem de relevância, com identificadores de fonte. |
 | `draft` | Preparar uma atualização | Itens para a audiência escolhida com identificadores de fonte. |
 
-A busca no diário seleciona até 24 registros por relevância textual. O resumo e o rascunho usam até 28 registros distribuídos entre os dias da semana. A análise de resoluções prioriza até 24 pendências e usa um trecho recente da anotação do dia. As sugestões do dia usam até 24 fontes, entre tarefas que já podem ser retomadas e registros dos últimos sete dias até a data aberta. A captura envia apenas o relato digitado e a referência de calendário.
+A busca no diário seleciona até 24 registros por relevância textual. O resumo e o rascunho usam até 28 registros distribuídos entre os dias da semana. A análise de resoluções envia os últimos 3.500 caracteres da anotação e até 24 pendências, priorizando palavras em comum com título, projeto, assunto, pessoa e motivo do bloqueio. Pode propor até 12 atualizações por análise. Uma entrega parcial mantém a espera. Para reabrir uma tarefa, a resposta deve identificar no título a ação liberada em `remainingAction`. O trecho de evidência precisa estar na anotação do dia aberto.
+
+Tanto a análise quanto os próximos passos podem incluir até oito trechos relacionados de anotações e decisões dos sete dias anteriores, limitados a 260 caracteres cada. Esse contexto é selecionado localmente a cada pedido. Não há armazenamento adicional. Os próximos passos usam até 24 fontes. Cada ação precisa citar uma tarefa elegível ou um registro do dia aberto. A interface descarta fontes inválidas, repetições e sugestões que só reutilizam palavras de um título. A captura envia apenas o relato digitado e a referência de calendário.
 
 A interface valida IDs de fontes, datas e evidências antes de usar uma resposta. Na aplicação de uma sugestão, ela confere se a tarefa e o trecho de origem ainda correspondem ao que foi analisado. O modelo propõe mudanças. A confirmação do usuário aplica as mudanças ao diário.
 

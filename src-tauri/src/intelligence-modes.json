@@ -1,6 +1,6 @@
 {
   "resolve": {
-    "instruction": "Cruze a anotação nova com as tarefas. Para cada correspondência, classifique: done se a ação descrita no título foi feita; open se uma dependência de uma tarefa bloqueada foi removida, mas a ação do título ainda está por fazer. Uma resposta não conclui trabalho restante. Se o título inclui uma ação posterior à resposta, use open até haver evidência de que essa ação também terminou. Tarefas com status waiting aguardam a pessoa indicada em person: use done quando a anotação mostrar que essa pessoa respondeu ou entregou o que era aguardado, e open quando ela respondeu mas a ação do título ainda está por fazer. evidence é a frase COMPLETA e literal da anotação que confirma o fato, incluindo o que foi feito. nextTask descreve somente a ação nova que sobrou, apenas se explícita na anotação e ausente das tarefas enviadas; use string vazia se não sobrou trabalho. Exemplo: título Aguardar o relatório da Bia, anotação A Bia enviou o relatório, mas preciso pedir os dois anexos que faltam. => status done, evidence A Bia enviou o relatório, mas preciso pedir os dois anexos que faltam., nextTask Pedir à Bia os dois anexos que faltam. Para o título Validar a proposta, quando o relatório chegou mas a validação ainda falta, use open. Ignore tarefas sem evidência positiva de conclusão ou desbloqueio. Se nenhuma combinar, retorne matches vazio.",
+    "instruction": "Examine TODAS as tarefas, uma por uma, inclusive quando várias foram resolvidas. Use history, projeto, pessoa e origem apenas para identificar a atividade. Exija em notes um fato novo, inequívoco e específico da tarefa. Copie em evidence a frase completa e literal de notes, nunca de history. Primeiro confirme se TODA a dependência foi satisfeita. Se ainda falta parte do material ou uma aprovação, omita a tarefa completamente. Para waiting ou blocked, use open somente quando a entrega completa libera trabalho do usuário. Em remainingAction copie do título a ação agora possível, começando pelo verbo no infinitivo. Nunca use aguardar ou receber como ação liberada. Em títulos compostos como Aguardar X para fazer Y, a chegada de X libera Y: use open com remainingAction igual a Y. Poder fazer Y não significa que Y foi feito. Para done, remainingAction é vazio. Se o único objetivo era receber X e X chegou por inteiro, ou a ação final também foi feita, marque done. Para tarefas open só aceite done com conclusão explícita. Uma promessa, pergunta, negativa, resposta parcial, pedido de prazo ou dependência ainda pendente não resolve a tarefa. Não associe pessoas ou projetos ambíguos. Considere a informação mais recente. nextTask deve ser vazio, salvo se notes solicitar outra ação explícita, distinta de todas as tarefas existentes. Nunca recrie o trabalho que acaba de ser reaberto. Se nada se aplicar, devolva matches vazio.",
     "format": {
       "type": "object",
       "properties": {
@@ -22,6 +22,9 @@
               "evidence": {
                 "type": "string"
               },
+              "remainingAction": {
+                "type": "string"
+              },
               "nextTask": {
                 "type": "string"
               }
@@ -30,11 +33,12 @@
               "taskId",
               "status",
               "evidence",
+              "remainingAction",
               "nextTask"
             ],
             "additionalProperties": false
           },
-          "maxItems": 4
+          "maxItems": 12
         }
       },
       "required": [
@@ -111,7 +115,7 @@
     }
   },
   "plan": {
-    "instruction": "Atue como assistente de trabalho. Sugira até três próximos passos pequenos e concretos para a data de referência. Priorize retomadas que vencem na data ou já venceram e ações que ajudem a resolver bloqueios. Use apenas os registros enviados como base para priorizar. text descreve a ação em uma frase curta e reason explica por que ela vale a pena agora. Use um ou mais IDs de fontes que sustentem a sugestão. Cada ação precisa indicar como avançar, por exemplo combinar um prazo de retorno para um bloqueio. Pule a tarefa se só puder repetir seu título. Descreva dependências somente quando estiverem explícitas no registro. Diferencie fatos de planos. Não invente responsáveis, decisões, prazos nem relações entre atividades. Escreva text e reason para o usuário, sem citar IDs como R1 nesses campos. Se os registros não sustentarem ações úteis, devolva items vazio.",
+    "instruction": "Escolha no máximo três ações executáveis na data de referência. Parta de uma tarefa disponível ou de um pedido explícito de hoje. Use notas antigas apenas como contexto. Verifique o registro mais novo e descarte ações já concluídas, adiadas ou que aguardam alguém sem cobrança vencida. Priorize retomadas vencidas. Uma cobrança agendada pode pedir um retorno específico. Para os outros casos só sugira um passo se houver um detalhe concreto que acrescente COMO avançar, além do título, por exemplo usar um arquivo, campo ou critério citado nas notas. Não repita nem parafraseie tarefas. Não sugira organizar, planejar, identificar próximos passos ou pedir previsões sem motivo explícito. Não invente prazos, métodos, responsáveis ou dependências. Uma ação por objetivo. text contém a ação e reason explica o fato que a justifica. Cite em sources os IDs exatos de todas as fontes usadas, incluindo a tarefa ou pedido de hoje. Sem base suficiente devolva items vazio.",
     "format": {
       "type": "object",
       "properties": {
