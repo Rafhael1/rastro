@@ -11,7 +11,11 @@ export async function startUpdates() {
   const later = document.querySelector<HTMLButtonElement>('#later-update')!;
   const install = document.querySelector<HTMLButtonElement>('#install-update')!;
 
-  document.querySelector('#installed-version')!.textContent = `Rastro ${await getVersion()}`;
+  const version = await getVersion();
+  const sidebarVersion = document.querySelector<HTMLElement>('#sidebar-version')!;
+  sidebarVersion.textContent = `v${version}`;
+  sidebarVersion.hidden = false;
+  document.querySelector('#installed-version')!.textContent = `Rastro ${version}`;
   document.querySelector<HTMLElement>('#updates')!.hidden = false;
   later.onclick = () => dialog.close();
   dialog.oncancel = (event) => {
