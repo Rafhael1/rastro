@@ -1,51 +1,14 @@
-import { $, classificationKey, days, escapeHTML, icon, navigate, today } from './app.js';
-import { dayOverview } from './briefing.js';
+import { $, activeDate, escapeHTML, icon, navigate, showWorkspace, setNavigation } from './app.js';
 import { mascotSVG } from './mascot-art.js';
 
-/*
- * Bico no topo do app: mostra o humor calculado a partir do diário e abre "O que o Bico notou".
- * Tudo é local; nenhuma leitura envia dados à IA.
- */
-
-const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
-
-/** Leitura do Bico a partir das retomadas, bloqueios, cobranças e decisões. Função pura sobre o diário carregado. */
-export function readBico(hour = new Date().getHours()) {
-  const { scheduled, overdue, carried, waiting, blocked, revisit } = dayOverview();
+export function readBico() {
   const signals = [];
-  if (overdue) {
-    signals.push({ tone: 'alert', action: 'review', text: overdue === 1 ? 'Uma retomada passou da data combinada.' : `${overdue} retomadas passaram da data combinada.` });
+  if (document.querySelector('#ai-scan-result [data-proposal]')) {
+    signals.push({ action: 'updates', text: 'Revisar mudanças nas tarefas' });
   }
-  for (const { key, age, task } of blocked.filter(({ age }) => age >= 5).slice(0, 2)) {
-    signals.push({ tone: 'alert', action: 'task', date: key, id: task.id, text: `“${task.title}” está bloqueada há ${age} dias.` });
-  }
-  if (scheduled) signals.push({ tone: 'found', action: 'review', text: `${plural(scheduled, 'retomada marcada', 'retomadas marcadas')} para hoje.` });
-  for (const { task } of waiting.slice(0, 3)) {
-    signals.push({ tone: 'found', action: 'person', person: task.person, text: `Cobrar ${task.person}: ${task.title}` });
-  }
-  if (revisit.length) {
-    signals.push({ tone: 'found', action: 'decisions', text: revisit.length === 1 ? 'Uma decisão pede revisão.' : `${revisit.length} decisões pedem revisão.` });
-  }
-  if (carried) signals.push({ tone: 'found', action: 'review', text: `${plural(carried, 'tarefa em aberto', 'tarefas em aberto')} de dias anteriores.` });
-
-  const day = days[today];
-  const hasRecords = Boolean(day?.notes.trim() || day?.tasks.length);
-  if (hasRecords && !day.closing && hour >= 17) {
-    signals.push({ tone: 'found', action: 'closing', text: 'O dia já rendeu. Que tal fechar e escolher o que guardar?' });
-  }
-
-  const alerts = signals.filter(({ tone }) => tone === 'alert').length;
-  if (alerts) {
-    return { signals, state: 'alert', title: overdue ? 'Tem retomada atrasada' : 'Um bloqueio está parado',
-      message: 'Vale olhar primeiro o que está esperando há mais tempo.' };
-  }
-  if (signals.length) {
-    return { signals, state: 'found', title: signals.length === 1 ? 'Achei uma coisa para retomar' : `Achei ${signals.length} coisas para retomar`,
-      message: 'Separei o que pede atenção hoje.' };
-  }
-  if (day?.closing) return { signals, state: 'ok', title: 'Dia fechado', message: 'Amanhã eu mostro o que retomar.' };
-  if (hour >= 22 || hour < 6) return { signals, state: 'sleep', title: 'Fora do expediente', message: 'Descanse. O rastro fica guardado aqui.' };
-  return { signals, state: 'rest', title: 'Tudo em dia', message: 'Nada pedindo atenção agora. Escreva o que acontecer.' };
+  return signals.length
+    ? { signals, state: 'found', title: 'Revisar anotações', message: 'Encontrei uma possível mudança nas pendências.' }
+    : { signals, state: 'rest', title: 'Bico', message: 'Consulte decisões, tarefas e anotações.' };
 }
 
 let reading = { signals: [], state: 'rest', title: 'Abrindo o diário…', message: '' };
@@ -61,7 +24,7 @@ function currentState() {
 function renderTrigger() {
   const state = currentState();
   const count = reading.signals.length;
-  const label = `Bico: ${thinking ? 'pensando' : reading.title}${count ? `. ${count} ${count === 1 ? 'aviso' : 'avisos'}` : ''}`;
+  const label = !count && !thinking ? 'Bico' : `Bico: ${thinking ? 'pensando' : reading.title}${count ? `. ${count} ${count === 1 ? 'aviso' : 'avisos'}` : ''}`;
   const trigger = $('bico-trigger');
   trigger.setAttribute('aria-label', label);
   trigger.title = label;
@@ -79,8 +42,7 @@ function renderPanel() {
   $('bico-panel-title').textContent = reading.title;
   $('bico-panel-message').textContent = reading.message;
   $('bico-signals').innerHTML = reading.signals.map((signal, index) => `
-    <li class="tone-${signal.tone}"><button type="button" data-signal="${index}">${icon(signal.tone === 'alert' ? 'clock' : 'return')}<span>${escapeHTML(signal.text)}</span></button></li>`).join('')
-    || '<li class="bico-quiet">Nada pedindo atenção agora.</li>';
+    <li><button type="button" data-signal="${index}">${icon('return')}<span>${escapeHTML(signal.text)}</span></button></li>`).join('');
 }
 
 function refresh() {
@@ -98,35 +60,14 @@ function setOpen(open) {
   }
 }
 
-function openReview() {
-  navigate(today);
-  $('review-panel').open = true;
-  $('assistant-heading').focus();
-}
-
 const actions = {
-  review: openReview,
-  closing() {
-    navigate(today);
-    $('open-closing').click();
-  },
-  task({ date, id }) {
-    navigate(date);
-    $('task-list').querySelector(`[data-id="${CSS.escape(id)}"] .task-edit`)?.focus();
-  },
-  person({ person }) {
-    $('go-people').click();
-    const filter = $('person-filter');
-    filter.value = classificationKey(person);
-    filter.dispatchEvent(new Event('change'));
-    filter.focus();
-  },
-  decisions() {
-    $('go-people').click();
-    $('decisions-heading').focus();
+  updates() {
+    showWorkspace('diary');
+    setNavigation(false);
+    $('ai-scan-result').querySelector('button')?.focus();
   },
   chat() {
-    navigate(today);
+    if ($('diary-view').hidden) navigate(activeDate);
     $('work-assistant').open = true;
     $('diary-question').focus();
   },
@@ -152,7 +93,7 @@ $('bico-companion').addEventListener('keydown', (event) => {
 });
 
 document.addEventListener('rastro:day', refresh);
-document.addEventListener('rastro:change', refresh);
+document.addEventListener('rastro:proposals', refresh);
 document.addEventListener('rastro:thinking', ({ detail }) => {
   thinking = Math.max(0, thinking + (detail ? 1 : -1));
   renderTrigger();

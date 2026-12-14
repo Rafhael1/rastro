@@ -1,6 +1,5 @@
 import { startDiary } from '/app.js';
 import { scanNotes } from '/intelligence.js';
-import '/briefing.js';
 import '/people.js';
 import '/mascot.js';
 

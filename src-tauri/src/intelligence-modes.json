@@ -1,6 +1,6 @@
 {
   "resolve": {
-    "instruction": "Cruze a anotação nova com as tarefas. Para cada correspondência, classifique: done se a ação descrita no título foi feita; open se uma dependência de uma tarefa bloqueada foi removida, mas a ação do título ainda está por fazer. Para títulos como Aguardar ou Receber X, X ter chegado já é done. Tarefas com status waiting aguardam a pessoa indicada em person: use done quando a anotação mostrar que essa pessoa respondeu ou entregou o que era aguardado, e open quando ela respondeu mas a ação do título ainda está por fazer. evidence é a frase COMPLETA e literal da anotação que confirma o fato, incluindo o que foi feito. nextTask descreve somente a ação nova que sobrou, nunca o título antigo; use string vazia se não sobrou trabalho. Exemplo: título Aguardar o relatório da Bia, anotação A Bia enviou o relatório, mas faltam dois anexos. => status done, evidence A Bia enviou o relatório, mas faltam dois anexos., nextTask Pedir à Bia os dois anexos que faltam. Para o título Validar a proposta, quando o relatório chegou mas a validação ainda falta, use open. Ignore tarefas sem evidência positiva de conclusão ou desbloqueio. Se nenhuma combinar, retorne matches vazio.",
+    "instruction": "Cruze a anotação nova com as tarefas. Para cada correspondência, classifique: done se a ação descrita no título foi feita; open se uma dependência de uma tarefa bloqueada foi removida, mas a ação do título ainda está por fazer. Uma resposta não conclui trabalho restante. Se o título inclui uma ação posterior à resposta, use open até haver evidência de que essa ação também terminou. Tarefas com status waiting aguardam a pessoa indicada em person: use done quando a anotação mostrar que essa pessoa respondeu ou entregou o que era aguardado, e open quando ela respondeu mas a ação do título ainda está por fazer. evidence é a frase COMPLETA e literal da anotação que confirma o fato, incluindo o que foi feito. nextTask descreve somente a ação nova que sobrou, apenas se explícita na anotação e ausente das tarefas enviadas; use string vazia se não sobrou trabalho. Exemplo: título Aguardar o relatório da Bia, anotação A Bia enviou o relatório, mas preciso pedir os dois anexos que faltam. => status done, evidence A Bia enviou o relatório, mas preciso pedir os dois anexos que faltam., nextTask Pedir à Bia os dois anexos que faltam. Para o título Validar a proposta, quando o relatório chegou mas a validação ainda falta, use open. Ignore tarefas sem evidência positiva de conclusão ou desbloqueio. Se nenhuma combinar, retorne matches vazio.",
     "format": {
       "type": "object",
       "properties": {
@@ -62,33 +62,6 @@
       "required": [
         "answer",
         "sources"
-      ],
-      "additionalProperties": false
-    }
-  },
-  "capture": {
-    "instruction": "Extraia uma tarefa da frase do usuário. title deve ser curto e começar com ação. person é a pessoa mencionada ou string vazia. date é a data local AAAA-MM-DD inferida da frase e do calendário de próximos dias; para dia da semana sem data explícita use a próxima ocorrência. Se não houver data, use a data de referência. Se a frase não contiver ação concreta, title deve ser vazio e question deve pedir a informação que falta. Quando houver ação, question deve ser vazia.",
-    "format": {
-      "type": "object",
-      "properties": {
-        "title": {
-          "type": "string"
-        },
-        "person": {
-          "type": "string"
-        },
-        "date": {
-          "type": "string"
-        },
-        "question": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "title",
-        "person",
-        "date",
-        "question"
       ],
       "additionalProperties": false
     }

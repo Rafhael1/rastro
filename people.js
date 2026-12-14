@@ -14,10 +14,6 @@ export function decisionEntries() {
     (days[date].closing ?? []).filter(({ kind }) => kind === 'decision').map((decision) => ({ date, decision })));
 }
 
-export function decisionsToRevisit(onDate = today) {
-  return decisionEntries().filter(({ decision }) => decision.revisitOn && decision.revisitOn <= onDate);
-}
-
 function taskLink({ date, task }) {
   return `
     <li>
