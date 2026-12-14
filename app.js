@@ -416,9 +416,14 @@ function suggestClosing() {
   });
 }
 
+export function reviewTitle(update) {
+  return [update.title, update.project, update.category, shortDate(update.key)].filter(Boolean).join(' · ');
+}
+
 export function currentTask(update) {
   return activeDate === update.date && days[update.key]?.tasks.find((task) =>
     task.id === update.id && task.status === update.from && task.title === update.title
+    && task.project === update.project && task.category === update.category
     && task.person === update.person && task.reviewOn === update.reviewOn && task.blockerReason === update.reason);
 }
 
@@ -437,7 +442,7 @@ export function openClosing(proposals) {
   $('closing-suggestions').innerHTML = closingSuggestions.map(({ kind, text, title, person, update, previous }, index) => `
     <div class="closing-item" data-closing-item>
       <label class="closing-choice"><input type="checkbox" name="suggestion" value="${index}" checked>
-        <span><small data-kind="${kind}">${closingKinds[kind]}</small><strong>${escapeHTML(update ? update.title : text)}</strong></span>
+        <span><small data-kind="${kind}">${closingKinds[kind]}</small><strong>${escapeHTML(update ? reviewTitle(update) : text)}</strong></span>
       </label>
       ${previous ? `<p>Bico · Confira a decisão de ${shortDate(previous.key)} — ${escapeHTML(previous.text)}</p>` : ''}
       ${update ? `<p>${escapeHTML(text)}</p><label for="change-${index}">Novo status</label>
