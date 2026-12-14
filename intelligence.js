@@ -1,6 +1,7 @@
+import { hasTask, titleKey } from './briefing.js';
 import { buildDiarySearch } from './diary-search.js';
 import {
-  $, activeDate, activeDay, appendNote, dateFromKey, dateKey, dateLabel, days, escapeHTML, firstDate, icon,
+  $, currentTask, openClosing, activeDate, activeDay, appendNote, dateFromKey, dateKey, dateLabel, days, escapeHTML, firstDate, icon,
   isPending, lastDate, navigate, newId, newTask, pendingReview, scheduleReview, setNavigation, setTaskStatus, shiftDate, shortDate,
   showToast, showWorkspace, today, updateDiary,
 } from './app.js';
@@ -21,13 +22,11 @@ const sectionOrder = ['Acontecimentos', 'Entregas', 'Decisões', 'Bloqueios', 'P
 let weekStart;
 let weekJob;
 let draftJob;
-let chatJob;
 let scanJob;
 let proposals = [];
 let actionPlan;
 let unblockRequest;
 let workJob;
-let recordPlan;
 let reports;
 let weekOutput;
 let draftOutput;
@@ -430,42 +429,10 @@ async function generateWeekly(mode) {
   }
 }
 
-async function submitConversation(event) {
-  event.preventDefault();
-  const text = $('intel-input').value.trim();
-  if (!text) return;
-  const target = $('intel-answer');
-  const controller = new AbortController();
-  chatJob = controller;
-  $('send-intel').disabled = true;
-  statusMessage(target, 'Identificando a tarefa e a data…', 'busy');
-  try {
-    const result = await runIntelligence('capture', { text, reference: today, calendar: calendarFrom(today) }, controller.signal);
-    if (controller.signal.aborted) return;
-    if (!result.title.trim()) {
-      statusMessage(target, result.question || 'Qual tarefa você quer registrar?');
-      return;
-    }
-    statusMessage(target, 'Revise a tarefa e a data antes de salvar.');
-    reviewActions({
-      heading: 'Confirmar tarefa',
-      create: { title: result.title, date: result.date, person: result.person },
-      origin: target,
-    });
-  } catch (error) {
-    if (!controller.signal.aborted) statusMessage(target, error.message, 'error');
-  } finally {
-    if (chatJob === controller) {
-      chatJob = undefined;
-      $('send-intel').disabled = false;
-    }
-  }
-}
-
 function dayPlanSources(date) {
   const scheduled = pendingReview(date);
   const scheduledIds = new Set(scheduled.map(({ task }) => task.id));
-  const current = days[date].tasks.filter((task) => isPending(task) && !scheduledIds.has(task.id)
+  const current = days[date].tasks.filter((task) => task.status === 'open' && !scheduledIds.has(task.id)
     && (!task.reviewOn || task.reviewOn <= date)).map((task) => ({ key: date, task }));
   const sources = [...scheduled.filter(({ task }) => task.reviewOn), ...current, ...scheduled.filter(({ task }) => !task.reviewOn)]
     .slice(0, 12).map(({ key, task }) => ({
@@ -491,13 +458,16 @@ function dayPlanSources(date) {
 
 async function runWorkAssistant(mode) {
   if (workJob) return;
-  const input = $('work-assistant-input');
-  const text = input.value.trim();
-  if (mode === 'record' && !text) return;
-  const target = $('work-assistant-result');
+  const input = $('notes');
+  const text = (input.selectionStart === input.selectionEnd ? input.value.trim().split(/\n/u).at(-1)
+    : input.value.slice(input.selectionStart, input.selectionEnd)).trim();
+  const target = mode === 'record' ? $('record-result') : $('work-assistant-result');
+  if (mode === 'record' && (!text || text.length > 1600)) {
+    statusMessage(target, 'Escreva ou selecione um trecho de até 1.600 caracteres.');
+    return;
+  }
   const reference = activeDate;
   const sources = mode === 'plan' ? dayPlanSources(reference) : [];
-  recordPlan = undefined;
   if (mode === 'plan' && !sources.length) {
     statusMessage(target, 'Registre uma anotação ou tarefa para receber sugestões.');
     return;
@@ -505,7 +475,6 @@ async function runWorkAssistant(mode) {
 
   const controller = new AbortController();
   workJob = controller;
-  input.readOnly = true;
   $('prepare-record').disabled = true;
   $('suggest-next').disabled = true;
   statusMessage(target, mode === 'record' ? 'Preparando o registro…' : 'Revendo as pendências e anotações recentes…', 'busy');
@@ -516,27 +485,22 @@ async function runWorkAssistant(mode) {
     const result = await runIntelligence(mode, context, controller.signal);
     if (controller.signal.aborted) return;
     if (mode === 'record') {
-      const note = result.note.trim();
       const task = result.task.trim();
-      const question = result.question.trim();
-      if (question || (!note && !task)) {
-        statusMessage(target, question || 'Conte o que aconteceu ou o que você quer acompanhar.');
+      if (!task || result.question.trim() || result.kind === 'none') {
+        statusMessage(target, result.question || 'Não encontrei uma ação explícita nesse trecho.');
         return;
       }
-      const dateEvidence = result.dateEvidence.trim();
-      const date = dateEvidence && text.includes(dateEvidence) ? result.date : reference;
-      recordPlan = {
-        heading: 'Revisar registro',
-        note, reference, origin: target,
-        create: task ? { title: task, date, person: result.person, reminder: result.kind === 'reminder' } : null,
-      };
-      statusMessage(target, 'O registro está pronto para revisão.');
-      const review = document.createElement('button');
-      review.type = 'button';
-      review.className = 'button button-new';
-      review.textContent = 'Revisar registro';
-      review.addEventListener('click', () => reviewActions(recordPlan));
-      target.append(review);
+      const evidence = result.dateEvidence.trim();
+      const date = evidence && text.includes(evidence) ? result.date : result.kind === 'reminder' ? '' : reference;
+      if (hasTask(days, date || reference, task)) {
+        statusMessage(target, 'Esta tarefa já está registrada.');
+        return;
+      }
+      target.replaceChildren();
+      reviewActions({
+        heading: 'Revisar tarefa', reference, evidence: { date: reference, text },
+        create: { title: task, date, person: result.person, reminder: result.kind === 'reminder' },
+      });
     } else {
       const items = citedItems(result, sources);
       if (!items.length) {
@@ -552,7 +516,6 @@ async function runWorkAssistant(mode) {
     if (!controller.signal.aborted) statusMessage(target, error.message, 'error');
   } finally {
     workJob = undefined;
-    input.readOnly = false;
     $('prepare-record').disabled = false;
     $('suggest-next').disabled = false;
   }
@@ -570,6 +533,7 @@ function clearScan() {
   proposals = [];
   $('ai-updates').hidden = true;
   $('ai-scan-result').replaceChildren();
+  document.dispatchEvent(new Event('rastro:proposals'));
   $('scan-notes').disabled = false;
   $('scan-action').textContent = 'Analisar anotações';
 }
@@ -582,6 +546,7 @@ function renderProposals() {
       + (proposal.create ? '<p>Próximo passo sugerido · ' + escapeHTML(proposal.create.title) + '</p>' : '')
       + '</div><button type="button" class="button button-new" data-proposal="' + index + '">Revisar ações</button></article>',
   ).join('');
+  document.dispatchEvent(new Event('rastro:proposals'));
 }
 
 export async function scanNotes({ quiet = false } = {}) {
@@ -608,22 +573,29 @@ export async function scanNotes({ quiet = false } = {}) {
     const tasks = candidates.map(({ task }, index) => ({
       id: 'T' + (index + 1), title: task.title, status: task.status, person: task.person, reason: task.blockerReason, source: task.source?.text,
     }));
+    const updates = candidates.map(({ key, task }) => ({
+      id: task.id, key, from: task.status, title: task.title, date, person: task.person, reviewOn: task.reviewOn, reason: task.blockerReason,
+    }));
     const result = await runIntelligence('resolve', { date, notes, tasks }, controller.signal);
     if (controller.signal.aborted) return;
     const seen = new Set();
+    const nextTitles = new Set();
     for (const match of result.matches) {
-      const candidate = candidates[tasks.findIndex(({ id }) => id === match.taskId)];
+      const update = updates[tasks.findIndex(({ id }) => id === match.taskId)];
       const evidence = match.evidence.trim();
-      if (!candidate || seen.has(match.taskId) || !evidence || !notes.includes(evidence)) continue;
-      const { key, task } = candidate;
-      if (task.status === match.status || !isPending(task) || task.source?.text.includes(evidence)) continue;
+      if (!update || seen.has(match.taskId) || !evidence || !notes.includes(evidence)) continue;
+      const task = currentTask(update);
+      if (!task || task.status === match.status || task.source?.text.includes(evidence)) continue;
+      if (!['open', 'done'].includes(match.status)) continue;
       seen.add(match.taskId);
+      const next = match.nextTask.trim().slice(0, 100);
+      const create = next && !hasTask(days, date, next) && !nextTitles.has(titleKey(next));
+      if (create) nextTitles.add(titleKey(next));
       proposals.push({
         heading: 'Revisar atualização',
         evidence: { date, text: evidence },
-        update: { id: task.id, key, from: task.status, to: match.status, title: task.title, date },
-        create: match.nextTask.trim() && !equivalentTitle(match.nextTask, task.title)
-          ? { title: match.nextTask, date, person: '' } : null,
+        update: { ...update, to: match.status },
+        create: create ? { title: next, date, person: '' } : null,
       });
     }
     if (proposals.length) renderProposals();
@@ -656,13 +628,6 @@ function proposalCreate(create, optional, followUp = false) {
     + '</div>';
 }
 
-function proposalNote(plan) {
-  return '<div class="action-item">'
-    + (plan.create ? '<label class="action-choice"><input type="checkbox" id="accept-note" checked> Guardar anotação</label>' : '')
-    + '<label for="proposed-note">Anotação de ' + escapeHTML(shortDate(plan.reference)) + '</label>'
-    + '<textarea id="proposed-note" rows="4" maxlength="1600" required>' + escapeHTML(plan.note.slice(0, 1600)) + '</textarea></div>';
-}
-
 function reviewActions(plan) {
   actionPlan = plan;
   $('ai-action-title').textContent = plan.heading;
@@ -671,38 +636,30 @@ function reviewActions(plan) {
     (plan.evidence ? '<blockquote class="action-evidence">' + escapeHTML(plan.evidence.text) + '</blockquote>' : '')
     + (plan.reason ? '<p class="dialog-description">' + escapeHTML(plan.reason) + '</p>' : '')
     + (plan.update ? proposalUpdate(plan.update) : '')
-    + (plan.note ? proposalNote(plan) : '')
-    + (plan.create ? proposalCreate(plan.create, Boolean(plan.update || plan.note), Boolean(plan.reference)) : '');
+    + (plan.create ? proposalCreate(plan.create, Boolean(plan.update), Boolean(plan.reference)) : '');
   $('save-ai-actions').disabled = false;
   $('save-ai-actions').textContent = plan.reference ? 'Salvar registro' : 'Aplicar ações';
   $('ai-action-dialog').showModal();
-  ($('proposed-note') ?? $('proposed-title') ?? $('proposed-status')).focus();
+  ($('proposed-title') ?? $('proposed-status')).focus();
 }
 
 function updateActionFields() {
   if ($('accept-update')) $('proposed-status').disabled = !$('accept-update').checked;
-  if ($('accept-note')) $('proposed-note').disabled = !$('accept-note').checked;
   if ($('accept-create')) {
     for (const id of ['proposed-title', 'proposed-person', 'proposed-date', 'proposed-reminder']) {
       if ($(id)) $(id).disabled = !$('accept-create').checked;
     }
   }
-  $('save-ai-actions').disabled = !['proposed-status', 'proposed-title', 'proposed-note']
+  $('save-ai-actions').disabled = !['proposed-status', 'proposed-title']
     .some((id) => $(id) && !$(id).disabled);
-}
-
-function equivalentTitle(a, b) {
-  return a.trim().toLocaleLowerCase('pt-BR') === b.trim().toLocaleLowerCase('pt-BR');
 }
 
 function applyActions(event) {
   event.preventDefault();
-  const { update, create, evidence, origin, reference } = actionPlan;
-  const shouldNote = Boolean($('proposed-note') && !$('proposed-note').disabled);
-  const note = shouldNote ? $('proposed-note').value.trim() : '';
+  const { update, create, evidence, reference } = actionPlan;
   const shouldUpdate = Boolean(update && $('accept-update').checked);
   const shouldCreate = Boolean(create && !$('proposed-title').disabled);
-  const existing = shouldUpdate ? days[update.key]?.tasks.find(({ id }) => id === update.id) : null;
+  const existing = update && currentTask(update);
   const date = shouldCreate ? $('proposed-date').value : null;
   const title = shouldCreate ? $('proposed-title').value.trim() : '';
   const report = (message) => statusMessage($('ai-action-error'), message, 'error');
@@ -710,15 +667,11 @@ function applyActions(event) {
     report('A data do diário mudou. Prepare o registro novamente.');
     return;
   }
-  if (shouldNote && !note) {
-    report('Escreva o texto da anotação.');
-    return;
-  }
   if (evidence && !days[evidence.date]?.notes.includes(evidence.text)) {
     report('O trecho da anotação mudou. Analise novamente antes de aplicar.');
     return;
   }
-  if (shouldUpdate && (!existing || existing.status !== update.from || existing.title !== update.title)) {
+  if ((update && !existing) || (actionPlan.sourceTask && !currentTask(actionPlan.sourceTask))) {
     report('A tarefa de origem mudou. Analise novamente antes de aplicar.');
     return;
   }
@@ -726,8 +679,8 @@ function applyActions(event) {
     report('Informe o nome da tarefa e uma data válida.');
     return;
   }
-  if (shouldCreate && days[date]?.tasks.some((task) => task.status !== 'moved' && equivalentTitle(task.title, title))) {
-    report('Já existe uma tarefa com esse nome nessa data.');
+  if (shouldCreate && hasTask(days, date, title)) {
+    report('Esta tarefa já está registrada.');
     return;
   }
   if (shouldCreate) {
@@ -735,15 +688,14 @@ function applyActions(event) {
     const person = $('proposed-person').value.trim();
     if (person) task.person = person;
     if (evidence) task.source = evidence;
-    if (note) task.source = { date: reference, text: note };
     if ($('proposed-reminder')?.checked) scheduleReview(task, date, reference);
     (days[date] ??= { notes: '', tasks: [] }).tasks.push(task);
   }
-  if (existing) setTaskStatus(existing, $('proposed-status').value, update.date);
-  if (shouldCreate || shouldUpdate || shouldNote) {
+  if (shouldUpdate) setTaskStatus(existing, $('proposed-status').value, update.date);
+  if (shouldCreate || shouldUpdate) {
     $('ai-action-dialog').close();
-    updateDiary(note);
-    if (evidence) {
+    updateDiary();
+    if (update) {
       proposals = proposals.filter((item) => item !== actionPlan);
       renderProposals();
       $('scan-notes').focus();
@@ -751,14 +703,9 @@ function applyActions(event) {
     let message = 'Tarefa atualizada';
     if (shouldCreate) {
       const label = $('proposed-reminder')?.checked ? 'Lembrete' : 'Tarefa';
-      message = (note ? 'Anotação salva · ' : '') + label + ' em ' + shortDate(date);
-    } else if (note) message = 'Anotação salva';
-    if (reference) {
-      recordPlan = undefined;
-      $('work-assistant-input').value = '';
-      $('work-assistant-input').focus();
+      message = label + ' em ' + shortDate(date);
     }
-    if (origin) statusMessage(origin, message);
+    if (reference) $('notes').focus();
     showToast(message);
   }
 }
@@ -769,8 +716,8 @@ export function applyCapture({ reference, note, create }) {
   if (create) {
     const title = create.title.trim().slice(0, 100);
     if (!title || !validKey(create.date)) return 'Informe o nome da tarefa e uma data válida.';
-    if (days[create.date]?.tasks.some((task) => task.status !== 'moved' && equivalentTitle(task.title, title))) {
-      return 'Já existe uma tarefa com esse nome nessa data.';
+    if (hasTask(days, create.date, title)) {
+      return 'Esta tarefa já está registrada.';
     }
     const task = newTask(title, '');
     const person = create.person.trim().slice(0, 60);
@@ -788,7 +735,11 @@ function openUnblock(id) {
   const entry = Object.entries(days).flatMap(([date, day]) => day.tasks.map((task) => ({ date, task })))
     .find(({ task }) => task.id === id);
   if (!entry || !isPending(entry.task)) return;
-  unblockRequest = { ...entry, reference: activeDate };
+  const { task, date } = entry;
+  unblockRequest = { task, reference: activeDate, sourceTask: {
+    id, key: date, date: activeDate, title: task.title, from: task.status, person: task.person,
+    reviewOn: task.reviewOn, reason: task.blockerReason,
+  } };
   $('unblock-task').textContent = entry.task.title;
   $('unblock-question').textContent = entry.task.deferrals >= 3
     ? 'Essa tarefa já foi adiada ' + entry.task.deferrals + ' vezes. O que está impedindo o avanço?'
@@ -803,7 +754,7 @@ async function submitUnblock(event) {
   event.preventDefault();
   const reply = $('unblock-reply').value.trim();
   if (!reply) return;
-  const { task, reference } = unblockRequest;
+  const { task, reference, sourceTask } = unblockRequest;
   const target = $('unblock-status');
   const dialog = $('unblock-dialog');
   const controller = new AbortController();
@@ -817,13 +768,17 @@ async function submitUnblock(event) {
       task: { title: task.title, reason: task.blockerReason, deferrals: task.deferrals ?? 0 }, reply,
     }, controller.signal);
     if (controller.signal.aborted) return;
+    if (hasTask(days, reference, result.nextTask)) {
+      statusMessage(target, 'Esta tarefa já está registrada.');
+      return;
+    }
     if (!result.nextTask.trim()) {
       statusMessage(target, 'Descreva o que está impedindo a tarefa para sugerir um próximo passo.');
       return;
     }
     dialog.removeEventListener('close', cancel);
     dialog.close();
-    reviewActions({ heading: 'Revisar próximo passo', reason: result.reason, create: { title: result.nextTask, date: result.date, person: '' } });
+    reviewActions({ heading: 'Revisar próximo passo', sourceTask, reason: result.reason, create: { title: result.nextTask, date: reference, person: '' } });
   } catch (error) {
     if (!controller.signal.aborted) statusMessage(target, error.message, 'error');
   } finally {
@@ -933,17 +888,9 @@ $('open-diary-chat').addEventListener('click', () => {
   $('work-assistant').open = true;
   $('diary-question').focus();
 });
-$('intel-form').addEventListener('submit', submitConversation);
-$('work-assistant-form').addEventListener('submit', (event) => {
-  event.preventDefault();
-  void runWorkAssistant('record');
-});
+$('open-closing').addEventListener('click', () => openClosing(proposals));
+$('prepare-record').addEventListener('click', () => runWorkAssistant('record'));
 $('suggest-next').addEventListener('click', () => runWorkAssistant('plan'));
-$('work-assistant-input').addEventListener('input', () => {
-  if (!recordPlan) return;
-  recordPlan = undefined;
-  $('work-assistant-result').replaceChildren();
-});
 $('scan-notes').addEventListener('click', () => scanNotes());
 $('ai-scan-result').addEventListener('click', (event) => {
   const button = event.target.closest('[data-proposal]');
@@ -973,18 +920,23 @@ document.addEventListener('click', (event) => {
     if (start !== -1) notes.setSelectionRange(start, start + evidenceQuote.length);
   }
 });
-document.addEventListener('rastro:notes', clearScan);
-document.addEventListener('rastro:day', () => {
+function resetAnalysis() {
   clearScan();
   workJob?.abort();
-  recordPlan = undefined;
+  $('record-result').replaceChildren();
   $('work-assistant-result').replaceChildren();
-  if (chatJob && $('intelligence-view').hidden) {
-    chatJob.abort();
-    $('intel-answer').replaceChildren();
-  }
-});
+}
+
+document.addEventListener('rastro:notes', resetAnalysis);
+document.addEventListener('rastro:day', resetAnalysis);
 document.addEventListener('rastro:change', () => {
+  if (proposals.length) {
+    proposals = proposals.filter(({ update }) => currentTask(update));
+    for (const proposal of proposals) {
+      if (proposal.create && hasTask(days, activeDate, proposal.create.title)) proposal.create = null;
+    }
+    renderProposals();
+  }
   if (!$('intelligence-view').hidden) renderWeek();
 });
 document.addEventListener('rastro:synced', ({ detail }) => {

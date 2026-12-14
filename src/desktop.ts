@@ -186,7 +186,7 @@ export function initializeStorage(diary: Diary, showStatus: (status: SaveStatus)
   };
 }
 
-type IntelligenceMode = 'resolve' | 'ask' | 'capture' | 'record' | 'plan' | 'unblock' | 'week' | 'draft';
+type IntelligenceMode = 'resolve' | 'ask' | 'record' | 'plan' | 'unblock' | 'week' | 'draft';
 
 export async function runIntelligence(mode: IntelligenceMode, context: Record<string, unknown>, signal?: AbortSignal) {
   signal?.throwIfAborted();

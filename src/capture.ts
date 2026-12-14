@@ -77,7 +77,7 @@ function review(result: RecordResult, text: string) {
   $<HTMLInputElement>('capture-accept-task').checked = Boolean(task);
   $<HTMLInputElement>('capture-task').value = task.slice(0, 100);
   $<HTMLInputElement>('capture-person').value = result.person.trim().slice(0, 60);
-  $<HTMLInputElement>('capture-date').value = dateEvidence && text.includes(dateEvidence) ? result.date : reference;
+  $<HTMLInputElement>('capture-date').value = dateEvidence && text.includes(dateEvidence) ? result.date : result.kind === 'reminder' ? '' : reference;
   $<HTMLInputElement>('capture-reminder').checked = result.kind === 'reminder';
   syncFields();
   captureForm.hidden = true;

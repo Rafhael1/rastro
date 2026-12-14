@@ -22,8 +22,8 @@ As versões para macOS usam assinatura ad hoc e são distribuídas sem notariza�
 
 - **Durante o dia**, escreva nas anotações, acompanhe as tarefas e registre os impedimentos como bloqueios.
 - **Em Fechar o dia**, revise as decisões, tarefas e bloqueios encontrados nas anotações. Escolha o que guardar e defina quando revisar cada pendência.
-- **Em Retomadas e lembretes**, recupere o trecho que deu origem a uma pendência e decida se é hora de concluí-la, destravá-la ou reagendar a revisão.
-- **Em Inteligência**, acompanhe a linha do tempo da semana. Com a IA configurada, você também pode fazer perguntas ao diário, gerar um resumo ou preparar um rascunho de atualização.
+- **Em Precisa da sua atenção**, recupere o trecho que deu origem a uma pendência e decida se é hora de concluí-la, destravá-la ou reagendar a revisão.
+- **Em Buscar → Resumo e atualização**, acompanhe a linha do tempo da semana. Com a IA configurada, você também pode fazer perguntas ao diário, gerar um resumo ou preparar um rascunho de atualização.
 
 ## IA e privacidade
 

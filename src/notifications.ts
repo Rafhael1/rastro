@@ -11,7 +11,7 @@ async function notifyDueReviews() {
   if (now.getHours() < firstHour || localStorage.getItem(notifiedKey) === day) return;
   const due = pendingReview(day).filter(({ task }) => task.reviewOn && task.reviewOn <= day).length;
   if (!due) return;
-  // The briefing already shows the day to someone looking at the window.
+  // The review list already shows the day to someone looking at the window.
   if (document.visibilityState === 'visible' && document.hasFocus()) {
     localStorage.setItem(notifiedKey, day);
     return;
@@ -23,7 +23,7 @@ async function notifyDueReviews() {
 
 export function startNotifications() {
   const check = () => void notifyDueReviews().catch(() => {
-    // Without permission or a notification service, the briefing remains the reminder.
+    // Without permission or a notification service, the review list remains the reminder.
   });
   check();
   setInterval(check, 60_000);

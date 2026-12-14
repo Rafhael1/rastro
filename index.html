@@ -35,16 +35,10 @@
     <aside class="sidebar" id="sidebar" aria-label="Navegação">
       <div class="brand"><span class="brand-mark"><svg aria-hidden="true"><use href="#logo"/></svg></span><span>rastro<span class="brand-period">.</span></span></div>
       <nav class="main-nav" aria-label="Área de trabalho">
-        <button class="nav-link nav-active" id="go-today" type="button" aria-current="page"><svg aria-hidden="true"><use href="#book"/></svg> Diário</button>
-        <button class="nav-link" id="go-projects" type="button"><svg aria-hidden="true"><use href="#folder"/></svg> Projetos e assuntos</button>
-        <button class="nav-link" id="go-people" type="button"><svg aria-hidden="true"><use href="#user"/></svg> Pessoas e decisões</button>
-        <button class="nav-link" id="go-intelligence" type="button"><svg aria-hidden="true"><use href="#spark"/></svg> Inteligência</button>
+        <button class="nav-link nav-active" id="go-today" type="button" aria-current="page"><svg aria-hidden="true"><use href="#book"/></svg> Hoje</button>
         <button class="nav-link" id="open-history" type="button"><svg aria-hidden="true"><use href="#history"/></svg> Histórico</button>
+        <button class="nav-link" id="open-search" type="button"><svg aria-hidden="true"><use href="#folder"/></svg> Buscar</button>
         <button class="nav-link" id="open-settings" type="button"><svg aria-hidden="true"><use href="#settings"/></svg> Configurações</button>
-      </nav>
-      <nav class="recent-nav" aria-label="Registros recentes">
-        <p class="nav-label">Recentes</p>
-        <div id="recent-days"></div>
       </nav>
     </aside>
     <button type="button" id="nav-scrim" class="nav-scrim" aria-label="Fechar navegação" hidden></button>
@@ -58,7 +52,6 @@
           </button>
           <section class="bico-panel" id="bico-panel" role="dialog" aria-labelledby="bico-panel-title" hidden>
             <header><span id="bico-panel-mascot"></span><div><h2 id="bico-panel-title"></h2><p id="bico-panel-message"></p></div></header>
-            <p class="nav-label">O que o Bico notou</p>
             <ul class="bico-signals" id="bico-signals"></ul>
             <button type="button" class="button button-secondary" data-bico="chat"><svg aria-hidden="true"><use href="#spark"/></svg> Conversar com o diário</button>
           </section>
@@ -71,9 +64,6 @@
             <h1 id="day-title">Hoje</h1>
             <p id="date-label"></p>
           </div>
-          <div class="day-actions">
-            <button type="button" class="button button-secondary" id="review-shortcut" hidden><svg aria-hidden="true"><use href="#return"/></svg><span id="review-shortcut-label"></span></button>
-          </div>
         </header>
         <nav class="day-trail" aria-label="Navegar entre dias">
           <button type="button" class="icon-button" id="previous-day" aria-label="Dia anterior" title="Dia anterior"><svg aria-hidden="true"><use href="#left"/></svg></button>
@@ -81,15 +71,16 @@
           <button type="button" class="icon-button" id="next-day" aria-label="Dia seguinte" title="Dia seguinte"><svg aria-hidden="true"><use href="#right"/></svg></button>
           <button type="button" class="date-button" id="open-calendar" aria-label="Escolher uma data" title="Escolher uma data"><svg aria-hidden="true"><use href="#calendar"/></svg><span id="date-short"></span></button>
         </nav>
-        <section class="panel briefing" id="briefing" aria-labelledby="briefing-heading" hidden>
-          <div class="section-heading"><span class="briefing-mascot" id="briefing-mascot"></span><div><h2 id="briefing-heading">Seu dia</h2><p class="briefing-greeting" id="briefing-greeting"></p></div><button type="button" class="button button-quiet" id="dismiss-briefing">Dispensar</button></div>
-          <ul class="briefing-list" id="briefing-list"></ul>
-          <div class="briefing-actions">
-            <button type="button" class="button button-secondary" id="briefing-review"><svg aria-hidden="true"><use href="#return"/></svg> Ver retomadas</button>
-            <button type="button" class="button button-secondary" id="briefing-focus" aria-describedby="privacy-note"><svg aria-hidden="true"><use href="#spark"/></svg> Sugerir foco do dia</button>
-          </div>
-        </section>
-        <div class="day-grid">
+            <details class="panel assistant-panel" id="review-panel" open hidden>
+              <summary class="disclosure" id="assistant-heading">
+                <svg aria-hidden="true"><use href="#return"/></svg>
+                <span class="review-title">Precisa da sua atenção <small id="assistant-count"></small></span>
+                <svg class="disclosure-chevron" aria-hidden="true"><use href="#right"/></svg>
+              </summary>
+              <div class="assistant-content" id="assistant-content"></div>
+              <ul class="review-queue" id="decision-reviews"></ul>
+            </details>
+        <div class="day-grid diary-grid">
           <div class="day-column">
             <section class="panel journal" aria-labelledby="journal-heading">
               <div class="section-heading"><h2 id="journal-heading">Anotações</h2><button type="button" class="button editor-size" id="expand-notes" aria-controls="notes" aria-expanded="false">Ampliar</button></div>
@@ -100,6 +91,8 @@
               <div class="journal-actions" id="notes-attachments">
                 <button class="button button-quiet attach-files" type="button" aria-label="Anexar arquivos às anotações"><svg aria-hidden="true"><use href="#paperclip"/></svg> Anexar arquivos</button>
                 <button class="button button-quiet" type="button" id="scan-notes" aria-describedby="privacy-note"><svg aria-hidden="true"><use href="#spark"/></svg> <span id="scan-action">Analisar anotações</span></button>
+                <button type="button" class="button button-quiet" id="prepare-record" title="Use o trecho selecionado ou a última linha" aria-describedby="privacy-note">Criar tarefa ou lembrete</button>
+                <div id="record-result" class="intel-message" aria-live="polite"></div>
                 <input type="file" multiple hidden>
                 <p class="attachment-status" role="status"></p>
                 <ul class="attachment-list" aria-label="Anexos das anotações" hidden></ul>
@@ -116,16 +109,9 @@
           </div>
           <aside class="assistant-column" aria-label="Acompanhamento do dia">
             <details id="work-assistant" class="panel work-assistant">
-              <summary class="disclosure" aria-describedby="privacy-note"><svg aria-hidden="true"><use href="#spark"/></svg> Assistente de trabalho <svg class="disclosure-chevron" aria-hidden="true"><use href="#right"/></svg></summary>
+              <summary class="disclosure" aria-describedby="privacy-note"><svg aria-hidden="true"><use href="#spark"/></svg> Consultar o diário <svg class="disclosure-chevron" aria-hidden="true"><use href="#right"/></svg></summary>
               <div class="work-assistant-body">
-                <form id="work-assistant-form" class="intel-form">
-                  <label class="sr-only" for="work-assistant-input">Relato ou pedido de lembrete</label>
-                  <textarea id="work-assistant-input" rows="3" maxlength="1600" required placeholder="Conte o que aconteceu ou peça um lembrete."></textarea>
-                  <div class="work-assistant-actions">
-                    <button type="submit" class="button button-primary" id="prepare-record">Preparar registro</button>
-                    <button type="button" class="button button-secondary" id="suggest-next">Sugerir próximos passos</button>
-                  </div>
-                </form>
+                <button type="button" class="button button-secondary" id="suggest-next" aria-describedby="privacy-note">Sugerir próximos passos</button>
                 <div id="work-assistant-result" aria-live="polite"></div>
                 <form id="diary-chat-form" class="intel-form">
                   <label for="diary-question"><strong>Converse com o diário</strong></label>
@@ -143,14 +129,6 @@
                   <button type="submit" class="button button-primary" id="ask-diary" aria-describedby="privacy-note">Perguntar ao diário</button>
                 </form>
               </div>
-            </details>
-            <details class="panel assistant-panel" id="review-panel">
-              <summary class="disclosure" id="assistant-heading">
-                <svg aria-hidden="true"><use href="#return"/></svg>
-                <span class="review-title">Retomadas e lembretes <small id="assistant-count"></small></span>
-                <svg class="disclosure-chevron" aria-hidden="true"><use href="#right"/></svg>
-              </summary>
-              <div class="assistant-content" id="assistant-content"></div>
             </details>
             <section class="panel tomorrow-panel" aria-label="Fechamento do dia">
               <button class="button button-secondary closing-button" type="button" id="open-closing"><svg aria-hidden="true"><use href="#check"/></svg> <span id="closing-action">Fechar o dia</span></button>
@@ -193,7 +171,7 @@
         </div>
         <div id="intelligence-view" hidden>
           <header class="date-header">
-            <h1 id="intelligence-title" tabindex="-1">Inteligência</h1>
+            <h1 id="intelligence-title" tabindex="-1">Resumo e atualização</h1>
             <div class="day-controls week-controls" aria-label="Navegar entre semanas">
               <button type="button" class="icon-button" id="previous-week" aria-label="Semana anterior"><svg aria-hidden="true"><use href="#left"/></svg></button>
               <span id="week-range"></span>
@@ -220,11 +198,6 @@
                   <h2 id="chat-heading">Converse com o Rastro</h2>
                   <button id="open-diary-chat" type="button" class="button button-secondary">Abrir chat do diário</button>
                 </div>
-                <form id="intel-form" class="intel-form">
-                  <label class="sr-only" for="intel-input">Mensagem</label><textarea id="intel-input" rows="3" maxlength="800" required placeholder="Descreva uma tarefa para capturar."></textarea>
-                  <button class="button button-primary" type="submit" id="send-intel" aria-describedby="privacy-note">Capturar tarefa</button>
-                </form>
-                <div id="intel-answer" aria-live="polite"></div>
               </section>
               <section class="panel intel-panel" aria-labelledby="draft-heading">
                 <div class="section-heading"><h2 id="draft-heading">Preparar atualização</h2></div>
@@ -387,7 +360,7 @@
         <label for="task-person" id="task-person-label">Pessoa relacionada <span>(opcional)</span></label><input id="task-person" maxlength="60" list="task-people" placeholder="Ex.: Ana">
         <datalist id="task-people"></datalist>
         <div id="task-waiting-fields" hidden>
-          <label for="waiting-review">Cobrar em <span>(opcional)</span></label><input type="date" id="waiting-review">
+          <label for="waiting-review"><span id="review-label">Cobrar em</span> <span>(opcional)</span></label><input type="date" id="waiting-review">
         </div>
       </div>
       <div id="task-attachments">
@@ -424,9 +397,10 @@
   <dialog id="closing-dialog" aria-labelledby="closing-title">
     <form id="closing-form">
       <div class="dialog-heading"><h2 id="closing-title">Fechamento do dia</h2><button type="button" class="icon-button close-dialog" aria-label="Fechar"><svg aria-hidden="true"><use href="#close"/></svg></button></div>
-      <p class="dialog-description" id="closing-instructions">Escolha quais sugestões guardar. Tarefas entram na lista do dia e bloqueios voltam na data que você indicar.</p>
+      <p class="dialog-description" id="closing-instructions">Confira os trechos e ajuste as ações. Só os itens marcados serão salvos.</p>
+      <p id="closing-error" role="alert"></p>
       <div id="closing-suggestions"></div>
-      <div class="dialog-actions"><button type="submit" class="button button-primary" id="confirm-closing">Confirmar fechamento</button></div>
+      <div class="dialog-actions"><button type="submit" class="button button-primary" id="confirm-closing">Confirmar fechamento</button><button type="submit" class="button button-quiet" id="skip-closing" formnovalidate>Fechar sem sugestões</button></div>
     </form>
   </dialog>
   <dialog id="waiting-dialog" aria-labelledby="waiting-title">
@@ -436,6 +410,16 @@
       <label for="waiting-date">Quando retomar?</label><input type="date" id="waiting-date" required>
       <div class="dialog-actions"><button type="submit" class="button button-primary">Agendar retomada</button></div>
     </form>
+  </dialog>
+  <dialog id="search-dialog" aria-labelledby="search-title">
+    <div class="dialog-heading"><h2 id="search-title">Buscar no diário</h2><button class="icon-button close-dialog" aria-label="Fechar"><svg aria-hidden="true"><use href="#close"/></svg></button></div>
+    <input type="search" id="search-query" autofocus placeholder="Anotação, tarefa, pessoa ou decisão" aria-label="Buscar no diário">
+    <nav class="search-links" aria-label="Consultas">
+        <button class="nav-link" id="go-projects" type="button"><svg aria-hidden="true"><use href="#folder"/></svg> Projetos e assuntos</button>
+        <button class="nav-link" id="go-people" type="button"><svg aria-hidden="true"><use href="#user"/></svg> Pessoas e decisões</button>
+        <button class="nav-link" id="go-intelligence" type="button"><svg aria-hidden="true"><use href="#spark"/></svg> Resumo e atualização</button>
+    </nav>
+    <div id="search-results" aria-live="polite"></div>
   </dialog>
   <dialog id="history-dialog" aria-labelledby="history-title"><div class="dialog-heading"><h2 id="history-title">Histórico</h2><button type="button" class="icon-button close-dialog" aria-label="Fechar"><svg aria-hidden="true"><use href="#close"/></svg></button></div><div id="history-days"></div><label id="import-file" for="import-diary">Importar diário da POC<input type="file" id="import-diary" accept=".json,application/json"></label><p id="import-status" role="status"></p></dialog>
   <dialog id="calendar-dialog" aria-labelledby="calendar-title"><form id="calendar-form"><div class="dialog-heading"><h2 id="calendar-title">Escolher uma data</h2><button type="button" class="icon-button close-dialog" aria-label="Fechar"><svg aria-hidden="true"><use href="#close"/></svg></button></div><label for="calendar-date">Data do registro</label><input type="date" id="calendar-date" name="date" min="0001-01-02" max="9999-12-30" required><div class="dialog-actions"><button type="submit" class="button button-primary">Abrir registro</button></div></form></dialog>

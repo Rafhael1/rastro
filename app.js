@@ -1,3 +1,4 @@
+import { hasTask, isPending, oppositeDecision, reviewsFor, titleKey } from './briefing.js';
 import { initializeStorage } from './src/desktop';
 import { createAttachmentEditor, createAttachmentPreview } from './attachments.js';
 import { mascotSVG } from './mascot-art.js';
@@ -44,8 +45,9 @@ let taskDraft;
 let selectedReviewId = null;
 let waitingTask = null;
 let closingSuggestions = [];
+let closingDate;
 let toastTimeout;
-const closingKinds = { decision: 'Decisão', task: 'Tarefa', blocker: 'Bloqueio' };
+const closingKinds = { decision: 'Decisão', task: 'Tarefa', blocker: 'Bloqueio', waiting: 'Aguardando', update: 'Atualizar tarefa' };
 
 function newId() {
   return Array.from(crypto.getRandomValues(new Uint32Array(4)), (part) => part.toString(16).padStart(8, '0')).join('');
@@ -78,12 +80,8 @@ function setTaskStatus(task, status, onDate, reason = '') {
     task.blockerReason = reason;
   }
   if (status !== 'blocked' && previous === 'blocked') task.unblockedOn = onDate;
-  if (status === 'open' && previous === 'blocked') delete task.question;
+  if (status === 'open' && previous !== 'open') delete task.question;
   if (status !== previous) delete task.reviewOn;
-}
-
-function isPending(task) {
-  return task.status === 'open' || task.status === 'waiting' || task.status === 'blocked';
 }
 
 /** @type {import('./src/desktop').Diary} */
@@ -148,7 +146,6 @@ function renderRecent() {
     <button class="recent-link" type="button" data-date="${escapeHTML(key)}" ${key === activeDate ? 'aria-current="date"' : ''}>
       <span>${dayName(key)}</span><span class="recent-date">${shortDate(key)}${key.slice(0, 4) === today.slice(0, 4) ? '' : ` ${escapeHTML(key.slice(0, 4))}`}</span>
     </button>`).join('');
-  $('recent-days').innerHTML = renderLinks(ordered.slice(0, 4));
   $('history-days').innerHTML = renderLinks(ordered);
   renderTrail();
 }
@@ -275,34 +272,25 @@ function renderProjects() {
 }
 
 function pendingReview(onDate = activeDate) {
-  return Object.keys(days).filter((key) => key <= onDate).sort().reverse().flatMap((key) =>
-    days[key].tasks
-      .filter((task) => isPending(task) && (task.reviewOn ? task.reviewOn <= onDate : key < onDate))
-      .map((task) => ({ key, task })),
-  ).sort((a, b) => {
-    const dueNow = Number(b.task.reviewOn === onDate) - Number(a.task.reviewOn === onDate);
-    return dueNow || (a.task.reviewOn ?? '9999-12-31').localeCompare(b.task.reviewOn ?? '9999-12-31');
-  });
+  return reviewsFor(days, onDate);
 }
 
 function reviewDeck(pending) {
-  const deck = pending.slice(0, 3);
-  const selected = deck.find(({ task }) => task.id === selectedReviewId) ?? deck[0];
-  return { selected, others: deck.filter((entry) => entry !== selected) };
+  const selected = pending.find(({ task }) => task.id === selectedReviewId);
+  return { selected, others: pending.filter((entry) => entry !== selected) };
 }
 
 function reviewReason({ key, task }) {
-  if (task.reviewOn) return `Retomada agendada · ${shortDate(task.reviewOn)}`;
-  if (task.status === 'blocked') return `Bloqueada · ${shortDate(task.blockedOn ?? key)}`;
-  if (task.status === 'waiting') return `Aguardando ${escapeHTML(task.person)} · desde ${shortDate(key)}`;
+  if (task.reviewOn) return `${task.status === 'waiting' ? 'Aguardando ' + escapeHTML(task.person) + ' · ' : ''}${task.reviewOn < activeDate ? 'Atrasada' : 'Agendada'} · ${shortDate(task.reviewOn)}`;
   return key === shiftDate(activeDate, -1) ? `Em aberto desde ontem · ${shortDate(key)}` : `Em aberto desde ${shortDate(key)}`;
 }
 
 function reviewPrompt(entry, others) {
+  if (!entry) return reviewList(others);
   const { key, task } = entry;
-  const question = task.question ?? (task.deferrals >= 3 ? 'O que está impedindo esta tarefa de avançar?'
+  const question = task.status === 'waiting' ? `${task.person} já respondeu?` : task.question ?? (task.deferrals >= 3 ? 'O que está impedindo esta tarefa de avançar?'
     : task.status === 'blocked' ? 'Esta tarefa ainda está bloqueada?'
-      : task.status === 'waiting' ? `${task.person} já respondeu?` : 'Você conseguiu concluir esta tarefa?');
+      : 'Você conseguiu concluir esta tarefa?');
   return `
     <div class="prompt">
       <div class="prompt-header">${reviewReason(entry)}</div>
@@ -313,27 +301,44 @@ function reviewPrompt(entry, others) {
       ${task.status === 'blocked' && task.blockerReason && task.blockerReason !== task.source?.text ? `<p class="review-blocker">${escapeHTML(task.blockerReason)}</p>` : ''}
       <button class="source-link" type="button" data-review-source>${icon('book')} Ver anotação de ${shortDate(task.source?.date ?? key)}</button>
       <div class="prompt-actions">
-        <button class="button button-primary" type="button" data-review="done">${icon('check')} ${task.question ? 'Sim, foi resolvido' : task.status === 'blocked' ? 'Marcar concluída' : task.status === 'waiting' ? 'Sim, recebi' : 'Sim, concluí'}</button>
-        ${task.status === 'blocked' && !task.question ? '<button class="button button-secondary" type="button" data-review="open">Desbloquear</button>' : ''}
+        <button class="button button-primary" type="button" data-review="done">${icon('check')} ${task.status === 'waiting' ? 'Recebi e concluí' : 'Concluir'}</button>
+        ${task.status === 'waiting' ? '<button class="button button-secondary" type="button" data-review="open">Recebi, agora depende de mim</button>' : ''}
+        ${task.status === 'blocked' ? '<button class="button button-secondary" type="button" data-review="open">Desbloquear</button>' : ''}
         ${key < activeDate ? `<button class="button button-secondary" type="button" data-review="carry">${icon('return')} Trazer para este dia</button>` : ''}
         <button class="button button-quiet wait-button" type="button" data-review="wait" ${activeDate === lastDate ? 'disabled' : ''}>${icon('clock')} Reagendar retomada</button>
         ${task.status === 'blocked' || task.deferrals >= 3 ? `<button class="button button-new next-step-button" type="button" data-unblock="${escapeHTML(task.id)}">${icon('spark')} Pensar no próximo passo</button>` : ''}
       </div>
     </div>
-    ${others.length ? `<ul class="review-queue">${others.map((item) => `
-      <li><button type="button" data-review-select="${escapeHTML(item.task.id)}"><span><small>${reviewReason(item)}</small>${escapeHTML(item.task.title)}</span>${icon('right')}</button></li>`).join('')}</ul>` : ''}`;
+    ${reviewList(others)}`;
+}
+
+function reviewList(others) {
+  return others.length ? `<ul class="review-queue">${others.map((item) => `
+      <li><button type="button" data-review-select="${escapeHTML(item.task.id)}"><span><small>${reviewReason(item)}</small>${escapeHTML(item.task.title)}</span>${icon('right')}</button></li>`).join('')}</ul>` : '';
 }
 
 function renderAssistant() {
   const pending = pendingReview();
   const { selected, others } = reviewDeck(pending);
-  const remaining = pending.length;
-  const reviewCount = `${remaining} ${remaining === 1 ? 'pendência' : 'pendências'}`;
-  $('assistant-count').textContent = remaining ? reviewCount : 'Nenhuma pendência';
-  $('review-shortcut').hidden = !remaining;
-  $('review-shortcut-label').textContent = reviewCount;
-  $('assistant-content').innerHTML = selected ? reviewPrompt(selected, others) : '<p class="assistant-empty" tabindex="-1">Nenhuma pendência para revisar.</p>';
+  const decisions = activeDate === today ? Object.entries(days).flatMap(([date, day]) =>
+    (day.closing ?? []).filter((item) => item.kind === 'decision' && item.revisitOn && item.revisitOn <= today)
+      .map((item) => ({ date, item }))) : [];
+  const count = pending.length + decisions.length;
+  $('review-panel').hidden = !count;
+  $('assistant-count').textContent = String(count);
+  $('assistant-content').innerHTML = reviewPrompt(selected, others);
+  $('decision-reviews').innerHTML = decisions.map(({ date, item }) =>
+    `<li><button type="button" data-revisit="${escapeHTML(item.text)}"><span><small>Revisar decisão de ${shortDate(date)}</small>${escapeHTML(item.text)}</span>${icon('right')}</button></li>`).join('');
 }
+
+$('decision-reviews').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-revisit]');
+  if (!button) return;
+  $('go-people').click();
+  $('decision-filter').value = button.dataset.revisit;
+  $('decision-filter').dispatchEvent(new Event('input'));
+  $('decisions-heading').focus();
+});
 
 function renderClosing() {
   const { closing } = activeDay();
@@ -346,9 +351,27 @@ function renderClosing() {
   $('tomorrow-label').textContent = activeDate === lastDate ? 'Última data do diário' : `${next === tomorrow ? 'Amanhã' : shortDate(next)} · ${count} ${count === 1 ? 'pendência' : 'pendências'}`;
 }
 
-function classifyNote(text) {
+function waitingDate(text) {
+  const weekday = text.match(/\baté (?:a )?(domingo|segunda|terça|quarta|quinta|sexta|sábado)(?:-feira)?$/iu);
+  if (!weekday) return '';
+  const target = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'].indexOf(weekday[1].toLowerCase());
+  const date = shiftDate(activeDate, (target - dateFromKey(activeDate).getDay() + 7) % 7);
+  return date.length === 10 && date <= lastDate ? date : '';
+}
+
+function classifyNote(text, previous) {
   const sentence = text.replace(/[.!?]+$/u, '');
-  if (/\b(?:depende|dependemos|aguardando|aguardo|bloquead[oa]s?|bloqueio)\b/iu.test(sentence)) {
+  if (text.endsWith('?')) return null;
+  const waiting = sentence.match(/^(?:[OA] )?(\p{Lu}[\p{L}-]+) ficou de (.{3,})$/u);
+  if (waiting) {
+    const person = /^(Ele|Ela)$/u.test(waiting[1])
+      ? previous?.match(/^Conversei com (?:[oa] )?(\p{Lu}[\p{L}-]+)(?: sobre |[.!]|$)/u)?.[1] ?? ''
+      : waiting[1];
+    return { kind: 'waiting', text, person, title: person ? `${person} ficou de ${waiting[2]}` : sentence };
+  }
+  if (/^(?:aguardo|aguardando)\s+/iu.test(sentence)) return { kind: 'waiting', text, title: sentence, person: '' };
+  if (/^(?:bloqueio\s*:|(?:estou |estamos )?bloquead[oa]s?\b)|\b(?:depende|dependemos) (?:d[aeo]s?|que)\s/iu.test(sentence)
+      && !/\b(?:não|nunca|já|resolvid[oa])\b/iu.test(sentence)) {
     const handoff = sentence.match(/\bdepende\s+d([ao]s?)\s+(.+?)\s+que\s+([oa])\s+(.+?)\s+vai\s+enviar$/iu);
     let question = 'O bloqueio foi resolvido?';
     if (handoff) {
@@ -358,7 +381,7 @@ function classifyNote(text) {
     return { kind: 'blocker', text, title: sentence, question };
   }
   if (/^(?:decisão\s*:|decidimos\b|ficou combinad[oa]\b|acordamos\b|definimos\b)/iu.test(sentence)) {
-    return { kind: 'decision', text };
+    return { kind: 'decision', text, previous: oppositeDecision(days, activeDate, text) };
   }
   const action = sentence.match(/^(?:tarefa\s*:|(?:ainda\s+)?(?:precisamos|preciso|falta|vou|vamos)\s+|próximo passo\s*:)\s*(.+)$/iu);
   if (action) {
@@ -369,39 +392,66 @@ function classifyNote(text) {
 }
 
 function suggestClosing() {
-  const { notes, tasks, closing = [] } = activeDay();
+  const { notes, closing = [] } = activeDay();
   const saved = new Set(closing.map(({ text }) => text));
-  const titles = new Set(tasks.map(({ title }) => title.toLocaleLowerCase('pt-BR')));
-  const excerpts = new Set(notes.split(/\n+|(?<=[.!?])\s+/u)
-    .map((line) => line.trim().replace(/^(?:[-•]\s+|\d{1,2}:\d{2}\s+)/u, '')));
-  return [...excerpts].filter((text) => !saved.has(text)).map(classifyNote).filter((item) => {
-    if (!item || (item.kind === 'blocker' && activeDate === lastDate)) return false;
+  for (const day of Object.values(days)) {
+    for (const task of day.tasks) {
+      if (task.source?.date === activeDate) saved.add(task.source.text);
+    }
+  }
+  const titles = new Set();
+  const excerpts = notes.split(/\n+|(?<=[.!?])\s+/u)
+    .map((line) => line.trim().replace(/^(?:[-•]\s+|\d{1,2}:\d{2}\s+)/u, ''));
+  return excerpts.map((text, index) => {
+    if (saved.has(text)) return null;
+    saved.add(text);
+    return classifyNote(text, excerpts[index - 1]);
+  }).filter((item) => {
+    if (!item) return false;
     if (!item.title) return true;
-    const key = item.title.toLocaleLowerCase('pt-BR');
-    if (titles.has(key)) return false;
+    const key = titleKey(item.title);
+    if (hasTask(days, activeDate, item.title) || titles.has(key)) return false;
     titles.add(key);
     return true;
   });
 }
 
-function openClosing() {
-  closingSuggestions = suggestClosing();
+export function currentTask(update) {
+  return activeDate === update.date && days[update.key]?.tasks.find((task) =>
+    task.id === update.id && task.status === update.from && task.title === update.title
+    && task.person === update.person && task.reviewOn === update.reviewOn && task.blockerReason === update.reason);
+}
+
+export function openClosing(proposals) {
+  closingDate = activeDate;
+  $('closing-error').textContent = '';
+  const updates = proposals.filter(({ update }) => currentTask(update)).map(({ update, evidence }) => ({ kind: 'update', text: evidence.text, update }));
+  const local = suggestClosing().filter((item) => item.kind === 'decision' || !updates.some(({ text }) => text === item.text));
+  const followUps = proposals.filter(({ create, update }) => create && currentTask(update) && !hasTask(days, activeDate, create.title)
+    && !local.some(({ title }) => title && titleKey(title) === titleKey(create.title)))
+    .map(({ create, evidence }) => ({ kind: 'task', title: create.title, text: evidence.text }));
+  closingSuggestions = [...updates, ...local, ...followUps];
+  $('skip-closing').hidden = !closingSuggestions.length || Boolean(activeDay().closing);
   const next = shiftDate(activeDate, 1);
   $('closing-instructions').hidden = !closingSuggestions.length;
-  $('closing-suggestions').innerHTML = closingSuggestions.map(({ kind, text, title }, index) => `
+  $('closing-suggestions').innerHTML = closingSuggestions.map(({ kind, text, title, person, update, previous }, index) => `
     <div class="closing-item" data-closing-item>
       <label class="closing-choice"><input type="checkbox" name="suggestion" value="${index}" checked>
-        <span><small data-kind="${kind}">${closingKinds[kind]}</small><strong>${escapeHTML(title ?? text)}</strong></span>
+        <span><small data-kind="${kind}">${closingKinds[kind]}</small><strong>${escapeHTML(update ? update.title : text)}</strong></span>
       </label>
-      ${kind === 'task' ? `<p>${escapeHTML(text)}</p>` : ''}
+      ${previous ? `<p>Bico · Confira a decisão de ${shortDate(previous.key)} — ${escapeHTML(previous.text)}</p>` : ''}
+      ${update ? `<p>${escapeHTML(text)}</p><label for="change-${index}">Novo status</label>
+        <select id="change-${index}"><option value="done" ${update.to === 'done' ? 'selected' : ''}>Concluída</option><option value="open" ${update.to === 'open' ? 'selected' : ''}>Em aberto</option></select>` : ''}
+      ${title ? `<div class="closing-date"><label for="title-${index}">Tarefa</label><input required maxlength="100" pattern=".*\\S.*" id="title-${index}" value="${escapeHTML(title.slice(0, 100))}"></div>` : ''}
+      ${kind === 'waiting' ? `<div class="closing-date"><label for="person-${index}">Quem?</label><input required pattern=".*\\S.*" id="person-${index}" maxlength="60" value="${escapeHTML(person)}"></div>` : ''}
       ${kind === 'decision' ? `
         <div class="closing-date closing-context"><label for="closing-context-${index}">Por quê <span>(opcional)</span></label>
         <input id="closing-context-${index}" maxlength="200" placeholder="Motivo ou contexto"></div>
         <div class="closing-date"><label for="closing-revisit-${index}">Revisar em <span>(opcional)</span></label>
         <input type="date" id="closing-revisit-${index}" min="${next}" max="${lastDate}"></div>` : ''}
-      ${kind === 'blocker' ? `
-        <div class="closing-date"><label for="closing-date-${index}">Retomar em</label>
-        <input type="date" id="closing-date-${index}" min="${next}" max="${lastDate}" value="${next}" required></div>` : ''}
+      ${kind === 'blocker' || kind === 'waiting' ? `
+        <div class="closing-date"><label for="closing-date-${index}">Retomar em (opcional)</label>
+        <input type="date" id="closing-date-${index}" value="${kind === 'waiting' ? waitingDate(title) : ''}" min="${activeDate}" max="${lastDate}"></div>` : ''}
     </div>`).join('') || (activeDay().closing
     ? '<p class="closing-empty">Fechamento confirmado. Nenhuma sugestão nova.</p>'
     : '<p class="closing-empty">Nenhuma sugestão nova. Você pode confirmar o fechamento com os registros que já tem.</p>');
@@ -442,6 +492,7 @@ function renderDay() {
 }
 
 function showWorkspace(view) {
+  $('search-dialog').close();
   const settingsView = $('settings-view');
   const leavingSettings = view !== 'settings' && !settingsView.hidden;
   for (const [name, navId] of [['diary', 'go-today'], ['projects', 'go-projects'], ['people', 'go-people'], ['intelligence', 'go-intelligence'], ['settings', 'open-settings']]) {
@@ -488,7 +539,9 @@ function showToast(message, mood = 'ok') {
 function renderStatusFields() {
   const status = $('task-status').value;
   $('task-blocked-fields').hidden = status !== 'blocked';
-  $('task-waiting-fields').hidden = status !== 'waiting';
+  $('task-waiting-fields').hidden = !['waiting', 'blocked'].includes(status);
+  $('waiting-review').disabled = $('task-waiting-fields').hidden;
+  $('review-label').textContent = status === 'waiting' ? 'Cobrar em' : 'Retomar em';
   $('task-person').required = status === 'waiting';
   $('task-person-label').innerHTML = status === 'waiting' ? 'Aguardando quem?' : 'Pessoa relacionada <span>(opcional)</span>';
 }
@@ -510,9 +563,9 @@ function editTask(task, focusField = 'task-title', status = task?.status) {
   $('blocked-reason').value = task?.status === 'blocked' ? task.blockerReason ?? '' : '';
   $('task-person').value = task?.person ?? '';
   $('task-people').replaceChildren(...classificationOptions(tasks, 'person').map((name) => new Option('', name)));
-  $('waiting-review').min = shiftDate(activeDate, 1);
+  $('waiting-review').min = activeDate;
   $('waiting-review').max = lastDate;
-  $('waiting-review').value = task?.status === 'waiting' ? task.reviewOn ?? '' : '';
+  $('waiting-review').value = task?.reviewOn ?? '';
   renderStatusFields();
   $('remove-task').hidden = !task;
   $('save-task').textContent = task ? 'Salvar alterações' : 'Adicionar tarefa';
@@ -536,8 +589,7 @@ function appendNote(date, note) {
   document.dispatchEvent(new Event('rastro:notes'));
 }
 
-function updateDiary(note = '') {
-  if (note) appendNote(activeDate, note);
+function updateDiary() {
   persist();
   renderTasks();
   renderAssistant();
@@ -549,7 +601,7 @@ function updateDiary(note = '') {
 function finishReview(message) {
   selectedReviewId = null;
   updateDiary();
-  $('assistant-content').querySelector('[tabindex]').focus();
+  ($('assistant-content').querySelector('button') ?? $('decision-reviews').querySelector('button') ?? $('notes')).focus();
   showToast(message);
 }
 
@@ -669,7 +721,7 @@ $('task-form').addEventListener('submit', (event) => {
   if (task.status !== 'moved') {
     const previousReview = task.reviewOn;
     setTaskStatus(task, $('task-status').value, activeDate, $('blocked-reason').value.trim());
-    if (task.status === 'waiting') {
+    if (!$('waiting-review').disabled) {
       const review = $('waiting-review').value;
       if (review && review !== previousReview) scheduleReview(task, review, activeDate);
       else if (review) task.reviewOn = review;
@@ -726,22 +778,52 @@ $('task-list').addEventListener('click', (event) => {
   $('task-list').querySelector(`[data-id="${CSS.escape(task.id)}"] .task-check`).focus();
 });
 
-$('open-closing').addEventListener('click', openClosing);
+
 $('closing-suggestions').addEventListener('change', (event) => {
   const checkbox = event.target.closest('input[type="checkbox"]');
   if (!checkbox) return;
-  for (const field of checkbox.closest('[data-closing-item]').querySelectorAll('.closing-date input')) field.disabled = !checkbox.checked;
+  for (const field of checkbox.closest('[data-closing-item]').querySelectorAll('.closing-date input, select')) field.disabled = !checkbox.checked;
   renderClosingAction();
 });
 $('closing-form').addEventListener('submit', (event) => {
   event.preventDefault();
   const day = activeDay();
-  const chosen = new FormData(event.currentTarget).getAll('suggestion');
+  const chosen = event.submitter === $('skip-closing') ? [] : new FormData(event.currentTarget).getAll('suggestion');
+  const titles = new Set();
+  const error = $('closing-error');
+  if (closingDate !== activeDate) {
+    error.textContent = 'A data mudou. Abra o fechamento novamente.';
+    return;
+  }
+  for (const index of chosen) {
+    const { text, update, title } = closingSuggestions[index];
+    if (!day.notes.includes(text) || (update && !currentTask(update))) {
+      error.textContent = 'O registro mudou. Abra o fechamento novamente.';
+      return;
+    }
+    if (closingSuggestions[index].kind === 'waiting' && !$(`person-${index}`).value.trim()) {
+      error.textContent = 'Informe quem deve responder.';
+      return;
+    }
+    if (title) {
+      const value = $(`title-${index}`).value.trim();
+      if (titles.has(titleKey(value)) || hasTask(days, activeDate, value)) {
+        error.textContent = 'Tarefa repetida. Altere o título ou desmarque a sugestão.';
+        return;
+      }
+      titles.add(titleKey(value));
+    }
+  }
   $('closing-dialog').close();
   if (day.closing && !chosen.length) return;
   day.closing ??= [];
   for (const index of chosen) {
-    const { kind, text, title, question } = closingSuggestions[index];
+    const { kind, text, question, update } = closingSuggestions[index];
+    if (update) {
+      setTaskStatus(currentTask(update), $(`change-${index}`).value, activeDate);
+      continue;
+    }
+    const title = $(`title-${index}`)?.value.trim();
     if (kind === 'decision') {
       const decision = { kind, text };
       const context = $(`closing-context-${index}`).value.trim();
@@ -751,14 +833,19 @@ $('closing-form').addEventListener('submit', (event) => {
       day.closing.push(decision);
       continue;
     }
-    day.closing.push({ kind, text });
+    day.closing.push({ kind: kind === 'waiting' ? 'task' : kind, text });
     const task = newTask(title, '');
     task.source = { date: activeDate, text };
     if (kind === 'blocker') {
       setTaskStatus(task, 'blocked', activeDate, text);
-      scheduleReview(task, $(`closing-date-${index}`).value, activeDate);
       task.question = question;
     }
+    if (kind === 'waiting') {
+      task.person = $(`person-${index}`).value.trim();
+      setTaskStatus(task, 'waiting', activeDate);
+    }
+    const review = $(`closing-date-${index}`)?.value;
+    if (review) scheduleReview(task, review, activeDate);
     day.tasks.push(task);
   }
   updateDiary();
@@ -800,7 +887,8 @@ $('assistant-content').addEventListener('click', (event) => {
     date.focus();
     return;
   }
-  if (action === 'carry') {
+  const received = task.status === 'waiting' && action === 'open';
+  if (action === 'carry' || (received && key < activeDate)) {
     const carried = newTask(task.title, task.category, task.status);
     if (task.project) carried.project = task.project;
     carried.deferrals = (task.deferrals ?? 0) + 1;
@@ -812,6 +900,10 @@ $('assistant-content').addEventListener('click', (event) => {
     if (task.source) carried.source = task.source;
     if (task.question) carried.question = task.question;
     if (task.attachments) carried.attachments = task.attachments;
+    if (received) {
+      setTaskStatus(carried, 'open', activeDate);
+      delete carried.deferrals;
+    }
     activeDay().tasks.unshift(carried);
     logTaskEvent(task, { on: activeDate, kind: 'moved', from: task.status, to: activeDate });
     task.status = 'moved';
@@ -819,7 +911,7 @@ $('assistant-content').addEventListener('click', (event) => {
   } else {
     setTaskStatus(task, action === 'open' ? 'open' : 'done', activeDate);
   }
-  finishReview(action === 'carry' ? 'Tarefa trazida para este dia' : action === 'open' ? 'Tarefa desbloqueada' : 'Tarefa marcada como concluída');
+  finishReview(received ? 'Resposta recebida. Tarefa em aberto neste dia.' : action === 'carry' ? 'Tarefa trazida para este dia' : action === 'open' ? 'Tarefa desbloqueada' : 'Tarefa marcada como concluída');
 });
 $('waiting-form').addEventListener('submit', (event) => {
   event.preventDefault();
@@ -855,10 +947,31 @@ document.addEventListener('rastro:synced', ({ detail }) => {
 $('previous-day').addEventListener('click', () => navigate(shiftDate(activeDate, -1)));
 $('next-day').addEventListener('click', () => navigate(shiftDate(activeDate, 1)));
 $('go-tomorrow').addEventListener('click', () => navigate(shiftDate(activeDate, 1)));
-$('review-shortcut').addEventListener('click', () => {
-  $('review-panel').open = true;
-  $('assistant-heading').focus();
+function searchDiary() {
+  const query = titleKey($('search-query').value);
+  const results = [];
+  for (const key of Object.keys(days).sort().reverse()) {
+    const day = days[key];
+    const rows = day.tasks.filter((task) => task.status !== 'moved' && (query || isPending(task)))
+      .map((task) => ({ id: task.id, text: [statusLabels[task.status], task.title, task.project, task.category, task.person].filter(Boolean).join(' · ') }));
+    if (query) {
+      for (const text of new Set([...day.notes.split(/\n/u), ...(day.closing ?? []).map((item) => item.text)])) rows.push({ text });
+    }
+    for (const { id, text } of rows) {
+      if (!titleKey(text).includes(query)) continue;
+      results.push(`<button class="project-task-link" type="button" data-date="${key}" ${id ? `data-task-id="${escapeHTML(id)}"` : ''}><span class="task-copy">${escapeHTML(text)}</span><time>${shortDate(key)}</time></button>`);
+    }
+  }
+  $('search-results').innerHTML = (query ? '' : '<h3>Pendências de todos os dias</h3>') + (results.join('') || '<p>Nenhum resultado.</p>');
+}
+
+$('open-search').addEventListener('click', () => {
+  setNavigation(false);
+  $('search-query').value = '';
+  searchDiary();
+  $('search-dialog').showModal();
 });
+$('search-query').addEventListener('input', searchDiary);
 $('open-history').addEventListener('click', () => {
   $('import-file').hidden = Object.values(days).some((day) => hasRecord(day));
   $('import-status').textContent = '';

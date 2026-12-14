@@ -4,7 +4,6 @@ import '../styles.css';
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { startDiary } from '../app.js';
 import { applyCapture } from '../intelligence.js';
-import '../briefing.js';
 import '../people.js';
 import '../mascot.js';
 import { startNotifications } from './notifications';
