@@ -1,9 +1,0 @@
-{
-  "identifier": "notes",
-  "windows": ["notes"],
-  "permissions": [
-    "core:event:allow-listen",
-    "core:event:allow-unlisten",
-    "core:window:allow-destroy"
-  ]
-}

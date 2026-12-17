@@ -45,7 +45,7 @@ A experiência central é simples. Você escreve no diário, revisa o que vale g
 | Interface responsiva | A navegação lateral vira uma gaveta em telas estreitas. |
 | Sincronização entre dispositivos | No desktop e na versão web publicada, com a mesma chave. **Ativar sincronização** gera uma chave `RSTR-XXXX-…` e envia o diário cifrado. Em outro computador, **Usar uma chave existente** recebe os dados e mescla com o diário local. A sincronização roda ao abrir o Rastro, ao focar a janela, 30 segundos após um salvamento e em **Sincronizar agora**. Não há conta nem login: quem tem a chave acessa os dados. **Trocar chave** move o diário para um cofre novo e apaga o anterior, desconectando os computadores que ainda usam a chave antiga. |
 | Bico | Indica atualizações de tarefas com evidência nas anotações e dá acesso ao chat. No fechamento, aponta uma decisão anterior quando a declaração atual inverte explicitamente a mesma frase com “não”. |
-| Notas em `.md` (desktop) | **Notas** abre uma janela com árvore de arquivos, editor Markdown e mapa de assuntos sobre uma pasta escolhida por você. É independente do diário. Veja [Notas](NOTAS.md). |
+| Notas em `.md` (desktop) | **Notas** abre na área principal com árvore de arquivos, editor Markdown e mapa de assuntos sobre uma pasta escolhida por você. É independente do diário. Veja [Notas](NOTAS.md). |
 | Paletas de cores | Em **Configurações → Aparência**, escolha Nanquim (padrão), Terracota, Oceano, Floresta, Lavanda, Âmbar, Cereja, Petróleo ou Grafite. A troca é imediata e a escolha é restaurada ao reabrir o Rastro. |
 
 ### Exemplo ponta a ponta

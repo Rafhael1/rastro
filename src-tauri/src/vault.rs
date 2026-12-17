@@ -396,7 +396,7 @@ pub async fn change_vault(
     let root = database
         .vault_path()?
         .filter(|root| root.to_string_lossy() == location)
-        .ok_or_else(|| fail("A pasta de notas mudou. Reabra a janela de notas."))?;
+        .ok_or_else(|| fail("A pasta de notas mudou. Reinicie o Rastro."))?;
     if !root.is_dir() {
         return Err(fail(
             "A pasta de notas não está disponível. Verifique se ela foi movida ou escolha outra.",

@@ -225,6 +225,8 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .mobile-menu, .nav-scrim { display: none !important; }
 
 .workspace { min-width: 0; }
+.main-content:has(> #notes-view:not([hidden])) { max-width: none; padding: 0; }
+#notes-view { position: relative; container-type: inline-size; overflow: hidden; height: calc(100dvh - 48px); }
 .topbar { max-width: 1230px; margin-inline: auto; min-height: 48px; display: flex; align-items: center; padding: 0 clamp(26px, 4vw, 60px); gap: 12px; }
 .save-status { display: flex; align-items: center; gap: 6px; margin-inline-start: auto; color: var(--dim); font-size: 12px; }
 .save-status svg { width: 14px; height: 14px; color: var(--green); }

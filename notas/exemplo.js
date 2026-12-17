@@ -35,5 +35,3 @@ export async function apply({ kind, path, text, previous, from, to, token }) {
   localStorage.setItem(STORE, JSON.stringify({ files: [...files], folders: [...folders] }));
   return result;
 }
-
-export function onClose() {}

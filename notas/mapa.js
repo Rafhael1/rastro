@@ -32,7 +32,7 @@ export function createMap(canvas, { onOpen, onLink }) {
   const toWorld = (x, y) => ({ x: (x - size.width / 2) / view.scale + view.x, y: (y - size.height / 2) / view.scale + view.y });
 
   function readColors() {
-    const style = getComputedStyle(document.documentElement);
+    const style = getComputedStyle(canvas);
     for (const name of ['paper', 'ink', 'muted', 'course', 'contour', 'stream', 'node', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']) colors[name] = style.getPropertyValue('--map-' + name).trim();
   }
 

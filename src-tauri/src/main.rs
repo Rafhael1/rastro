@@ -74,7 +74,6 @@ fn main() {
             sync::disconnect_sync,
             sync::delete_cloud_data,
             shell::capture_shortcut_available,
-            shell::open_notes,
             vault::load_vault,
             vault::choose_vault,
             vault::change_vault,

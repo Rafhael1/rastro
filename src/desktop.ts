@@ -1,3 +1,4 @@
+import { mayCloseNotes } from './notes';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -156,6 +157,7 @@ export function initializeStorage(diary: Diary, showStatus: (status: SaveStatus)
       loadEntries(await invoke<Diary>('load_diary'));
       const window = getCurrentWindow();
       const quit = async () => {
+        if (!await mayCloseNotes()) return;
         try {
           await flush();
           await invoke('quit_app');
