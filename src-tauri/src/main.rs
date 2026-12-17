@@ -6,6 +6,7 @@ mod openai_profile;
 mod reports;
 mod shell;
 mod sync;
+mod vault;
 
 use tauri::{webview::DownloadEvent, Manager, RunEvent, WebviewWindowBuilder};
 
@@ -13,6 +14,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
@@ -72,6 +74,10 @@ fn main() {
             sync::disconnect_sync,
             sync::delete_cloud_data,
             shell::capture_shortcut_available,
+            shell::open_notes,
+            vault::load_vault,
+            vault::choose_vault,
+            vault::change_vault,
         ])
         .build(tauri::generate_context!())
         .expect("Não foi possível iniciar o Rastro")

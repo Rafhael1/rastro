@@ -1,0 +1,146 @@
+/** Leitura de Markdown para o acervo: texto do usuário é sempre escapado antes de virar HTML. */
+
+// Só entidades nomeadas: `&#39;` colocaria um `#` dentro de ligações e etiquetas.
+const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' };
+const characters = Object.fromEntries(Object.entries(entities).map(([char, entity]) => [entity, char]));
+export const escapeHTML = (text) => text.replace(/[&<>"']/g, (char) => entities[char]);
+const unescapeHTML = (text) => text.replace(/&(?:amp|lt|gt|quot|apos);/g, (entity) => characters[entity]);
+
+const WIKILINK = /\[\[([^\]|#\n]+)(?:#[^\]|\n]*)?(?:\|([^\]\n]+))?\]\]/g;
+const TAG = /(^|[\s(])#([\p{L}][\p{L}\d_/-]*)/gu;
+
+/** Separa as propriedades (frontmatter) do corpo da nota. `offset` é a linha em que o corpo começa. */
+export function splitFrontmatter(text) {
+  const match = text.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+  return match ? { meta: match[1], body: text.slice(match[0].length), offset: match[0].split('\n').length - 1 } : { meta: '', body: text, offset: 0 };
+}
+
+const withoutCode = (text) => text.replace(/```[\s\S]*?(?:```|$)/g, ' ').replace(/`[^`\n]*`/g, ' ');
+
+export const linkTargets = (text) => [...withoutCode(text).matchAll(WIKILINK)].map((match) => match[1].trim());
+
+export function tagsOf(text) {
+  const { meta, body } = splitFrontmatter(text);
+  const listed = meta.match(/^tags:\s*(.*(?:\n\s*-\s*.+)*)/m)?.[1] ?? '';
+  return [...new Set([
+    ...listed.split(/[\n,[\]]|\s-\s/).map((tag) => tag.replace(/^[\s\-#"']+|["'\s]+$/g, '')).filter(Boolean),
+    ...[...withoutCode(body).matchAll(TAG)].map((match) => match[2]),
+  ].map((tag) => tag.toLowerCase()))];
+}
+
+/** Texto corrido, sem marcação, para vetores, busca e trechos. */
+export function plainText(text) {
+  return splitFrontmatter(text).body
+    .replace(/```[\s\S]*?(?:```|$)/g, ' ')
+    .replace(WIKILINK, (_, target, label) => label ?? target)
+    .replace(TAG, '$1')
+    .replace(/^\s*(?:[-*+]\s+\[[ xX]\]|[-*+]|\d+\.|#{1,6}|>)\s+/gm, '')
+    .replace(/^\|?[\s:|-]+\|$/gm, '')
+    .replace(/[*_`~=|]+/g, ' ');
+}
+
+function inline(text, resolve) {
+  const codes = [];
+  let html = escapeHTML(text.replace(/\u0000/g, '')).replace(/`([^`]+)`/g, (_, code) => `\u0000${codes.push(code) - 1}\u0000`);
+  html = html
+    .replace(WIKILINK, (_, target, label) => {
+      const found = resolve(unescapeHTML(target.trim()));
+      return `<a href="#" class="wikilink${found ? '' : ' is-missing'}" data-target="${target.trim()}"${found ? '' : ' title="Esta nota ainda não existe. Clique para criar."'}>${label ?? target}</a>`;
+    })
+    .replace(/!?\[([^\]]*)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
+    .replace(/~~(.+?)~~/g, '<del>$1</del>')
+    .replace(/==(.+?)==/g, '<mark>$1</mark>')
+    .replace(TAG, '$1<button type="button" class="tag" data-tag="$2">$2</button>');
+  return html.replace(/\u0000(\d+)\u0000/g, (_, index) => `<code>${codes[index]}</code>`);
+}
+
+const ITEM = /^(\s*)([-*+]|\d+[.)])\s+(?:\[([ xX])\]\s+)?(.*)$/;
+const DIVIDER = /^\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*(?::?-{3,}:?)?\s*$/;
+const cells = (line) => line.trim().replace(/^\||\|$/g, '').split('|').map((cell) => cell.trim());
+
+function list(items, render) {
+  let html = '';
+  let index = 0;
+  const level = (indent) => {
+    const tag = /\d/.test(items[index].mark) ? 'ol' : 'ul';
+    html += `<${tag}>`;
+    while (index < items.length && items[index].indent >= indent) {
+      const item = items[index];
+      html += item.task === undefined ? `<li>${render(item.text)}`
+        : `<li class="task"><label><input type="checkbox" data-line="${item.line}"${item.task.trim() ? ' checked' : ''}><span>${render(item.text)}</span></label>`;
+      index += 1;
+      if (index < items.length && items[index].indent > item.indent) level(items[index].indent);
+      html += '</li>';
+    }
+    html += `</${tag}>`;
+  };
+  while (index < items.length) level(items[index].indent);
+  return html;
+}
+
+export function renderMarkdown(source, resolve) {
+  const { body, offset } = splitFrontmatter(source);
+  const lines = body.split(/\r?\n/);
+  const render = (text) => inline(text, resolve);
+  let html = '';
+  for (let i = 0; i < lines.length;) {
+    const line = lines[i];
+    const heading = line.match(/^(#{1,6})\s+(.*)$/);
+    if (!line.trim()) i += 1;
+    else if (line.startsWith('```')) {
+      const code = [];
+      for (i += 1; i < lines.length && !lines[i].startsWith('```'); i += 1) code.push(lines[i]);
+      i += 1;
+      html += `<pre tabindex="0"><code>${escapeHTML(code.join('\n'))}</code></pre>`;
+    } else if (heading) {
+      const level = Math.min(heading[1].length + 1, 6);
+      html += `<h${level}>${render(heading[2])}</h${level}>`;
+      i += 1;
+    } else if (/^\s*([-*_])(?:\s*\1){2,}\s*$/.test(line)) {
+      html += '<hr>';
+      i += 1;
+    } else if (line.startsWith('>')) {
+      const quote = [];
+      for (; i < lines.length && lines[i].startsWith('>'); i += 1) quote.push(lines[i].replace(/^>\s?/, ''));
+      html += `<blockquote>${quote.join('\n').split(/\n\s*\n/).map((part) => `<p>${render(part)}</p>`).join('')}</blockquote>`;
+    } else if (line.includes('|') && DIVIDER.test(lines[i + 1] ?? '')) {
+      html += `<div class="table" tabindex="0"><table><thead><tr>${cells(line).map((cell) => `<th scope="col">${render(cell)}</th>`).join('')}</tr></thead><tbody>`;
+      for (i += 2; i < lines.length && lines[i].includes('|'); i += 1) html += `<tr>${cells(lines[i]).map((cell) => `<td>${render(cell)}</td>`).join('')}</tr>`;
+      html += '</tbody></table></div>';
+    } else if (ITEM.test(line)) {
+      const items = [];
+      for (; i < lines.length && ITEM.test(lines[i]); i += 1) {
+        const [, indent, mark, task, text] = lines[i].match(ITEM);
+        items.push({ indent: indent.replace(/\t/g, '  ').length, mark, task, text, line: i + offset });
+      }
+      html += list(items, render);
+    } else {
+      const start = i;
+      for (i += 1; i < lines.length && lines[i].trim() && !/^(?:#{1,6}\s|>|```)/.test(lines[i]) && !ITEM.test(lines[i]); i += 1);
+      html += `<p>${render(lines.slice(start, i).join('\n')).replace(/\n/g, '<br>')}</p>`;
+    }
+  }
+  return html;
+}
+
+/** Realce da fonte no modo Escrever. Só muda cor, para o texto continuar alinhado ao campo. */
+export function highlightSource(source) {
+  return escapeHTML(source)
+    .replace(/^(#{1,6}\s.*)$/gm, '<b class="s-heading">$1</b>')
+    .replace(/^(\s*(?:[-*+]|\d+\.)(?:\s\[[ xX]\])?)(?=\s)/gm, '<b class="s-mark">$1</b>')
+    .replace(/(\[\[[^\]\n]*\]\])/g, '<b class="s-link">$1</b>')
+    .replace(/(^|[\s(])(#[\p{L}][\p{L}\d_/-]*)/gmu, '$1<b class="s-link">$2</b>') + '\n';
+}
+
+export const openTasks = (text) => text.split('\n').flatMap((line, index) => {
+  const match = line.match(ITEM);
+  return match && match[3] === ' ' ? [{ line: index, text: match[4] }] : [];
+});
+
+export function toggleTask(text, line) {
+  const lines = text.split('\n');
+  lines[line] = lines[line].replace(/\[([ xX])\]/, (_, mark) => mark === ' ' ? '[x]' : '[ ]');
+  return lines.join('\n');
+}

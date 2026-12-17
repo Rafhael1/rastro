@@ -26,6 +26,20 @@
       ],
       "port": 4173,
       "url": "http://127.0.0.1:4173"
+    },
+    {
+      "name": "rastro-notas",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "1440",
+        "--strictPort"
+      ],
+      "port": 1440,
+      "url": "http://127.0.0.1:1440"
     }
   ]
 }

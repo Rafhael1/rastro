@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Notas — Rastro</title>
+  <link rel="stylesheet" href="/notas/estilo.css">
+  <script type="module" src="/notas/principal.js"></script>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true">
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6h6l2 2.5h10V19H3ZM12 11v5M9.500 13.500h5"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M18.400 5.600 17 7M7 17l-1.400 1.400"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.500v13l10-6.500Z" fill="currentColor"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><path d="M7 7h10v10H7Z" fill="currentColor"/></symbol>
+  </svg>
+
+  <div class="app" id="app" data-view="split">
+    <header class="bar">
+      <button type="button" class="icon only-narrow" id="toggle-tree" aria-label="Abrir acervo" aria-expanded="false" aria-controls="tree-panel"><svg><use href="#i-menu"/></svg></button>
+      <span class="brand"><svg viewBox="0 0 36 20" aria-hidden="true"><path d="M3 16.500 7.500 9l4.500 7.500ZM13 13l9-4.500"/><circle cx="28" cy="7" r="5.500"/><circle cx="28" cy="7" r="2.500"/></svg>rastro</span>
+      <button type="button" class="search" id="open-search"><svg><use href="#i-search"/></svg><span>Buscar ou criar nota</span><kbd id="search-key">⌘K</kbd></button>
+      <div class="segmented" role="group" aria-label="Visualização">
+        <button type="button" data-view="map">Mapa</button>
+        <button type="button" data-view="split" class="only-wide">Lado a lado</button>
+        <button type="button" data-view="note">Nota</button>
+      </div>
+      <button type="button" class="icon" id="theme" aria-label="Alternar entre claro e escuro" title="Alternar entre claro e escuro"><svg><use href="#i-sun"/></svg></button>
+    </header>
+
+    <aside class="tree-panel" id="tree-panel" aria-label="Acervo">
+      <div class="shortcuts">
+        <button type="button" class="primary" id="new-note">Nova nota</button>
+        <button type="button" class="plain" id="open-tasks">Pendências <span id="task-count"></span></button>
+      </div>
+      <div class="tree-head">
+        <h2>Acervo</h2>
+        <button type="button" class="icon" id="new-folder" aria-label="Nova pasta" title="Nova pasta"><svg><use href="#i-folder"/></svg></button>
+        <button type="button" class="icon" id="vault-menu" aria-label="Mais opções do acervo" title="Mais opções do acervo"><svg><use href="#i-more"/></svg></button>
+      </div>
+      <ul class="tree" id="tree" role="tree" aria-label="Pastas e notas"></ul>
+      <footer class="vault-foot"><span id="vault-name"></span><span id="save-status" role="status"></span><button type="button" class="plain" id="retry-save" hidden>Tentar de novo</button></footer>
+      <input type="file" id="import-files" accept=".md,.markdown,text/markdown" multiple hidden>
+      <input type="file" id="import-folder" webkitdirectory hidden>
+    </aside>
+    <button type="button" class="scrim" id="scrim" aria-label="Fechar acervo"></button>
+
+    <main class="map-panel" id="map-panel" aria-label="Mapa">
+      <canvas id="map" tabindex="0" role="application" aria-label="Mapa das notas. Use as setas para mover, mais e menos para o zoom e zero para ver tudo. As mesmas notas estão na árvore do acervo."></canvas>
+      <div class="legend" id="legend" role="group" aria-label="Legenda e camadas do mapa">
+        <label><input type="checkbox" data-layer="relief" checked><svg viewBox="0 0 30 18"><path class="l-hill" d="M2 12c2-9 9-11 15-9s12 4 11 8-7 6-14 5-13 0-12-4Z"/><path class="l-contour" d="M8 10c2-5 6-5 9-4s6 2 5 4-5 2-8 2-7 1-6-2Z"/></svg><span>Volume de escrita</span></label>
+        <label><input type="checkbox" data-layer="links" checked><svg viewBox="0 0 30 18"><path class="l-link" d="M9 9h12"/><circle class="l-node" cx="5" cy="9" r="3.500"/><circle class="l-node" cx="25" cy="9" r="3.500"/></svg><span>Ligação</span></label>
+        <label><input type="checkbox" data-layer="similar"><svg viewBox="0 0 30 18"><path class="l-similar" d="M2 9h26"/></svg><span>Assunto parecido</span></label>
+        <label><input type="checkbox" data-layer="course" checked><svg viewBox="0 0 30 18"><path class="l-course" d="M2 14 7 5l5 9ZM12 11l6-2"/><circle class="l-course" cx="23" cy="8" r="5"/></svg><span>Percurso</span></label>
+      </div>
+      <div class="zoom" role="group" aria-label="Zoom do mapa">
+        <button type="button" class="icon" id="zoom-in" aria-label="Aproximar"><svg><use href="#i-plus"/></svg></button>
+        <button type="button" class="icon" id="zoom-out" aria-label="Afastar"><svg><use href="#i-minus"/></svg></button>
+        <button type="button" class="icon" id="zoom-fit" aria-label="Ver tudo" title="Ver tudo"><svg><use href="#i-fit"/></svg></button>
+      </div>
+      <div class="timeline">
+        <button type="button" class="plain" id="play"><svg><use href="#i-play"/></svg><span>Refazer percurso</span></button>
+        <input type="range" id="until" min="0" max="0" value="0" aria-label="Mostrar o acervo até">
+        <output id="until-label" for="until"></output>
+      </div>
+      <p class="map-hint" id="map-hint">Arraste uma nota até outra para ligá-las.</p>
+    </main>
+
+    <section class="note-panel" id="note-panel" aria-label="Nota"></section>
+  </div>
+
+  <dialog id="search" class="search-dialog" aria-label="Buscar ou criar nota">
+    <input type="text" id="query" role="combobox" aria-expanded="true" aria-controls="results" autocomplete="off" spellcheck="false" placeholder="Nome, assunto ou trecho">
+    <ul id="results" role="listbox" aria-label="Resultados"></ul>
+  </dialog>
+  <dialog id="move" class="move-dialog" aria-labelledby="move-title">
+    <form method="dialog">
+      <h2 id="move-title"></h2>
+      <label for="move-folder">Pasta de destino</label>
+      <select id="move-folder"></select>
+      <div class="actions"><button type="submit" value="" class="plain">Cancelar</button><button type="submit" value="move" class="primary">Mover</button></div>
+    </form>
+  </dialog>
+  <dialog id="unsaved" class="move-dialog" aria-labelledby="unsaved-title">
+    <form method="dialog">
+      <h2 id="unsaved-title">Há mudanças que não foram salvas</h2>
+      <p id="unsaved-reason"></p>
+      <div class="actions"><button type="submit" value="close" class="plain">Fechar sem salvar</button><button type="submit" value="" class="primary">Voltar às notas</button></div>
+    </form>
+  </dialog>
+  <section class="welcome" id="welcome" aria-labelledby="welcome-title" hidden>
+    <div>
+      <h1 id="welcome-title">Escolha a pasta das suas notas</h1>
+      <p>O Rastro lê e grava arquivos .md nessa pasta. Pode ser uma pasta vazia ou a que você já usa no Obsidian.</p>
+      <p id="welcome-error" class="error" role="alert" hidden></p>
+      <button type="button" class="primary" id="choose-folder">Escolher pasta</button>
+    </div>
+  </section>
+  <div id="menu" class="menu" popover role="menu"></div>
+  <ul id="suggest" class="menu suggest" role="listbox" aria-label="Notas para ligar" hidden></ul>
+  <div id="toast" class="toast" role="status" hidden><span></span><button type="button" class="plain">Desfazer</button></div>
+</body>
+</html>

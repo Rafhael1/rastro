@@ -1,7 +1,7 @@
 use tauri::{
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
-    App, AppHandle, Emitter, Manager, State,
+    App, AppHandle, Emitter, Manager, State, WebviewWindowBuilder, WindowEvent,
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
@@ -51,9 +51,42 @@ pub fn setup(app: &App) -> tauri::Result<()> {
     Ok(())
 }
 
+/// The main window calls this after saving. The notes window saves its own files while closing.
 #[tauri::command]
 pub fn quit_app(app: AppHandle) {
-    app.exit(0);
+    let Some(notes) = app.get_webview_window("notes") else {
+        app.exit(0);
+        return;
+    };
+    let handle = app.clone();
+    notes.on_window_event(move |event| {
+        if matches!(event, WindowEvent::Destroyed) {
+            handle.exit(0);
+        }
+    });
+    show_window(&app, "notes");
+    if notes.close().is_err() {
+        app.exit(0);
+    }
+}
+
+/// Async because creating a window inside a synchronous command deadlocks on Windows.
+#[tauri::command]
+pub async fn open_notes(app: AppHandle) -> Result<(), String> {
+    if app.get_webview_window("notes").is_none() {
+        let config = app
+            .config()
+            .app
+            .windows
+            .iter()
+            .find(|window| window.label == "notes")
+            .ok_or("A janela de notas não está configurada.")?;
+        WebviewWindowBuilder::from_config(&app, config)
+            .and_then(|window| window.build())
+            .map_err(|_| "Não foi possível abrir as notas.")?;
+    }
+    show_window(&app, "notes");
+    Ok(())
 }
 
 #[tauri::command]
