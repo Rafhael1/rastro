@@ -1,0 +1,4 @@
+CREATE TABLE vault (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    path TEXT NOT NULL
+) STRICT;
