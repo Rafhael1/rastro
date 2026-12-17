@@ -41,6 +41,10 @@ const [{ startDiary }, , , { startSync }] = await Promise.all([
 document.querySelector('#privacy-note span')!.textContent = 'Dados neste navegador. As ações de IA enviam trechos à OpenAI.';
 document.querySelector('#import-file')!.firstChild!.textContent = 'Importar diário (JSON)';
 
+if (import.meta.env.DEV && location.search === '?notas') {
+  (await import('../notes')).enableNotes();
+}
+
 void startDiary().then(startSync);
 
-if ('serviceWorker' in navigator) void navigator.serviceWorker.register('/sw.js');
+if (import.meta.env.PROD && 'serviceWorker' in navigator) void navigator.serviceWorker.register('/sw.js');

@@ -1,3 +1,4 @@
+import { mayCloseNotes } from './notes';
 import { getVersion } from '@tauri-apps/api/app';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { check } from '@tauri-apps/plugin-updater';
@@ -56,6 +57,7 @@ export async function startUpdates() {
         }
       }, { timeout: 300000 });
       failure = 'Atualização interrompida. Salve o diário e tente novamente.';
+      if (!await mayCloseNotes()) return;
       await flushDiary();
       progress.textContent = 'Instalando atualização…';
       failure = 'Não foi possível instalar. Confira as permissões do sistema e tente novamente.';

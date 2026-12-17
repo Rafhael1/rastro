@@ -1,6 +1,5 @@
 /** Pasta de notas do desktop. O Rust lê e grava os arquivos e guarda qual pasta foi escolhida. */
 import { invoke } from '@tauri-apps/api/core';
-import { getCurrentWindow } from '@tauri-apps/api/window';
 import { localDate } from './acervo.js';
 import { isDay, nameOf } from './vetores.js';
 
@@ -23,12 +22,3 @@ export const isSample = false;
 export const load = async () => open(await call('load_vault'));
 export const choose = async () => open(await call('choose_vault'));
 export const apply = (operation) => call('change_vault', { location, operation });
-
-/** `mayClose` grava o que falta e responde se a janela pode fechar. */
-export function onClose(mayClose) {
-  const window = getCurrentWindow();
-  void window.onCloseRequested(async (event) => {
-    event.preventDefault();
-    if (await mayClose()) await window.destroy();
-  });
-}

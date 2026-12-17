@@ -502,7 +502,7 @@ function showWorkspace(view) {
   $('search-dialog').close();
   const settingsView = $('settings-view');
   const leavingSettings = view !== 'settings' && !settingsView.hidden;
-  for (const [name, navId] of [['diary', 'go-today'], ['projects', 'go-projects'], ['people', 'go-people'], ['intelligence', 'go-intelligence'], ['settings', 'open-settings']]) {
+  for (const [name, navId] of [['diary', 'go-today'], ['projects', 'go-projects'], ['people', 'go-people'], ['intelligence', 'go-intelligence'], ['notes', 'open-notes'], ['settings', 'open-settings']]) {
     const selected = view === name;
     $(name + '-view').hidden = !selected;
     const element = $(navId);

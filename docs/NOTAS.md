@@ -1,6 +1,6 @@
 # Notas: arquivos .md e mapa de assuntos
 
-No desktop, **Notas**, na barra lateral, abre uma janela que lê e grava arquivos `.md` em uma pasta escolhida por você. Pode ser uma pasta vazia ou um vault do Obsidian. Os arquivos são a fonte primária: o SQLite guarda só o caminho da pasta (tabela `vault`, migração 008).
+No desktop, **Notas**, na barra lateral, abre na área principal do Rastro e lê e grava arquivos `.md` em uma pasta escolhida por você. Pode ser uma pasta vazia ou um vault do Obsidian. Os arquivos são a fonte primária: o SQLite guarda só o caminho da pasta (tabela `vault`, migração 008).
 
 O diário e as notas são separados por decisão de produto: o diário, as tarefas e a sincronização ficam no SQLite e não usam essa pasta. Notas com nome `AAAA-MM-DD.md` que já estiverem na pasta aparecem como dias no percurso do mapa.
 
@@ -31,9 +31,9 @@ A linguagem visual vem das cartas de orientação, o esporte em que se percorre 
 ## Gravação
 
 - O Rust ([`vault.rs`](../src-tauri/src/vault.rs)) escolhe a pasta pelo seletor do sistema e aceita da interface só caminhos relativos, sem itens ocultos nem atalhos.
-- A interface muda na hora, e uma fila ([`acervo-aberto.js`](../notas/acervo-aberto.js)) repete as mudanças no disco, em ordem. O texto é gravado meio segundo após a digitação, ao sair da janela e ao fechar.
+- A interface muda na hora, e uma fila ([`acervo-aberto.js`](../notas/acervo-aberto.js)) repete as mudanças no disco, em ordem. O texto é gravado meio segundo após a digitação, ao trocar de seção, ao sair da janela e ao fechar.
 - Cada gravação confere se o arquivo ainda é o que o Rastro leu. Se outro editor o mudou, a versão da pasta fica no lugar e a sua é salva como `Nome (cópia do Rastro).md`.
-- Ao voltar para a janela, o Rastro lê de novo a pasta.
+- Ao voltar para Notas ou reativar a janela, o Rastro lê de novo a pasta.
 - Itens excluídos vão para `.trash`, dentro da própria pasta. Pastas são movidas e excluídas inteiras, com imagens e outros arquivos. O Rastro não esvazia `.trash`.
 - Arquivos que não são UTF-8 ficam fora do mapa e não são alterados.
 
@@ -47,7 +47,7 @@ A linguagem visual vem das cartas de orientação, o esporte em que se percorre 
 
 ## Desenvolvimento
 
-`npx vite --host 127.0.0.1 --port 1440 --strictPort` e `http://127.0.0.1:1440/notas.html` abrem a interface no navegador com notas fictícias ([`exemplo.js`](../notas/exemplo.js)). `npm run test:web` cobre a fila de gravação.
+`npm run dev:pwa` e `http://127.0.0.1:1430/?notas` abrem a interface no navegador com notas fictícias ([`exemplo.js`](../notas/exemplo.js)). `npm run test:web` cobre a fila de gravação.
 
 Para rodar o desktop sem tocar no seu diário, use outro identificador. A migração 008 impede versões anteriores do Rastro de abrir o banco:
 

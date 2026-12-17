@@ -1,20 +1,9 @@
-<!doctype html>
-<html lang="pt-BR">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Notas — Rastro</title>
-  <link rel="stylesheet" href="/notas/estilo.css">
-  <script type="module" src="/notas/principal.js"></script>
-</head>
-<body>
   <svg class="symbols" aria-hidden="true">
     <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
     <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6h6l2 2.5h10V19H3ZM12 11v5M9.500 13.500h5"/></symbol>
     <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></symbol>
     <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
-    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M18.400 5.600 17 7M7 17l-1.400 1.400"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
     <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
@@ -25,14 +14,12 @@
   <div class="app" id="app" data-view="split">
     <header class="bar">
       <button type="button" class="icon only-narrow" id="toggle-tree" aria-label="Abrir acervo" aria-expanded="false" aria-controls="tree-panel"><svg><use href="#i-menu"/></svg></button>
-      <span class="brand"><svg viewBox="0 0 36 20" aria-hidden="true"><path d="M3 16.500 7.500 9l4.500 7.500ZM13 13l9-4.500"/><circle cx="28" cy="7" r="5.500"/><circle cx="28" cy="7" r="2.500"/></svg>rastro</span>
       <button type="button" class="search" id="open-search"><svg><use href="#i-search"/></svg><span>Buscar ou criar nota</span><kbd id="search-key">⌘K</kbd></button>
       <div class="segmented" role="group" aria-label="Visualização">
         <button type="button" data-view="map">Mapa</button>
         <button type="button" data-view="split" class="only-wide">Lado a lado</button>
         <button type="button" data-view="note">Nota</button>
       </div>
-      <button type="button" class="icon" id="theme" aria-label="Alternar entre claro e escuro" title="Alternar entre claro e escuro"><svg><use href="#i-sun"/></svg></button>
     </header>
 
     <aside class="tree-panel" id="tree-panel" aria-label="Acervo">
@@ -52,7 +39,7 @@
     </aside>
     <button type="button" class="scrim" id="scrim" aria-label="Fechar acervo"></button>
 
-    <main class="map-panel" id="map-panel" aria-label="Mapa">
+    <section class="map-panel" id="map-panel" aria-label="Mapa">
       <canvas id="map" tabindex="0" role="application" aria-label="Mapa das notas. Use as setas para mover, mais e menos para o zoom e zero para ver tudo. As mesmas notas estão na árvore do acervo."></canvas>
       <div class="legend" id="legend" role="group" aria-label="Legenda e camadas do mapa">
         <label><input type="checkbox" data-layer="relief" checked><svg viewBox="0 0 30 18"><path class="l-hill" d="M2 12c2-9 9-11 15-9s12 4 11 8-7 6-14 5-13 0-12-4Z"/><path class="l-contour" d="M8 10c2-5 6-5 9-4s6 2 5 4-5 2-8 2-7 1-6-2Z"/></svg><span>Volume de escrita</span></label>
@@ -71,7 +58,7 @@
         <output id="until-label" for="until"></output>
       </div>
       <p class="map-hint" id="map-hint">Arraste uma nota até outra para ligá-las.</p>
-    </main>
+    </section>
 
     <section class="note-panel" id="note-panel" aria-label="Nota"></section>
   </div>
@@ -106,5 +93,3 @@
   <div id="menu" class="menu" popover role="menu"></div>
   <ul id="suggest" class="menu suggest" role="listbox" aria-label="Notas para ligar" hidden></ul>
   <div id="toast" class="toast" role="status" hidden><span></span><button type="button" class="plain">Desfazer</button></div>
-</body>
-</html>

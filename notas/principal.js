@@ -5,13 +5,19 @@ import { createMap, dayLabel } from './mapa.js';
 import { escapeHTML, highlightSource, openTasks, plainText, renderMarkdown, toggleTask } from './markdown.js';
 import { buildIndex, fold, folderOf, isDay, layout, nameOf, resolver } from './vetores.js';
 
-const $ = (selector) => document.querySelector(selector);
+import markup from './painel.html?raw';
+import css from './estilo.css?inline';
+
+const host = document.getElementById('notes-view');
+const root = host.attachShadow({ mode: 'open' });
+root.innerHTML = `<style>${css}</style>${markup}`;
+const $ = (selector) => root.querySelector(selector);
 const storage = await (isTauri() ? import('./pasta.js') : import('./exemplo.js'));
 const COLLAPSED = 'rastro.notas.recolhidas';
 const app = $('#app');
 const tree = $('#tree');
 const panel = $('#note-panel');
-const narrow = matchMedia('(max-width: 760px)');
+const narrow = () => host.clientWidth <= 760;
 const weekday = new Intl.DateTimeFormat('pt-BR', { weekday: 'short' });
 const longDate = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
 
@@ -54,7 +60,7 @@ function keepBoth(mine) {
   }
   void vault.persist();
   // Quem está digitando continua na cópia, no mesmo ponto.
-  const caret = document.activeElement.matches('.source textarea') ? document.activeElement.selectionStart : null;
+  const caret = root.activeElement?.matches('.source textarea') ? root.activeElement?.selectionStart : null;
   refresh();
   if (open && caret !== null) {
     const field = panel.querySelector('.source textarea');
@@ -270,7 +276,7 @@ function allFolders() {
   return [...all].sort((a, b) => a.localeCompare(b, 'pt-BR'));
 }
 
-function renderTree(focusKey = document.activeElement.closest('#tree [role=treeitem]')?.dataset.key) {
+function renderTree(focusKey = root.activeElement?.closest('#tree [role=treeitem]')?.dataset.key) {
   const known = allFolders();
   const branch = (folder, depth) => {
     const children = known.filter((path) => folderOf(path) === folder).map((path) => {
@@ -431,7 +437,7 @@ $('#menu').addEventListener('keydown', (event) => {
   if (!step) return;
   event.preventDefault();
   const buttons = [...event.currentTarget.children];
-  buttons.at((buttons.indexOf(document.activeElement) + step) % buttons.length).focus();
+  buttons.at((buttons.indexOf(root.activeElement) + step) % buttons.length).focus();
 });
 
 function itemMenu(item, anchor) {
@@ -475,7 +481,7 @@ function openNote(id, { keepMode = false } = {}) {
   openId = id;
   showingTasks = false;
   expandTo(folderOf(find(id).path));
-  if (narrow.matches || app.dataset.view === 'map') setView(narrow.matches ? 'note' : 'split');
+  if (narrow() || app.dataset.view === 'map') setView(narrow() ? 'note' : 'split');
   renderTree();
   tree.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' });
   renderNote();
@@ -818,9 +824,9 @@ $('#search-key').textContent = shortcut('K');
 
 function setView(view) {
   app.dataset.view = view;
-  document.querySelectorAll('.bar .segmented button').forEach((button) => button.setAttribute('aria-pressed', button.dataset.view === view || (narrow.matches && view === 'split' && button.dataset.view === 'map')));
+  root.querySelectorAll('.bar .segmented button').forEach((button) => button.setAttribute('aria-pressed', button.dataset.view === view || (narrow() && view === 'split' && button.dataset.view === 'map')));
 }
-document.querySelector('.bar .segmented').addEventListener('click', (event) => { if (event.target.dataset.view) setView(event.target.dataset.view); });
+root.querySelector('.bar .segmented').addEventListener('click', (event) => { if (event.target.dataset.view) setView(event.target.dataset.view); });
 
 function closeTree() { app.classList.remove('is-tree-open'); $('#toggle-tree').setAttribute('aria-expanded', 'false'); }
 $('#toggle-tree').addEventListener('click', () => $('#toggle-tree').setAttribute('aria-expanded', app.classList.toggle('is-tree-open')));
@@ -834,7 +840,7 @@ $('#zoom-fit').addEventListener('click', () => map.fit());
 
 $('#open-tasks').addEventListener('click', () => {
   showingTasks = true;
-  if (narrow.matches || app.dataset.view === 'map') setView(narrow.matches ? 'note' : 'split');
+  if (narrow() || app.dataset.view === 'map') setView(narrow() ? 'note' : 'split');
   renderTree();
   renderNote();
   map.select(null);
@@ -849,7 +855,7 @@ $('#vault-menu').addEventListener('click', (event) => showMenu(event.currentTarg
 for (const input of [$('#import-files'), $('#import-folder')]) input.addEventListener('change', async () => { await importFiles(input.files); input.value = ''; });
 $('#open-search').addEventListener('click', () => openSearch());
 
-document.addEventListener('keydown', (event) => {
+root.addEventListener('keydown', (event) => {
   if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
   const key = event.key.toLowerCase();
   if (key === 'k') { if (!$('#search').open) openSearch(); } else if (key === 'e') setWriting(!writing);
@@ -857,13 +863,7 @@ document.addEventListener('keydown', (event) => {
   event.preventDefault();
 });
 
-function setTheme(theme) { document.documentElement.dataset.theme = theme; map.refresh(); }
-setTheme(localStorage.getItem('rastro.notas.tema') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
-$('#theme').addEventListener('click', () => {
-  const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-  localStorage.setItem('rastro.notas.tema', theme);
-  setTheme(theme);
-});
+new ResizeObserver(() => setView(app.dataset.view)).observe(host);
 
 /* Abrir, acompanhar e fechar a pasta */
 
@@ -910,7 +910,9 @@ $('#retry-save').addEventListener('click', () => void vault.persist());
 
 window.addEventListener('blur', () => { if (app.dataset.open) { clearTimeout(saving); void vault.persist(); } });
 // Ao voltar, traz o que outro editor mudou na pasta.
-window.addEventListener('focus', async () => {
+window.addEventListener('focus', reload);
+async function reload() {
+  if (host.hidden) return;
   if (!app.dataset.open || storage.isSample) return;
   const text = find(openId)?.text;
   const path = find(openId)?.path;
@@ -922,18 +924,29 @@ window.addEventListener('focus', async () => {
   if (!field || find(openId)?.path !== path || (find(openId).text !== text && find(openId).text !== field.value)) renderNote();
   else panel.querySelector('#connections').innerHTML = connections(find(openId));
   map.select(showingTasks ? null : openId);
-});
+}
 
-storage.onClose(async () => {
+new MutationObserver(() => {
+  if (host.hidden) {
+    closeTree();
+    if (app.dataset.open) void vault.persist();
+  } else {
+    map.refresh();
+    void reload();
+  }
+}).observe(host, { attributes: true, attributeFilter: ['hidden'] });
+
+export async function mayClose(reveal) {
   clearTimeout(saving);
   const failure = app.dataset.open && await vault.settle();
   if (!failure) return true;
+  await reveal();
   const dialog = $('#unsaved');
   $('#unsaved-reason').textContent = failure.message;
   dialog.returnValue = '';
   if (!dialog.open) dialog.showModal();
   return new Promise((resolve) => dialog.addEventListener('close', () => resolve(dialog.returnValue === 'close'), { once: true }));
-});
+}
 
 setView('split');
 void show(storage.load());

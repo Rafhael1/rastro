@@ -49,6 +49,6 @@ export default defineConfig(({ mode }) => mode === 'web' ? {
   clearScreen: false,
   build: {
     target: 'safari17',
-    rollupOptions: { input: { main: 'index.html', capture: 'capture.html', notes: 'notas.html' } },
+    rollupOptions: { input: { main: 'index.html', capture: 'capture.html' } },
   },
 });
