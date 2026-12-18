@@ -51,6 +51,13 @@ pub enum Operation {
     Folder {
         path: String,
     },
+    Remove {
+        path: String,
+        previous: String,
+    },
+    Rmdir {
+        path: String,
+    },
     Trash {
         path: String,
     },
@@ -234,6 +241,23 @@ fn apply(root: &Path, operation: Operation) -> Result<Option<String>, VaultError
         }
         Operation::Folder { path } => fs::create_dir_all(locate(root, &path)?)
             .map_err(|_| fail(format!("Não foi possível criar a pasta “{path}”.")))?,
+        Operation::Remove { path, previous } => {
+            let source = locate_note(root, &path)?;
+            if fs::read(source).ok().as_deref() != Some(previous.as_bytes()) {
+                return Err(conflict(&path));
+            }
+            return apply(root, Operation::Trash { path });
+        }
+        Operation::Rmdir { path } => {
+            if let Err(error) = fs::remove_dir(locate(root, &path)?) {
+                if !matches!(
+                    error.kind(),
+                    ErrorKind::DirectoryNotEmpty | ErrorKind::NotFound
+                ) {
+                    return Err(fail("Não foi possível remover a pasta vazia."));
+                }
+            }
+        }
         Operation::Trash { path } => {
             let source = locate(root, &path)?;
             let mut token = now_millis();
@@ -566,5 +590,37 @@ mod tests {
         database.save_vault_path(Path::new("/a")).unwrap();
         database.save_vault_path(Path::new("/b")).unwrap();
         assert_eq!(database.vault_path().unwrap(), Some(PathBuf::from("/b")));
+    }
+
+    #[test]
+    fn removes_unchanged_notes_and_empty_folders() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        fs::create_dir_all(root.join("pasta/sub")).unwrap();
+        fs::write(root.join("pasta/sub/nota.md"), "original").unwrap();
+
+        let conflict = run(
+            root,
+            json!({"kind": "remove", "path": "pasta/sub/nota.md", "previous": "outro"}),
+        )
+        .unwrap_err();
+        assert!(conflict.conflict);
+        assert!(root.join("pasta/sub/nota.md").exists());
+
+        let token = run(
+            root,
+            json!({"kind": "remove", "path": "pasta/sub/nota.md", "previous": "original"}),
+        )
+        .unwrap();
+        assert!(token.is_some());
+        assert!(!root.join("pasta/sub/nota.md").exists());
+
+        run(root, json!({"kind": "rmdir", "path": "pasta"})).unwrap();
+        assert!(root.join("pasta").exists());
+        run(root, json!({"kind": "rmdir", "path": "pasta/sub"})).unwrap();
+        assert!(!root.join("pasta/sub").exists());
+        run(root, json!({"kind": "rmdir", "path": "pasta"})).unwrap();
+        assert!(!root.join("pasta").exists());
+        run(root, json!({"kind": "rmdir", "path": "inexistente"})).unwrap();
     }
 }

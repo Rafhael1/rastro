@@ -1,3 +1,4 @@
+import { disableNotesSync, enableNotesSync, syncNotes } from './notes-sync';
 import { getSyncStatus, leaveSync, onWindowFocus, synchronize, type SyncStatus } from './desktop';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -11,7 +12,8 @@ const summary = $('sync-summary');
 const status = $('sync-status');
 const removeCloud = $<HTMLButtonElement>('delete-cloud-data');
 const rotate = $<HTMLButtonElement>('rotate-sync-key');
-const buttons = [...panel.querySelectorAll<HTMLButtonElement>('button'), keyInput];
+const notes = $<HTMLInputElement>('sync-notes');
+const buttons = [...panel.querySelectorAll<HTMLButtonElement>('button'), keyInput, notes];
 /** Waits after a save so typing produces one sync, not one per pause. */
 const afterSaveDelay = 30_000;
 
@@ -51,9 +53,13 @@ async function perform(message: string, action: () => Promise<SyncStatus>, done 
   buttons.forEach((button) => (button.disabled = true));
   showStatus(message, 'busy');
   try {
-    render(await action());
-    showStatus(done);
+    const next = await action();
+    render(next);
+    if (!next.key) disableNotesSync();
+    const conflicts = next.key && await syncNotes(next.key);
+    showStatus(conflicts ? 'Notas sincronizadas. As edições simultâneas foram preservadas em notas com “conflito” no nome.' : done);
   } catch (error) {
+    render(await getSyncStatus());
     showStatus(error instanceof Error ? error.message : 'Não foi possível concluir a ação.', 'error');
   } finally {
     busy = false;
@@ -81,8 +87,25 @@ $('join-sync-form').addEventListener('submit', (event) => {
   });
 });
 
+notes.addEventListener('change', () => {
+  if (!notes.checked) {
+    disableNotesSync();
+    showStatus('Sincronização de Notas desativada neste dispositivo.');
+    return;
+  }
+  void perform('Sincronizando notas…', async () => {
+    try {
+      await enableNotesSync();
+    } catch (error) {
+      disableNotesSync();
+      throw error;
+    }
+    return synchronize();
+  }, 'Notas sincronizadas.');
+});
+
 $('sync-now').addEventListener('click', () => {
-  void perform('Sincronizando…', () => synchronize(), 'Diário sincronizado.');
+  void perform('Sincronizando…', () => synchronize(), 'Sincronização concluída.');
 });
 
 $('copy-sync-key').addEventListener('click', async () => {

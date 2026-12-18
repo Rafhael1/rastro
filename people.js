@@ -1,5 +1,5 @@
 import {
-  $, classificationKey, classificationOptions, days, escapeHTML, icon, isPending, newTask, setNavigation, shiftDate,
+  $, classificationKey, classificationOptions, days, escapeHTML, findNote, icon, isPending, newTask, setNavigation, shiftDate,
   shortDate, showToast, showWorkspace, statusLabels, taskClassification, today, updateDiary,
 } from './app.js';
 import { mentionsPerson, prepareOneOnOne } from './intelligence.js';
@@ -57,10 +57,14 @@ function renderPeople() {
   $('prepare-one-on-one').disabled = !people.length;
   filter.disabled = !people.length;
   if (!people.length) {
+    $('open-person-note').hidden = true;
     $('person-summary').innerHTML = '<p class="empty-tasks">Indique a pessoa relacionada em uma tarefa para acompanhar o que você deve a ela e o que aguarda dela.</p>';
     return;
   }
   const person = people.find((name) => classificationKey(name) === filter.value);
+  const personNote = person && findNote(person);
+  $('open-person-note').hidden = !personNote;
+  if (personNote) $('open-person-note').dataset.openNote = personNote.name;
   const own = entries.filter(({ task }) => classificationKey(task.person) === filter.value);
   const since = shiftDate(today, -30);
   $('person-summary').innerHTML = [
@@ -127,4 +131,7 @@ $('decision-list').addEventListener('click', (event) => {
 });
 document.addEventListener('rastro:change', () => {
   if (!$('people-view').hidden) renderView();
+});
+document.addEventListener('rastro:notes-catalog', () => {
+  if (!$('people-view').hidden) renderPeople();
 });

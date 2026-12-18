@@ -80,10 +80,10 @@ export function parseKey(key: string) {
 export type Keys = { vaultId: string; authToken: string; encryption: Uint8Array };
 
 /** HKDF-SHA256 com o sal `rastro-sync-v1`: identificador do cofre, token e chave de cifra. */
-export async function deriveKeys(key: string): Promise<Keys> {
+export async function deriveKeys(key: string, salt = 'rastro-sync-v1'): Promise<Keys> {
   const secret = await crypto.subtle.importKey('raw', parseKey(key), 'HKDF', false, ['deriveBits']);
   const expand = async (info: string, bytes: number) => new Uint8Array(await crypto.subtle.deriveBits(
-    { name: 'HKDF', hash: 'SHA-256', salt: utf8.encode('rastro-sync-v1'), info: utf8.encode(info) }, secret, bytes * 8));
+    { name: 'HKDF', hash: 'SHA-256', salt: utf8.encode(salt), info: utf8.encode(info) }, secret, bytes * 8));
   const [vault, auth, encryption] = await Promise.all([expand('vault', 16), expand('auth', 32), expand('encrypt', 32)]);
   return { vaultId: hex(vault), authToken: hex(auth), encryption };
 }

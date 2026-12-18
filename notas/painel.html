@@ -1,5 +1,6 @@
   <svg class="symbols" aria-hidden="true">
     <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-vault" viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5Z"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
     <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6h6l2 2.5h10V19H3ZM12 11v5M9.500 13.500h5"/></symbol>
     <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></symbol>
@@ -13,8 +14,8 @@
 
   <div class="app" id="app" data-view="split">
     <header class="bar">
-      <button type="button" class="icon only-narrow" id="toggle-tree" aria-label="Abrir acervo" aria-expanded="false" aria-controls="tree-panel"><svg><use href="#i-menu"/></svg></button>
-      <button type="button" class="search" id="open-search"><svg><use href="#i-search"/></svg><span>Buscar ou criar nota</span><kbd id="search-key">⌘K</kbd></button>
+      <button type="button" class="drawer-toggle only-narrow" id="toggle-tree" aria-label="Abrir acervo" aria-expanded="false" aria-controls="tree-panel"><svg><use href="#i-vault"/></svg><span>Acervo</span></button>
+      <button type="button" class="search" id="open-search"><svg><use href="#i-search"/></svg><span>Buscar dia ou nota</span><kbd id="search-key">⌘K</kbd></button>
       <div class="segmented" role="group" aria-label="Visualização">
         <button type="button" data-view="map">Mapa</button>
         <button type="button" data-view="split" class="only-wide">Lado a lado</button>
@@ -41,6 +42,16 @@
 
     <section class="map-panel" id="map-panel" aria-label="Mapa">
       <canvas id="map" tabindex="0" role="application" aria-label="Mapa das notas. Use as setas para mover, mais e menos para o zoom e zero para ver tudo. As mesmas notas estão na árvore do acervo."></canvas>
+      <div class="map-empty" id="map-empty" hidden>
+        <div>
+          <h2>Seu acervo está vazio</h2>
+          <p>Crie uma nota ou importe arquivos Markdown para começar.</p>
+          <div class="map-empty-actions">
+            <button type="button" class="primary" id="empty-new-note">Nova nota</button>
+            <button type="button" class="plain" id="empty-import">Importar arquivos .md</button>
+          </div>
+        </div>
+      </div>
       <div class="legend" id="legend" role="group" aria-label="Legenda e camadas do mapa">
         <label><input type="checkbox" data-layer="relief" checked><svg viewBox="0 0 30 18"><path class="l-hill" d="M2 12c2-9 9-11 15-9s12 4 11 8-7 6-14 5-13 0-12-4Z"/><path class="l-contour" d="M8 10c2-5 6-5 9-4s6 2 5 4-5 2-8 2-7 1-6-2Z"/></svg><span>Volume de escrita</span></label>
         <label><input type="checkbox" data-layer="links" checked><svg viewBox="0 0 30 18"><path class="l-link" d="M9 9h12"/><circle class="l-node" cx="5" cy="9" r="3.500"/><circle class="l-node" cx="25" cy="9" r="3.500"/></svg><span>Ligação</span></label>
@@ -63,7 +74,7 @@
     <section class="note-panel" id="note-panel" aria-label="Nota"></section>
   </div>
 
-  <dialog id="search" class="search-dialog" aria-label="Buscar ou criar nota">
+  <dialog id="search" class="search-dialog" aria-label="Buscar dia ou nota">
     <input type="text" id="query" role="combobox" aria-expanded="true" aria-controls="results" autocomplete="off" spellcheck="false" placeholder="Nome, assunto ou trecho">
     <ul id="results" role="listbox" aria-label="Resultados"></ul>
   </dialog>

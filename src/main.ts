@@ -1,7 +1,7 @@
 import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
 import '@fontsource-variable/literata/opsz.css';
 import '../styles.css';
-import { enableNotes } from './notes';
+import { enableNotes, startNotes } from './notes';
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { startDiary } from '../app.js';
 import { applyCapture } from '../intelligence.js';
@@ -13,6 +13,7 @@ import { startSync } from './sync';
 import { startUpdates } from './updates';
 
 void startDiary().then(() => {
+  void startNotes();
   startNotifications();
   void startUpdates();
   void startSync();

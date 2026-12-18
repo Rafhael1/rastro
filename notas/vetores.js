@@ -20,7 +20,8 @@ function keyOf(word) {
 
 export const nameOf = (path) => path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/i, '');
 export const folderOf = (path) => path.slice(0, Math.max(0, path.lastIndexOf('/')));
-export const isDay = (note) => /^\d{4}-\d{2}-\d{2}$/.test(nameOf(note.path));
+export const isDateName = (path) => /^\d{4}-\d{2}-\d{2}$/.test(nameOf(path));
+export const isDay = (note) => Boolean(note?.diary);
 export const fold = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 function vectorize(notes) {

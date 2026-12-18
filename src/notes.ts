@@ -1,11 +1,24 @@
-import { setNavigation, showWorkspace } from '../app.js';
+import { connectNotes, setNavigation, showWorkspace } from '../app.js';
 
 let editor: Promise<typeof import('../notas/principal.js')> | undefined;
+
+function loadEditor() {
+  return editor ??= import('../notas/principal.js').then((mod) => {
+    connectNotes({
+      suggest: mod.suggestVaultNotes,
+      find: mod.findVaultNote,
+      openOrCreate: mod.openOrCreateVaultNote,
+      openById: mod.openVaultNoteById,
+      search: mod.searchVaultNotes,
+    });
+    return mod;
+  });
+}
 
 function openNotes() {
   setNavigation(false);
   showWorkspace('notes');
-  editor ??= import('../notas/principal.js');
+  void loadEditor();
 }
 
 export function enableNotes() {
@@ -14,6 +27,18 @@ export function enableNotes() {
   button.onclick = openNotes;
 }
 
+export async function startNotes() {
+  await loadEditor();
+}
+
 export async function mayCloseNotes() {
   return !editor || (await editor).mayClose(openNotes);
+}
+
+export async function flushNotes() {
+  if (editor) await (await editor).flushNotes();
+}
+
+export async function refreshNotes() {
+  if (editor) await (await editor).reload();
 }

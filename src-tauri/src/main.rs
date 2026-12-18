@@ -70,6 +70,7 @@ fn main() {
             sync::enable_sync,
             sync::join_sync,
             sync::sync_now,
+            sync::notes::sync_notes,
             sync::rotate_sync_key,
             sync::disconnect_sync,
             sync::delete_cloud_data,
