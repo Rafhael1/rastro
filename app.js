@@ -195,6 +195,59 @@ function taskClassification({ project, category: subject }) {
     + (subject ? `<span class="task-subject" data-tone="${tone}"><span class="sr-only">Assunto </span>${escapeHTML(subject)}</span>` : '');
 }
 
+let notesBridge = null;
+function findNote(name) {
+  return notesBridge?.find(name) ?? null;
+}
+
+function connectNotes(bridge) {
+  notesBridge = bridge;
+  $('search-title').textContent = 'Buscar';
+  $('search-query').placeholder = 'Nota, anotação, tarefa, pessoa ou decisão';
+  $('search-query').setAttribute('aria-label', 'Buscar dia ou nota');
+  renderDiaryNoteLinks();
+  renderTasks();
+  if (!$('projects-view').hidden) renderProjects();
+}
+
+function diaryLinkTargets(text = '') {
+  const seen = new Set();
+  const targets = [];
+  for (const match of text.matchAll(/\[\[([^\]|#\n]+)(?:[|#][^\]\n]*)?\]\]/g)) {
+    const clean = match[1].trim();
+    const key = clean.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    if (clean && !seen.has(key)) { seen.add(key); targets.push(clean); }
+  }
+  return targets;
+}
+
+function renderDiaryNoteLinks() {
+  const bar = $('diary-note-links');
+  if (!bar) return;
+  const targets = notesBridge ? diaryLinkTargets(activeDay().notes) : [];
+  bar.hidden = !targets.length;
+  if (!targets.length) { bar.innerHTML = ''; return; }
+  bar.innerHTML = '<span class="diary-links-label">Ligações</span>' + targets.map((target) => {
+    const found = notesBridge.find(target);
+    const label = found ? found.name : target;
+    return `<button type="button" class="source-chip${found ? '' : ' is-missing-note'}" data-open-note="${escapeHTML(target)}" title="${found ? 'Abrir nota em Notas' : 'Criar nota em Notas'}">${icon('notebook')} ${escapeHTML(label)}</button>`;
+  }).join('');
+}
+
+function taskNoteChips(task) {
+  if (!notesBridge) return '';
+  const matches = [];
+  for (const value of [task.person, task.project]) {
+    const found = value && notesBridge.find(value);
+    if (found && !matches.some((item) => item.id === found.id)) matches.push(found);
+  }
+  if (!matches.length) return '';
+  if (matches.length === 1) {
+    return `<button type="button" class="source-chip" data-open-note="${escapeHTML(matches[0].name)}">${icon('notebook')} Abrir nota</button>`;
+  }
+  return matches.map((item) => `<button type="button" class="source-chip" data-open-note="${escapeHTML(item.name)}">${icon('notebook')} Nota: ${escapeHTML(item.name)}</button>`).join('');
+}
+
 function renderTasks() {
   const { tasks } = activeDay();
   const done = tasks.filter((task) => task.status === 'done').length;
@@ -221,6 +274,7 @@ function renderTasks() {
             ${isPending({ status }) && reviewOn ? `<span>${status === 'waiting' ? 'Cobrar' : 'Retomar'} em ${shortDate(reviewOn)}</span>` : ''}
             ${status === 'moved' ? `<span>Reprogramada para ${shortDate(movedTo)}</span>` : ''}
             ${attachments?.length ? `<button type="button" class="attachment-count" data-action="attachments" aria-label="Anexos de ${safeTitle}">${icon('paperclip')} ${attachments.length} ${attachments.length === 1 ? 'anexo' : 'anexos'}</button>` : ''}
+            ${taskNoteChips(task)}
           </div>
           ${status === 'blocked' ? blockerReason
             ? `<span class="blocker-note">${escapeHTML(blockerReason)}</span>`
@@ -256,11 +310,29 @@ function renderProjects() {
     days[date].tasks.filter((task) => task.project || task.category).map((task) => ({ date, task })));
   const projectFilter = $('project-filter');
   const subjectFilter = $('subject-filter');
-  setClassificationFilter(projectFilter, classificationOptions(entries.map(({ task }) => task), 'project'), 'Todos os projetos');
+  const projectOptions = classificationOptions(entries.map(({ task }) => task), 'project');
+  setClassificationFilter(projectFilter, projectOptions, 'Todos os projetos');
   const projectEntries = entries.filter(({ task }) => !projectFilter.value || classificationKey(task.project) === projectFilter.value);
   setClassificationFilter(subjectFilter, classificationOptions(projectEntries.map(({ task }) => task), 'category'), 'Todos os assuntos');
   const results = projectEntries.filter(({ task }) => !subjectFilter.value || classificationKey(task.category) === subjectFilter.value);
   $('project-task-count').textContent = `${results.length} ${results.length === 1 ? 'tarefa' : 'tarefas'}`;
+  const selectedProject = projectFilter.value && projectOptions.find((name) => classificationKey(name) === projectFilter.value);
+  const projectNote = selectedProject && findNote(selectedProject);
+  const openProjectBtn = $('open-project-note');
+  if (openProjectBtn) {
+    openProjectBtn.hidden = !projectNote;
+    if (projectNote) openProjectBtn.dataset.openNote = projectNote.name;
+  }
+  const projectLinks = $('project-note-links');
+  if (projectLinks) {
+    const linkedProjects = !projectFilter.value && notesBridge
+      ? projectOptions.map((name) => findNote(name)).filter((found, idx, arr) => found && arr.findIndex((x) => x.id === found.id) === idx)
+      : [];
+    projectLinks.hidden = !linkedProjects.length;
+    projectLinks.innerHTML = linkedProjects.length
+      ? '<span class="diary-links-label">Notas de projetos</span>' + linkedProjects.map((found) => `<button type="button" class="source-chip" data-open-note="${escapeHTML(found.name)}">${icon('notebook')} ${escapeHTML(found.name)}</button>`).join('')
+      : '';
+  }
   $('project-task-list').innerHTML = results.map(({ date, task }) => `
     <li>
       <button class="project-task-link" type="button" data-date="${escapeHTML(date)}" data-task-id="${escapeHTML(task.id)}">
@@ -481,6 +553,7 @@ function renderNotes() {
     renderRecent();
   });
   renderWordCount();
+  renderDiaryNoteLinks();
 }
 
 function renderDay() {
@@ -648,11 +721,100 @@ palettePicker.addEventListener('change', () => {
   }
 });
 
+let diarySuggestion = null;
+let diaryMirror = null;
+
+function positionDiarySuggest(field, list) {
+  if (!diaryMirror) {
+    diaryMirror = document.createElement('div');
+    diaryMirror.setAttribute('aria-hidden', 'true');
+    diaryMirror.style.cssText = 'position:absolute;inset:0 auto auto 0;visibility:hidden;pointer-events:none;white-space:pre-wrap;overflow-wrap:break-word;';
+    field.parentElement.append(diaryMirror);
+  }
+  const computed = getComputedStyle(field);
+  for (const prop of ['font', 'lineHeight', 'padding', 'letterSpacing', 'wordSpacing', 'boxSizing']) diaryMirror.style[prop] = computed[prop];
+  diaryMirror.style.width = field.clientWidth + 'px';
+  diaryMirror.textContent = field.value.slice(0, field.selectionStart);
+  const marker = document.createElement('span');
+  marker.textContent = '\u200b';
+  diaryMirror.append(marker);
+  const maxLeft = Math.max(8, field.clientWidth - list.offsetWidth - 8);
+  const left = Math.max(8, Math.min(marker.offsetLeft, maxLeft));
+  const rawTop = marker.offsetTop - field.scrollTop + 28;
+  const top = Math.max(8, Math.min(rawTop, field.clientHeight - 12));
+  list.style.left = left + 'px';
+  list.style.top = top + 'px';
+}
+
+function updateDiarySuggest() {
+  const list = $('diary-note-suggest');
+  const field = $('notes');
+  if (!list || !notesBridge) return;
+  const before = field.value.slice(0, field.selectionStart);
+  const match = before.match(/\[\[([^\]\n[]*)$/);
+  const options = match && notesBridge.suggest(match[1]);
+  list.hidden = !options?.length;
+  if (list.hidden) { diarySuggestion = null; return; }
+  diarySuggestion = { options, at: 0, typed: match[1].length };
+  list.innerHTML = options.map((item, i) => `<li role="option" aria-selected="${!i}" data-at="${i}"><span>${escapeHTML(item.name)}</span>${item.folder ? `<small>${escapeHTML(item.folder)}</small>` : ''}</li>`).join('');
+  positionDiarySuggest(field, list);
+}
+
+function acceptDiarySuggest() {
+  if (!diarySuggestion) return;
+  const field = $('notes');
+  const { options, at, typed } = diarySuggestion;
+  const end = field.selectionStart;
+  const closed = field.value.startsWith(']]', end) ? 2 : 0;
+  field.setSelectionRange(end - typed, end + closed);
+  $('diary-note-suggest').hidden = true;
+  diarySuggestion = null;
+  insertNote(options[at].linkText + ']]');
+}
+
+function handleDiarySuggestKey(event) {
+  const list = $('diary-note-suggest');
+  if (!list || list.hidden || !diarySuggestion) return false;
+  const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+  if (step) {
+    diarySuggestion.at = (diarySuggestion.at + step + diarySuggestion.options.length) % diarySuggestion.options.length;
+    [...list.children].forEach((item, i) => item.setAttribute('aria-selected', String(i === diarySuggestion.at)));
+  } else if (event.key === 'Enter' || event.key === 'Tab') {
+    acceptDiarySuggest();
+  } else if (event.key === 'Escape') {
+    list.hidden = true;
+    diarySuggestion = null;
+  } else {
+    return false;
+  }
+  event.preventDefault();
+  return true;
+}
+
+$('diary-note-suggest')?.addEventListener('pointerdown', (event) => {
+  event.preventDefault();
+  const item = event.target.closest('[data-at]');
+  if (item && diarySuggestion) {
+    diarySuggestion.at = Number(item.dataset.at);
+    acceptDiarySuggest();
+  }
+});
+
+$('notes').addEventListener('blur', () => {
+  setTimeout(() => {
+    const list = $('diary-note-suggest');
+    if (list) list.hidden = true;
+    diarySuggestion = null;
+  }, 150);
+});
+
 $('notes').addEventListener('input', () => {
   activeDay().notes = $('notes').value;
   persist();
   renderWordCount();
   renderRecent();
+  renderDiaryNoteLinks();
+  updateDiarySuggest();
   document.dispatchEvent(new Event('rastro:notes'));
 });
 
@@ -672,6 +834,7 @@ $('expand-notes').addEventListener('click', () => {
 });
 
 $('notes').addEventListener('keydown', (event) => {
+  if (handleDiarySuggestKey(event)) return;
   const field = event.currentTarget;
   if (event.key !== 'Enter' || event.isComposing || event.shiftKey || event.metaKey || event.ctrlKey ||
       event.altKey || field.selectionStart !== field.selectionEnd) return;
@@ -955,8 +1118,15 @@ $('previous-day').addEventListener('click', () => navigate(shiftDate(activeDate,
 $('next-day').addEventListener('click', () => navigate(shiftDate(activeDate, 1)));
 $('go-tomorrow').addEventListener('click', () => navigate(shiftDate(activeDate, 1)));
 function searchDiary() {
-  const query = titleKey($('search-query').value);
+  const raw = $('search-query').value;
+  const query = titleKey(raw);
   const results = [];
+  if (notesBridge && raw.trim()) {
+    for (const note of notesBridge.search(raw)) {
+      const kind = note.folder ? `Nota · ${note.folder}` : 'Nota';
+      results.push(`<button class="project-task-link" type="button" data-open-note-id="${escapeHTML(note.id)}"><span class="task-copy"><span class="task-name">${escapeHTML(note.name)}</span>${note.excerpt ? `<span class="task-meta"><span>${escapeHTML(note.excerpt)}</span></span>` : ''}</span><time>${escapeHTML(kind)}</time></button>`);
+    }
+  }
   for (const key of Object.keys(days).sort().reverse()) {
     const day = days[key];
     const rows = day.tasks.filter((task) => task.status !== 'moved' && (query || isPending(task)))
@@ -966,10 +1136,21 @@ function searchDiary() {
     }
     for (const { id, text } of rows) {
       if (!titleKey(text).includes(query)) continue;
-      results.push(`<button class="project-task-link" type="button" data-date="${key}" ${id ? `data-task-id="${escapeHTML(id)}"` : ''}><span class="task-copy">${escapeHTML(text)}</span><time>${shortDate(key)}</time></button>`);
+      const label = notesBridge ? `${id ? 'Tarefa' : 'Diário'} · ${shortDate(key)}` : shortDate(key);
+      results.push(`<button class="project-task-link" type="button" data-date="${key}" ${id ? `data-task-id="${escapeHTML(id)}"` : ''}><span class="task-copy">${escapeHTML(text)}</span><time>${escapeHTML(label)}</time></button>`);
     }
   }
-  $('search-results').innerHTML = (query ? '' : '<h3>Pendências de todos os dias</h3>') + (results.join('') || '<p>Nenhum resultado.</p>');
+  let recentNotes = '';
+  if (notesBridge && !raw.trim()) {
+    const recent = notesBridge.search('');
+    if (recent.length) {
+      recentNotes = '<h3>Notas recentes</h3>' + recent.map((note) => {
+        const kind = note.folder ? `Nota · ${note.folder}` : 'Nota';
+        return `<button class="project-task-link" type="button" data-open-note-id="${escapeHTML(note.id)}"><span class="task-copy"><span class="task-name">${escapeHTML(note.name)}</span>${note.excerpt ? `<span class="task-meta"><span>${escapeHTML(note.excerpt)}</span></span>` : ''}</span><time>${escapeHTML(kind)}</time></button>`;
+      }).join('');
+    }
+  }
+  $('search-results').innerHTML = (query ? '' : '<h3>Pendências de todos os dias</h3>') + (results.join('') || '<p>Nenhum resultado.</p>') + recentNotes;
 }
 
 $('open-search').addEventListener('click', () => {
@@ -1034,7 +1215,27 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
+document.addEventListener('rastro:notes-catalog', () => {
+  renderDiaryNoteLinks();
+  renderTasks();
+  if (!$('projects-view').hidden) renderProjects();
+});
+
 document.addEventListener('click', (event) => {
+  const noteById = event.target.closest('[data-open-note-id]');
+  if (noteById) {
+    noteById.closest('dialog')?.close();
+    setNavigation(false);
+    notesBridge?.openById(noteById.dataset.openNoteId);
+    return;
+  }
+  const noteTarget = event.target.closest('[data-open-note]');
+  if (noteTarget) {
+    noteTarget.closest('dialog')?.close();
+    setNavigation(false);
+    notesBridge?.openOrCreate(noteTarget.dataset.openNote);
+    return;
+  }
   const link = event.target.closest('[data-date]');
   if (link) {
     const dialog = link.closest('dialog');
@@ -1050,7 +1251,7 @@ document.addEventListener('click', (event) => {
 });
 
 export {
-  $, activeDate, activeDay, appendNote, classificationKey, classificationOptions, dateFromKey, dateKey, dateLabel, days, escapeHTML, firstDate, icon,
-  isPending, lastDate, navigate, newId, newTask, pendingReview, scheduleReview, setNavigation, setTaskStatus, shiftDate, shortDate,
-  showToast, showWorkspace, startDiary, statusLabels, taskClassification, today, updateDiary,
+  $, activeDate, activeDay, appendNote, classificationKey, classificationOptions, connectNotes, dateFromKey, dateKey, dateLabel, days, escapeHTML,
+  findNote, firstDate, hasRecord, icon, isPending, lastDate, navigate, newId, newTask, pendingReview, scheduleReview, setNavigation, setTaskStatus,
+  shiftDate, shortDate, showToast, showWorkspace, startDiary, statusLabels, taskClassification, today, updateDiary,
 };

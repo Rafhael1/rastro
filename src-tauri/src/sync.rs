@@ -84,10 +84,17 @@ fn parse_key(key: &str) -> Result<[u8; KEY_BYTES], String> {
         .ok_or_else(|| "Chave de sincronização inválida. Confira os caracteres digitados.".into())
 }
 
+#[path = "sync_notes.rs"]
+pub mod notes;
+
 impl Keys {
     fn derive(key: &str) -> Result<Self, String> {
+        Self::with_salt(key, b"rastro-sync-v1")
+    }
+
+    fn with_salt(key: &str, salt: &[u8]) -> Result<Self, String> {
         let secret = parse_key(key)?;
-        let hkdf = Hkdf::<Sha256>::new(Some(b"rastro-sync-v1"), &secret);
+        let hkdf = Hkdf::<Sha256>::new(Some(salt), &secret);
         let mut vault = [0; 16];
         let mut auth = [0; 32];
         let mut encryption = Key::default();
@@ -872,6 +879,7 @@ async fn rotate(database: &Database, remote: &Remote) -> Result<Changes, String>
     let key = format_key(&random());
     let keys = Keys::derive(&key)?;
     remote.create(&keys).await?;
+    notes::migrate(remote, &old_key, Some(&key)).await?;
     remote.delete(&old).await?;
     database.start_account(&key).map_err(|_| STORAGE)?;
     // If this upload fails, the records stay marked and Sincronizar agora resumes it.
@@ -913,6 +921,7 @@ pub async fn delete_cloud_data(
     let (key, _) = database
         .sync_key()?
         .ok_or("Este dispositivo não está sincronizado.")?;
+    notes::migrate(sync.remote()?, &key, None).await?;
     sync.remote()?.delete(&Keys::derive(&key)?).await?;
     database.clear_account().map_err(|_| STORAGE)?;
     database.status()

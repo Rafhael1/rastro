@@ -1,8 +1,8 @@
 # Notas: arquivos .md e mapa de assuntos
 
-No desktop, **Notas**, na barra lateral, abre na área principal do Rastro e lê e grava arquivos `.md` em uma pasta escolhida por você. Pode ser uma pasta vazia ou um vault do Obsidian. Os arquivos são a fonte primária: o SQLite guarda só o caminho da pasta (tabela `vault`, migração 008).
+No desktop, **Notas**, na barra lateral, abre na área principal do Rastro e lê e grava arquivos `.md` em uma pasta escolhida por você. Pode ser uma pasta vazia ou um vault do Obsidian. Os arquivos são a fonte primária: o SQLite guarda só o caminho da pasta (tabela `vault`, migração 008). Na versão web publicada, **Notas** usa o mesmo editor, árvore e mapa com armazenamento local no IndexedDB (`rastro.notas`, em [`banco.js`](../notas/banco.js) e [`navegador.js`](../notas/navegador.js)), importação de arquivos ou pastas `.md` e opção **Baixar .md**.
 
-O diário e as notas são separados por decisão de produto: o diário, as tarefas e a sincronização ficam no SQLite e não usam essa pasta. Notas com nome `AAAA-MM-DD.md` que já estiverem na pasta aparecem como dias no percurso do mapa.
+Os dias permanecem guardados apenas no armazenamento do diário (SQLite no desktop, `localStorage` na versão web) e entram em **Notas** como uma projeção somente leitura (`Diário/AAAA-MM-DD`), sem gravar arquivos `.md` duplicados. Arquivos `AAAA-MM-DD.md` que já existirem na pasta continuam como notas normais editáveis; quando coincidem com a data de um dia do diário, a leitura do dia mostra um atalho para abrir a nota do acervo.
 
 ## Ideia
 
@@ -21,11 +21,12 @@ A linguagem visual vem das cartas de orientação, o esporte em que se percorre 
 
 ## O que dá para fazer
 
-- **Árvore:** criar, renomear, mover (arrastando ou pelo menu), excluir com desfazer, importar arquivos `.md`. Renomear ou mover atualiza os `[[links]]`.
+- **Árvore:** grupo fixo **Diário** no topo (recolhido por padrão, do dia mais recente ao mais antigo) e pastas/notas do acervo com criar, renomear, mover (arrastando ou pelo menu), excluir com desfazer e importar arquivos `.md`. Renomear ou mover atualiza os `[[links]]`.
+- **Hoje + Notas:** no editor de **Hoje**, `[[` autocompleta notas do acervo, a faixa **Ligações** lista chips para as notas citadas no dia, e tarefas cuja pessoa ou projeto tenham nota homônima exibem **Abrir nota** (também em **Pessoas e decisões** e **Projetos e assuntos**). Em **Notas**, abrir um dia mostra a leitura do registro e suas tarefas com o botão **Editar no Hoje**.
 - **Notas:** modos Ler e Escrever, autocompletar em `[[`, continuação de listas, tarefas, tabelas, código, citações, etiquetas e propriedades do Obsidian (ocultas na leitura).
-- **Mapa:** abrir notas, arrastar uma até outra para ligá-las, filtrar camadas e voltar no tempo com **Refazer percurso**.
-- **Conexões:** quem cita a nota, quem a menciona sem ligar e quem fala de algo parecido, com as palavras em comum e o botão **Ligar**.
-- **Busca (⌘K):** encontra ou cria notas e acende os resultados no mapa.
+- **Mapa:** abrir notas e dias, arrastar uma nota até outra para ligá-las, filtrar camadas e voltar no tempo com **Refazer percurso** sobre o traçado cronológico dos dias do diário.
+- **Conexões:** **Citada no diário** (dias que ligam ou mencionam a nota), **Tarefas** (tarefas do diário ligadas à pessoa ou projeto da nota, com **Abrir dia**), quem cita a nota, quem a menciona sem ligar e quem fala de algo parecido, com as palavras em comum e o botão **Ligar**.
+- **Busca unificada (⌘K e Buscar):** encontra dias do diário e notas do acervo na mesma lista, identificados por tipo, ou cria uma nota nova.
 - **Pendências:** reúne os `- [ ]` de todo o acervo.
 
 ## Gravação
@@ -40,14 +41,14 @@ A linguagem visual vem das cartas de orientação, o esporte em que se percorre 
 ## Limites
 
 - A semelhança é TF-IDF, calculada no dispositivo. Ela aproxima textos com as mesmas palavras, não com o mesmo sentido. Nada é enviado à OpenAI.
-- A pasta não passa pela sincronização do Rastro. Imagens são preservadas, mas não aparecem na nota.
+- A sincronização de Notas é opcional e precisa ser ativada em cada dispositivo com **Configurações → Sincronizar Notas neste dispositivo**, usando a mesma chave `RSTR-…` do diário. O acervo inteiro viaja cifrado em um cofre próprio (sal `rastro-notas-v1`) e em um único registro de até 16 MiB ([`mesclar.js`](../notas/mesclar.js), [`notes-sync.ts`](../src/notes-sync.ts) e [`sync_notes.rs`](../src-tauri/src/sync_notes.rs)). Exclusões também são sincronizadas; edições simultâneas preservam a versão remota no caminho original e salvam a cópia local como `Nome (conflito N).md`. Trocar a pasta no desktop desativa a sincronização de Notas até ser reativada. Imagens da pasta no desktop são preservadas localmente, mas não aparecem na nota nem entram na sincronização.
 - No Linux, editar uma nota renova a data de criação do arquivo, usada na linha do tempo. Dias do diário usam a data do nome.
 - O mapa compara todas as notas entre si. Acima de cerca de mil notas, o cálculo precisa sair da linha principal.
-- A versão web publicada e a POC não têm Notas.
+- A POC web (`node server.mjs`) não inclui Notas.
 
 ## Desenvolvimento
 
-`npm run dev:pwa` e `http://127.0.0.1:1430/?notas` abrem a interface no navegador com notas fictícias ([`exemplo.js`](../notas/exemplo.js)). `npm run test:web` cobre a fila de gravação.
+`npm run dev:pwa` abre a interface no navegador usando o armazenamento local em `rastro.notas` (vazio em um perfil novo). `npm run test:web` cobre a fila de gravação ([`acervo-aberto.test.mjs`](../notas/acervo-aberto.test.mjs)), a mesclagem de Notas ([`mesclar.test.mjs`](../notas/mesclar.test.mjs)) e o índice entre dias e notas ([`vetores.test.mjs`](../notas/vetores.test.mjs)).
 
 Para rodar o desktop sem tocar no seu diário, use outro identificador. A migração 008 impede versões anteriores do Rastro de abrir o banco:
 
@@ -58,4 +59,3 @@ npx tauri dev --config '{"identifier":"com.rafhael.rastro.teste"}'
 ## Próximos passos
 
 1. **Embeddings.** Trocar `vectorize` em [`vetores.js`](../notas/vetores.js) por vetores guardados localmente, como na fase 5b do [plano do assistente](PLANO-ASSISTENTE.md). Indexar com a OpenAI envia o texto de todas as notas e precisa partir de uma ação explícita. Um modelo local evita esse envio.
-2. **Sincronização** da pasta entre dispositivos.

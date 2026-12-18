@@ -4,7 +4,7 @@ import { isDay, nameOf, relief } from './vetores.js';
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 const shortDate = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short' });
 export const dayLabel = (iso) => shortDate.format(new Date(iso + 'T12:00')).replace(' de ', ' ').replace('.', '');
-const labelOf = (note) => isDay(note) ? dayLabel(nameOf(note.path)) : nameOf(note.path);
+const labelOf = (note) => isDay(note) ? (note.isToday ? 'Hoje' : dayLabel(nameOf(note.path))) : nameOf(note.path);
 
 export function createMap(canvas, { onOpen, onLink }) {
   const context = canvas.getContext('2d');

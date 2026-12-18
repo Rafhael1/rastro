@@ -100,7 +100,7 @@ export function status(store: LocalStore): SyncStatus {
 
 // ---------------------------------------------------------------- serviço
 
-async function send(keys: Keys | null, method: string, path: string, body?: unknown) {
+async function send(keys: Keys | null, method: string, path: string, body?: unknown, allowMissing = false) {
   if (!SERVICE_URL) throw new Error(UNAVAILABLE);
   let response: Response;
   try {
@@ -117,7 +117,7 @@ async function send(keys: Keys | null, method: string, path: string, body?: unkn
   } catch {
     throw new Error(OFFLINE);
   }
-  if (response.status === 401) throw new Error(REJECTED);
+  if (!allowMissing && response.status === 401) throw new Error(REJECTED);
   if (response.status === 429) throw new Error('Muitas chaves criadas a partir desta rede. Tente de novo em uma hora.');
   if (response.status === 413) throw new Error('O serviço recusou um registro grande demais.');
   if (response.status >= 500) throw new Error(OFFLINE);
@@ -277,6 +277,7 @@ export async function runCommand(store: LocalStore, command: SyncCommand, args?:
     const key = newKey();
     const keys = await deriveKeys(key);
     await createVault(keys);
+    await migrateNotes(key);
     await deleteVault(await currentKeys());
     startAccount(key);
     // Se este envio falhar, os registros continuam pendentes e Sincronizar agora o retoma.
@@ -287,6 +288,58 @@ export async function runCommand(store: LocalStore, command: SyncCommand, args?:
 }
 
 export async function leave(command: 'disconnect_sync' | 'delete_cloud_data') {
-  if (command === 'delete_cloud_data') await deleteVault(await currentKeys());
+  if (command === 'delete_cloud_data') {
+    await migrateNotes();
+    await deleteVault(await currentKeys());
+  }
   clearAccount();
+}
+
+// O acervo usa um cofre próprio e uma revisão para toda a árvore, inclusive renomeações.
+const notesId = '00000000000000000000000000000001';
+const retryNotes = 'As notas mudaram em outro dispositivo. Sincronize novamente.';
+const notesKeys = (key = account()!.key) => deriveKeys(key, 'rastro-notas-v1');
+
+async function hasNotes(keys: Keys) {
+  const result = await send(keys, 'GET', '', undefined, true);
+  if (result.status === 401) return false;
+  if (result.status !== 204) throw Error(OFFLINE);
+  return true;
+}
+
+export async function readCloudNotes(keys?: Keys) {
+  keys ??= await notesKeys();
+  if (!await hasNotes(keys)) return { rev: 0, value: null };
+  const response = await send(keys, 'GET', '/changes?since=0');
+  if (!response.ok) throw Error(OFFLINE);
+  const { records }: { records: RemoteRecord[] } = await response.json();
+  if (!records.length) return { rev: 0, value: null };
+  const [item] = records;
+  if (records.length !== 1 || item.id !== notesId || item.kind !== 'report' || !item.nonce || !item.payload) throw Error(retryNotes);
+  return { rev: item.rev, value: decrypt(keys, item.kind, item.id, item.nonce, item.payload) };
+}
+
+export async function writeCloudNotes(rev: number, value: Json, keys?: Keys) {
+  keys ??= await notesKeys();
+  const text = JSON.stringify(value);
+  if (new TextEncoder().encode(text).length > MAX_RECORD_BYTES) throw Error('O acervo ultrapassa 16 MiB.');
+  if (!rev && !await hasNotes(keys)) await createVault(keys);
+  const response = await send(keys, 'POST', '/push', { changes: [{
+    kind: 'report', id: notesId, baseRev: rev, deleted: false, ...encrypt(keys, 'report', notesId, text),
+  }] });
+  if (!response.ok || (await response.json()).accepted.length !== 1) throw Error(retryNotes);
+}
+
+async function migrateNotes(newKey?: string) {
+  const keys = await notesKeys();
+  if (!await hasNotes(keys)) return;
+  if (newKey) {
+    const { rev, value } = await readCloudNotes(keys);
+    if (value) {
+      await writeCloudNotes(0, value, await notesKeys(newKey));
+      const check = await send(keys, 'GET', '/changes?since=' + rev);
+      if (!check.ok || (await check.json()).cursor !== rev) throw Error(retryNotes);
+    }
+  }
+  await deleteVault(keys);
 }

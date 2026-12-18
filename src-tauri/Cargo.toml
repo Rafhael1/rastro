@@ -1,6 +1,6 @@
 [package]
 name = "rastro"
-version = "0.8.1"
+version = "0.9.0"
 authors = ["Rafhael1 <61770366+Rafhael1@users.noreply.github.com>"]
 description = "Diário de trabalho Rastro"
 edition = "2021"

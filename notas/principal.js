@@ -1,9 +1,13 @@
 import { isTauri } from '@tauri-apps/api/core';
+import {
+  days as diaryDays, hasRecord as diaryHasRecord, isPending, navigate as navigateDiary,
+  shortDate, showWorkspace, statusLabels, today as diaryToday,
+} from '../app.js';
 import { localDate } from './acervo.js';
 import { openVault } from './acervo-aberto.js';
 import { createMap, dayLabel } from './mapa.js';
 import { escapeHTML, highlightSource, openTasks, plainText, renderMarkdown, toggleTask } from './markdown.js';
-import { buildIndex, fold, folderOf, isDay, layout, nameOf, resolver } from './vetores.js';
+import { buildIndex, fold, folderOf, isDateName, isDay, layout, nameOf, resolver } from './vetores.js';
 
 import markup from './painel.html?raw';
 import css from './estilo.css?inline';
@@ -12,7 +16,7 @@ const host = document.getElementById('notes-view');
 const root = host.attachShadow({ mode: 'open' });
 root.innerHTML = `<style>${css}</style>${markup}`;
 const $ = (selector) => root.querySelector(selector);
-const storage = await (isTauri() ? import('./pasta.js') : import('./exemplo.js'));
+const storage = await (isTauri() ? import('./pasta.js') : import('./navegador.js'));
 const COLLAPSED = 'rastro.notas.recolhidas';
 const app = $('#app');
 const tree = $('#tree');
@@ -21,22 +25,55 @@ const narrow = () => host.clientWidth <= 760;
 const weekday = new Intl.DateTimeFormat('pt-BR', { weekday: 'short' });
 const longDate = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
 
-const vault = openVault(storage, {
+const vault = openVault({
+  load: storage.load,
+  async apply(operation) {
+    const result = await storage.apply(operation);
+    document.dispatchEvent(new Event('rastro:saved'));
+    return result;
+  },
+}, {
   onStatus: showStatus,
   onFailure(message) { reopen(); refresh(); toast(message); },
   onConflict: keepBoth,
 });
-const collapsed = new Set(JSON.parse(localStorage.getItem(COLLAPSED) ?? 'null') ?? (storage.isSample ? ['Decisões', 'Estudos', 'Pesquisa', 'Pessoas'] : []));
+const DIARY_GROUP = '@diario';
+const collapsed = new Set(JSON.parse(localStorage.getItem(COLLAPSED) ?? 'null') ?? [DIARY_GROUP]);
+let projected = [];
 let index = buildIndex([]);
 let openId = null;
 let showingTasks = false;
 let writing = false;
 
-const find = (id) => vault.notes.find((note) => note.id === id);
+function buildProjectedDays() {
+  return Object.keys(diaryDays).sort().reverse()
+    .filter((date) => diaryHasRecord(diaryDays[date], diaryDays[date].notes.trim()))
+    .map((date) => {
+      const day = diaryDays[date];
+      const activeTasks = day.tasks.filter((task) => task.status !== 'moved');
+      const taskLines = activeTasks.map((task) => [task.title, task.project, task.category, task.person].filter(Boolean).join(' '));
+      const decisionLines = (day.closing ?? []).filter((entry) => entry.kind === 'decision').map((entry) => entry.text);
+      return {
+        id: 'diary:' + date,
+        diary: true,
+        date,
+        isToday: date === diaryToday,
+        path: `Diário/${date}.md`,
+        created: date,
+        dayNotes: day.notes,
+        dayTasks: activeTasks,
+        text: [day.notes, ...taskLines, ...decisionLines].filter(Boolean).join('\n'),
+      };
+    });
+}
+
+const allNotes = () => [...vault.notes, ...projected];
+const find = (id) => allNotes().find((note) => note.id === id);
 const titleOf = (note) => {
   if (!isDay(note)) return nameOf(note.path);
-  const name = nameOf(note.path);
-  return `${weekday.format(new Date(name + 'T12:00')).replace('.', '')}, ${dayLabel(name)}`;
+  const name = note.date ?? nameOf(note.path);
+  const base = `${weekday.format(new Date(name + 'T12:00')).replace('.', '')}, ${dayLabel(name)}`;
+  return name === diaryToday ? `Hoje · ${base}` : base;
 };
 const inside = (folder, path) => path.startsWith(folder + '/');
 
@@ -78,11 +115,17 @@ let indexTime = 0;
 function reindex() {
   clearTimeout(typing);
   const began = performance.now();
-  index = buildIndex(vault.notes);
-  map.setData(vault.notes, index, layout(vault.notes, index, map.positions));
+  projected = buildProjectedDays();
+  const items = allNotes();
+  index = buildIndex(items);
+  map.setData(items, index, layout(items, index, map.positions));
   refreshTimeline();
   indexTime = performance.now() - began;
   $('#task-count').textContent = vault.notes.reduce((sum, note) => sum + openTasks(note.text).length, 0) || '';
+  const empty = items.length === 0;
+  $('#map-empty').hidden = !empty;
+  $('#map-hint').hidden = empty;
+  document.dispatchEvent(new Event('rastro:notes-catalog'));
 }
 
 /**
@@ -262,7 +305,7 @@ async function importFiles(list, folder = '') {
   change(`${read.length} ${read.length === 1 ? 'nota importada' : 'notas importadas'}.`, () => {
     for (const { text, path, date } of read) {
       const unique = uniquePath(path.replace(/\.markdown$/i, ''));
-      vault.notes.push({ id: crypto.randomUUID(), path: unique, text, created: isDay({ path: unique }) ? nameOf(unique) : date });
+      vault.notes.push({ id: crypto.randomUUID(), path: unique, text, created: isDateName(unique) ? nameOf(unique) : date });
     }
   });
   map.fit();
@@ -292,8 +335,13 @@ function renderTree(focusKey = root.activeElement?.closest('#tree [role=treeitem
       <div class="row is-note" style="--depth:${depth}" draggable="true" title="${escapeHTML(note.path)}"><span class="name">${escapeHTML(titleOf(note))}</span>${more(titleOf(note))}</div></li>`).join('');
   };
   const more = (name) => `<button type="button" class="row-more" tabindex="-1" aria-label="Opções de ${escapeHTML(name)}"><svg><use href="#i-more"/></svg></button>`;
+  const diaryOpen = !collapsed.has(DIARY_GROUP);
+  const diaryBranch = projected.length ? `<li role="treeitem" tabindex="-1" aria-expanded="${diaryOpen}" aria-label="Diário" data-key="d:${DIARY_GROUP}">
+    <div class="row is-folder is-diary-group" style="--depth:0"><svg class="chevron"><use href="#i-chevron"/></svg><span class="name">Diário</span></div>
+    ${diaryOpen ? `<ul role="group">${projected.map((note) => `<li role="treeitem" tabindex="-1" aria-selected="${note.id === openId && !showingTasks}" aria-label="${escapeHTML(titleOf(note))}" data-key="n:${note.id}">
+      <div class="row is-note is-diary-day" style="--depth:1" title="${escapeHTML(note.date)}"><span class="name">${escapeHTML(titleOf(note))}</span></div></li>`).join('')}</ul>` : ''}</li>` : '';
   const scroll = tree.scrollTop;
-  tree.innerHTML = branch('', 0) || '<li class="empty">O acervo está vazio. Crie uma nota ou importe uma pasta de arquivos .md.</li>';
+  tree.innerHTML = (diaryBranch + branch('', 0)) || '<li class="empty">O acervo está vazio. Crie uma nota ou importe uma pasta de arquivos .md.</li>';
   tree.scrollTop = scroll;
   const items = [...tree.querySelectorAll('[role=treeitem]')];
   const target = items.find((item) => item.dataset.key === focusKey);
@@ -303,7 +351,11 @@ function renderTree(focusKey = root.activeElement?.closest('#tree [role=treeitem
 
 const itemOf = (element) => {
   const key = element?.closest('[role=treeitem]')?.dataset.key;
-  return key && (key.startsWith('f:') ? { folder: key.slice(2) } : { note: key.slice(2) });
+  if (!key) return null;
+  if (key.startsWith('d:')) return { folder: key.slice(2), readonly: true };
+  if (key.startsWith('f:')) return { folder: key.slice(2) };
+  const noteId = key.slice(2);
+  return { note: noteId, readonly: isDay(find(noteId)) };
 };
 
 function toggleFolder(folder, key) {
@@ -316,14 +368,14 @@ tree.addEventListener('click', (event) => {
   const item = itemOf(event.target);
   if (!item || event.target.closest('input')) return;
   const more = event.target.closest('.row-more');
-  if (more) itemMenu(item, more);
-  else if (item.folder !== undefined) toggleFolder(item.folder, 'f:' + item.folder);
+  if (more && !item.readonly) itemMenu(item, more);
+  else if (item.folder !== undefined) toggleFolder(item.folder, (item.readonly ? 'd:' : 'f:') + item.folder);
   else { openNote(item.note); closeTree(); }
 });
 
 tree.addEventListener('contextmenu', (event) => {
   const item = itemOf(event.target);
-  if (!item) return;
+  if (!item || item.readonly) return;
   event.preventDefault();
   itemMenu(item, event.target.closest('.row').querySelector('.row-more'));
 });
@@ -344,6 +396,7 @@ tree.addEventListener('keydown', (event) => {
   else if (event.key === 'ArrowRight') { if (open === 'false') toggleFolder(item.folder, current.dataset.key); else if (open) focus(current.querySelector('[role=treeitem]')); }
   else if (event.key === 'ArrowLeft') { if (open === 'true') toggleFolder(item.folder, current.dataset.key); else focus(current.parentElement.closest('[role=treeitem]')); }
   else if (event.key === 'Enter' || event.key === ' ') { if (item.folder !== undefined) toggleFolder(item.folder, current.dataset.key); else openNote(item.note); }
+  else if (item.readonly) return;
   else if (event.key === 'F2') startRename(item);
   else if (event.key === 'Delete' || event.key === 'Backspace') removeItem(item);
   else if (event.key === 'ContextMenu') itemMenu(item, current.querySelector('.row-more'));
@@ -354,7 +407,11 @@ tree.addEventListener('keydown', (event) => {
 // Passar pela árvore acende no mapa a nota ou a pasta inteira.
 const markItem = (event) => {
   const item = itemOf(event.target);
-  map.mark(!item ? null : item.folder !== undefined ? new Set(vault.notes.filter((note) => inside(item.folder, note.path)).map((note) => note.id)) : new Set([item.note, ...vault.notes.filter((note) => index.linked(note.id, item.note)).map((note) => note.id)]));
+  const items = allNotes();
+  map.mark(!item ? null
+    : item.folder === DIARY_GROUP ? new Set(projected.map((note) => note.id))
+    : item.folder !== undefined ? new Set(vault.notes.filter((note) => inside(item.folder, note.path)).map((note) => note.id))
+    : new Set([item.note, ...items.filter((note) => index.linked(note.id, item.note)).map((note) => note.id)]));
 };
 tree.addEventListener('mouseover', markItem);
 tree.addEventListener('mouseleave', () => map.mark(null));
@@ -362,11 +419,18 @@ tree.addEventListener('mouseleave', () => map.mark(null));
 let dragged = null;
 const dropRow = (event) => {
   const item = itemOf(event.target);
-  const folder = !item ? '' : item.folder ?? folderOf(find(item.note).path);
-  return { folder, row: [...tree.querySelectorAll('.is-folder')].find((row) => itemOf(row).folder === folder) };
+  if (!item || item.readonly) return { folder: '', row: null };
+  const folder = item.folder ?? folderOf(find(item.note).path);
+  return { folder, row: [...tree.querySelectorAll('.is-folder:not(.is-diary-group)')].find((row) => itemOf(row).folder === folder) };
 };
 const clearDrop = () => tree.querySelector('.is-drop')?.classList.remove('is-drop');
-tree.addEventListener('dragstart', (event) => { dragged = itemOf(event.target); event.dataTransfer.setData('text/plain', event.target.textContent.trim()); event.dataTransfer.effectAllowed = 'move'; });
+tree.addEventListener('dragstart', (event) => {
+  const item = itemOf(event.target);
+  if (!item || item.readonly) { event.preventDefault(); return; }
+  dragged = item;
+  event.dataTransfer.setData('text/plain', event.target.textContent.trim());
+  event.dataTransfer.effectAllowed = 'move';
+});
 tree.addEventListener('dragover', (event) => { event.preventDefault(); clearDrop(); dropRow(event).row?.classList.add('is-drop'); });
 tree.addEventListener('dragleave', clearDrop);
 tree.addEventListener('dragend', () => { dragged = null; clearDrop(); });
@@ -446,7 +510,7 @@ function itemMenu(item, anchor) {
     ...(isFolder ? [['Nova nota aqui', () => createNote(join(item.folder, 'Sem título'), '', { title: true })], ['Nova pasta aqui', () => createFolder(item.folder)]] : []),
     ['Renomear', () => startRename(item)],
     ['Mover para…', () => askMove(item)],
-    ...(isFolder || !storage.isSample ? [] : [['Baixar .md', () => download(find(item.note))]]),
+    ...(isFolder || isTauri() ? [] : [['Baixar .md', () => download(find(item.note))]]),
     [isFolder ? 'Excluir pasta' : 'Excluir nota', () => removeItem(item)],
   ]);
 }
@@ -476,11 +540,14 @@ function createFolder(parent = '') {
 /* Nota */
 
 function openNote(id, { keepMode = false } = {}) {
-  if (!find(id)) return;
-  if (!keepMode) writing = !find(id).text.trim();
+  const target = find(id);
+  if (!target) return;
+  if (isDay(target)) writing = false;
+  else if (!keepMode) writing = !target.text.trim();
   openId = id;
   showingTasks = false;
-  expandTo(folderOf(find(id).path));
+  if (isDay(target)) collapsed.delete(DIARY_GROUP);
+  else expandTo(folderOf(target.path));
   if (narrow() || app.dataset.view === 'map') setView(narrow() ? 'note' : 'split');
   renderTree();
   tree.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' });
@@ -492,19 +559,82 @@ function openNote(id, { keepMode = false } = {}) {
 
 const excerpt = (line) => plainText(line).replace(/\s+/g, ' ').trim();
 
+function openDiaryAt(date, taskId) {
+  navigateDiary(date);
+  const taskEdit = taskId && document.querySelector(`#task-list [data-id="${CSS.escape(taskId)}"] .task-edit`);
+  (taskEdit || document.getElementById('notes'))?.focus();
+}
+
+function dayConnections(note) {
+  const entry = (other, detail) => `<li><button type="button" class="go" data-open="${other.id}"><b>${escapeHTML(titleOf(other))}</b><span>${detail}</span></button></li>`;
+  const tasks = note.dayTasks.map((task) => {
+    const meta = [
+      statusLabels[task.status],
+      task.project,
+      task.category,
+      task.person && (task.status === 'waiting' ? 'Aguardando ' + task.person : task.person),
+      isPending(task) && task.reviewOn && `${task.status === 'waiting' ? 'Cobrar' : 'Retomar'} em ${shortDate(task.reviewOn)}`,
+    ].filter(Boolean).join(' · ');
+    return `<li><button type="button" class="go" data-edit-day="${escapeHTML(note.date)}" data-task-id="${escapeHTML(task.id)}"><b>${escapeHTML(task.title)}</b><span>${escapeHTML(meta)}</span></button></li>`;
+  });
+  const linked = [...index.links.get(note.id)].map(find).filter((other) => other && !isDay(other))
+    .map((other) => entry(other, escapeHTML(excerpt(other.text.split('\n').find((line) => excerpt(line)) ?? ''))));
+  const cited = [...index.backlinks.get(note.id)].map(find).filter((other) => other && !isDay(other))
+    .map((other) => entry(other, escapeHTML(excerpt(other.text.split('\n').find((text) => [...text.matchAll(/\[\[([^\]|#]+)/g)].some((match) => index.resolve(match[1].trim())?.id === note.id)) ?? ''))));
+  const similar = index.similar.get(note.id).filter(({ id }) => !index.linked(note.id, id)).slice(0, 4)
+    .map(({ id, words }) => entry(find(id), 'Em comum: ' + escapeHTML(words.join(', '))));
+  return `<section class="connections" aria-label="Conexões">
+    <h2>Tarefas do dia</h2>${tasks.length ? `<ul>${tasks.join('')}</ul>` : '<p>Nenhuma tarefa registrada neste dia.</p>'}
+    ${linked.length ? `<h2>Notas ligadas a este dia</h2><ul>${linked.join('')}</ul>` : ''}
+    ${cited.length ? `<h2>Citam este dia</h2><ul>${cited.join('')}</ul>` : ''}
+    ${similar.length ? `<h2>Falam de algo parecido</h2><ul>${similar.join('')}</ul>` : ''}
+  </section>`;
+}
+
+function matchingDiaryTasks(noteName) {
+  const key = fold(noteName);
+  if (!key) return [];
+  const matches = [];
+  for (const date of Object.keys(diaryDays).sort().reverse()) {
+    for (const task of diaryDays[date].tasks) {
+      if (task.status === 'moved') continue;
+      if (fold(task.person ?? '') === key || fold(task.project ?? '') === key) matches.push({ date, task });
+    }
+  }
+  return matches.slice(0, 12);
+}
+
 function connections(note) {
+  if (isDay(note)) return dayConnections(note);
   const entry = (other, detail, action) => `<li><button type="button" class="go" data-open="${other.id}"><b>${escapeHTML(titleOf(other))}</b><span>${detail}</span></button>${action ?? ''}</li>`;
-  const cited = [...index.backlinks.get(note.id)].map(find).sort((a, b) => b.created.localeCompare(a.created));
+  const noteName = nameOf(note.path);
+  const diaryCiting = projected.filter((day) => index.links.get(day.id).has(note.id) || mention(day.dayNotes, noteName))
+    .map((day) => {
+      const line = day.dayNotes.split('\n').find((text) =>
+        [...text.matchAll(/\[\[([^\]|#]+)/g)].some((match) => index.resolve(match[1].trim())?.id === note.id) || mention(text, noteName)) ?? '';
+      return entry(day, escapeHTML(excerpt(line) || 'Registro do dia'));
+    });
+  const tasks = matchingDiaryTasks(noteName).map(({ date, task }) => {
+    const detail = `${statusLabels[task.status]} · ${date === diaryToday ? 'Hoje' : shortDate(date)}`;
+    return `<li><button type="button" class="go" data-edit-day="${escapeHTML(date)}" data-task-id="${escapeHTML(task.id)}"><b>${escapeHTML(task.title)}</b><span>${escapeHTML(detail)}</span></button><button type="button" class="plain" data-edit-day="${escapeHTML(date)}" data-task-id="${escapeHTML(task.id)}">Abrir dia</button></li>`;
+  });
+  const cited = [...index.backlinks.get(note.id)].map(find).filter((other) => other && !isDay(other)).sort((a, b) => b.created.localeCompare(a.created));
   const citing = cited.map((other) => {
     const line = other.text.split('\n').find((text) => [...text.matchAll(/\[\[([^\]|#]+)/g)].some((match) => index.resolve(match[1].trim())?.id === note.id)) ?? '';
     return entry(other, escapeHTML(excerpt(line)));
   });
   const similar = index.similar.get(note.id).filter(({ id }) => !index.linked(note.id, id)).slice(0, 4)
-    .map(({ id, words }) => entry(find(id), 'Em comum: ' + escapeHTML(words.join(', ')), `<button type="button" class="plain" data-link="${id}" aria-label="Ligar a ${escapeHTML(titleOf(find(id)))}">Ligar</button>`));
-  const loose = isDay(note) ? [] : vault.notes.filter((other) => other !== note && !index.links.get(other.id).has(note.id) && mention(other.text, nameOf(note.path)))
-    .map((other) => entry(other, escapeHTML(excerpt(other.text.split('\n').find((line) => mention(line, nameOf(note.path))) ?? '')), `<button type="button" class="plain" data-mention="${other.id}" aria-label="Transformar em ligação a menção em ${escapeHTML(titleOf(other))}">Ligar</button>`));
+    .map(({ id, words }) => {
+      const target = find(id);
+      const linkAction = isDay(target) ? '' : `<button type="button" class="plain" data-link="${id}" aria-label="Ligar a ${escapeHTML(titleOf(target))}">Ligar</button>`;
+      return entry(target, 'Em comum: ' + escapeHTML(words.join(', ')), linkAction);
+    });
+  const loose = vault.notes.filter((other) => other !== note && !index.links.get(other.id).has(note.id) && mention(other.text, noteName))
+    .map((other) => entry(other, escapeHTML(excerpt(other.text.split('\n').find((line) => mention(line, noteName)) ?? '')), `<button type="button" class="plain" data-mention="${other.id}" aria-label="Transformar em ligação a menção em ${escapeHTML(titleOf(other))}">Ligar</button>`));
   return `<section class="connections" aria-label="Conexões">
-    <h2>Citam esta nota</h2>${citing.length ? `<ul>${citing.join('')}</ul>` : `<p>Nenhuma nota cita esta ainda. Escreva [[${escapeHTML(nameOf(note.path))}]] em outra nota para ligá-las.</p>`}
+    ${diaryCiting.length ? `<h2>Citada no diário</h2><ul>${diaryCiting.join('')}</ul>` : ''}
+    ${tasks.length ? `<h2>Tarefas</h2><ul>${tasks.join('')}</ul>` : ''}
+    <h2>Citam esta nota</h2>${citing.length ? `<ul>${citing.join('')}</ul>` : `<p>Nenhuma nota cita esta ainda. Escreva [[${escapeHTML(noteName)}]] em outra nota ou em Hoje para ligá-las.</p>`}
     ${loose.length ? `<h2>Mencionam sem ligar</h2><ul>${loose.join('')}</ul>` : ''}
     ${similar.length ? `<h2>Falam de algo parecido</h2><ul>${similar.join('')}</ul>` : ''}
   </section>`;
@@ -525,11 +655,24 @@ function renderNote() {
     return;
   }
   localStorage.setItem(OPEN, note.path);
+  if (isDay(note)) {
+    const collision = vault.notes.find((other) => nameOf(other.path) === note.date);
+    const formatted = longDate.format(new Date(note.date + 'T12:00'));
+    const heading = note.date === diaryToday ? `Hoje · ${formatted}` : formatted.replace(/^./, (char) => char.toUpperCase());
+    panel.innerHTML = `<article class="note">
+      <div class="note-top"><span class="where">Diário · Somente leitura</span>
+        <button type="button" class="primary" data-edit-day="${escapeHTML(note.date)}">Editar no Hoje</button></div>
+      ${collision ? `<div class="day-collision"><span>Também existe a nota <strong>${escapeHTML(collision.path)}</strong> no acervo.</span><button type="button" class="plain" data-open="${collision.id}">Abrir nota</button></div>` : ''}
+      <h1 class="title">${escapeHTML(heading)}</h1>
+      <div class="prose">${renderMarkdown(note.dayNotes, index.resolve) || '<p class="empty">Sem anotações neste dia.</p>'}</div>
+      <div id="connections">${connections(note)}</div></article>`;
+    return;
+  }
   const folder = folderOf(note.path);
   panel.innerHTML = `<article class="note">
     <div class="note-top"><span class="where">${escapeHTML(folder.replaceAll('/', ' / ') || 'Raiz do acervo')}</span>
       <div class="segmented" role="group" aria-label="Modo da nota"><button type="button" data-mode="read" aria-pressed="${!writing}">Ler</button><button type="button" data-mode="write" aria-pressed="${writing}" title="Alternar com ${shortcut('E')}">Escrever</button></div></div>
-    ${isDay(note) ? `<h1 class="title">${longDate.format(new Date(nameOf(note.path) + 'T12:00')).replace(/^./, (char) => char.toUpperCase())}</h1>` : `<h1 class="sr-title"><textarea class="title" rows="1" aria-label="Nome da nota" spellcheck="false">${escapeHTML(nameOf(note.path))}</textarea></h1>`}
+    <h1 class="sr-title"><textarea class="title" rows="1" aria-label="Nome da nota" spellcheck="false">${escapeHTML(nameOf(note.path))}</textarea></h1>
     ${writing ? '<div class="source"><pre aria-hidden="true"></pre><textarea aria-label="Texto da nota em Markdown" spellcheck="true"></textarea></div>'
     : `<div class="prose">${renderMarkdown(note.text, index.resolve) || '<p class="empty">Esta nota está vazia. Mude para Escrever para começar.</p>'}</div>`}
     <div id="connections">${connections(note)}</div></article>`;
@@ -543,7 +686,8 @@ function renderNote() {
 }
 
 function setWriting(value) {
-  if (!find(openId) || showingTasks || writing === value) return;
+  const current = find(openId);
+  if (!current || isDay(current) || showingTasks || writing === value) return;
   writing = value;
   renderNote();
   if (writing) panel.querySelector('.source textarea').focus();
@@ -647,6 +791,8 @@ const linkName = (note) => index.resolve(nameOf(note.path)) === note ? nameOf(no
 function linkNotes(from, to) {
   const source = find(from);
   const target = find(to);
+  if (!source || !target) return;
+  if (isDay(source)) { toast('Abra o dia em Hoje para editar suas anotações.'); return; }
   if (index.links.get(from).has(to)) { toast(`“${titleOf(source)}” já cita “${titleOf(target)}”.`); return; }
   change(`“${titleOf(source)}” agora cita “${titleOf(target)}”.`, () => {
     const text = source.text.trimEnd();
@@ -664,14 +810,15 @@ function renderTasks() {
 panel.addEventListener('click', (event) => {
   const target = event.target.closest('button, a');
   if (!target) return;
-  const { open, link, mention: from, mode, target: wiki, tag } = target.dataset;
-  if (!storage.isSample && target.matches('a[target=_blank]')) {
+  const { open, link, mention: from, mode, target: wiki, tag, editDay, taskId } = target.dataset;
+  if (isTauri() && target.matches('a[target=_blank]')) {
     // A janela do app não navega para fora.
     event.preventDefault();
     void navigator.clipboard.writeText(target.href).then(() => toast('Endereço copiado. Cole no navegador para abrir.'));
     return;
   }
-  if (open) openNote(open);
+  if (editDay) openDiaryAt(editDay, taskId);
+  else if (open) openNote(open);
   else if (link) linkNotes(openId, link);
   else if (from) {
     const note = find(openId);
@@ -722,7 +869,8 @@ function search() {
   const query = $('#query').value.trim();
   const tag = query.startsWith('#') ? fold(query.slice(1)) : null;
   const words = fold(query).split(/\s+/).filter(Boolean);
-  const scored = vault.notes.map((note) => {
+  const items = allNotes();
+  const scored = items.map((note) => {
     if (tag) return { note, score: [...note.text.matchAll(/(?:^|\s)#([\p{L}\d_/-]+)/gu)].some((match) => fold(match[1]).startsWith(tag)) ? 1 : 0, text: '' };
     const name = fold(titleOf(note) + ' ' + nameOf(note.path));
     const body = fold(note.text);
@@ -733,13 +881,15 @@ function search() {
   const name = cleanName(query);
   if (name && !tag && !vault.notes.some((note) => fold(nameOf(note.path)) === fold(name))) results.push({ create: name });
   chosen = 0;
-  $('#results').innerHTML = results.map(({ note, create }, i) => `<li role="option" id="result-${i}" data-at="${i}">${create ? `<b>Criar nota “${escapeHTML(create)}”</b>` : `<b>${escapeHTML(titleOf(note))}</b><span>${snippet(note, words)}</span>`}</li>`).join('') || '<li>Nenhuma nota com essa etiqueta.</li>';
+  const kindOf = (note) => isDay(note) ? 'Diário' : (folderOf(note.path) || 'Nota');
+  $('#results').innerHTML = results.map(({ note, create }, i) => `<li role="option" id="result-${i}" data-at="${i}">${create ? `<b>Criar nota “${escapeHTML(create)}”</b>` : `<div class="result-head"><b>${escapeHTML(titleOf(note))}</b><small>${escapeHTML(kindOf(note))}</small></div><span>${snippet(note, words)}</span>`}</li>`).join('') || '<li>Nenhum resultado encontrado.</li>';
   map.mark(query && scored.length ? new Set(scored.map(({ note }) => note.id)) : null);
   choose(0);
 }
 
 function snippet(note, words) {
-  const text = plainText(note.text).replace(/\s+/g, ' ').trim();
+  const raw = isDay(note) ? (note.dayNotes || note.text) : note.text;
+  const text = plainText(raw).replace(/\s+/g, ' ').trim();
   // NFC em letra única mantém o mesmo tamanho ao retirar acentos, então a posição vale no original.
   const flat = fold(text);
   const found = words.map((word) => ({ at: flat.indexOf(word), size: word.length })).find(({ at }) => at >= 0);
@@ -783,7 +933,7 @@ function refreshTimeline() {
   const range = $('#until');
   const atEnd = !dates.length || Number(range.value) === dates.length - 1;
   const current = dates[range.value];
-  dates = [...new Set(vault.notes.map((note) => note.created))].sort();
+  dates = [...new Set(allNotes().map((note) => note.created))].sort();
   range.max = Math.max(0, dates.length - 1);
   range.disabled = $('#play').disabled = dates.length < 2;
   range.value = atEnd ? dates.length - 1 : dates.findLastIndex((date) => date <= current);
@@ -847,10 +997,12 @@ $('#open-tasks').addEventListener('click', () => {
   closeTree();
 });
 $('#new-note').addEventListener('click', () => { createNote(join(find(openId) && !isDay(find(openId)) ? folderOf(find(openId).path) : '', 'Sem título'), '', { title: true }); closeTree(); });
+$('#empty-new-note').addEventListener('click', () => $('#new-note').click());
+$('#empty-import').addEventListener('click', () => $('#import-files').click());
 $('#new-folder').addEventListener('click', () => createFolder());
 $('#vault-menu').addEventListener('click', (event) => showMenu(event.currentTarget, [
   ['Importar arquivos .md', () => $('#import-files').click()],
-  ...(storage.isSample ? [['Importar uma pasta', () => $('#import-folder').click()]] : [['Trocar a pasta das notas', chooseFolder]]),
+  ...(!isTauri() ? [['Importar uma pasta', () => $('#import-folder').click()]] : [['Trocar a pasta das notas', chooseFolder]]),
 ]));
 for (const input of [$('#import-files'), $('#import-folder')]) input.addEventListener('change', async () => { await importFiles(input.files); input.value = ''; });
 $('#open-search').addEventListener('click', () => openSearch());
@@ -871,8 +1023,8 @@ const OPEN = 'rastro.notas.aberta';
 /** Reencontra a nota aberta pelo caminho, já que a leitura da pasta pode recriar as notas. */
 function reopen() {
   const path = localStorage.getItem(OPEN);
-  openId = (vault.notes.find((note) => note.path === path) ?? vault.notes.find((note) => note.path === `Diário/${localDate()}.md`)
-    ?? vault.notes.filter(isDay).sort((a, b) => b.path.localeCompare(a.path))[0] ?? vault.notes[0])?.id ?? null;
+  const items = allNotes();
+  openId = (items.find((note) => note.path === path) ?? vault.notes[0] ?? projected[0])?.id ?? null;
 }
 
 async function show(opening) {
@@ -903,7 +1055,9 @@ async function show(opening) {
 async function chooseFolder() {
   clearTimeout(saving);
   if (app.dataset.open && await vault.settle()) { toast('Há mudanças não salvas na pasta atual. Salve antes de trocar.'); return; }
-  await show(storage.choose());
+  const selected = await storage.choose();
+  if (selected && isTauri()) document.dispatchEvent(new Event('rastro:folder'));
+  await show(selected);
 }
 $('#choose-folder').addEventListener('click', chooseFolder);
 $('#retry-save').addEventListener('click', () => void vault.persist());
@@ -911,9 +1065,8 @@ $('#retry-save').addEventListener('click', () => void vault.persist());
 window.addEventListener('blur', () => { if (app.dataset.open) { clearTimeout(saving); void vault.persist(); } });
 // Ao voltar, traz o que outro editor mudou na pasta.
 window.addEventListener('focus', reload);
-async function reload() {
-  if (host.hidden) return;
-  if (!app.dataset.open || storage.isSample) return;
+export async function reload() {
+  if (!app.dataset.open) return;
   const text = find(openId)?.text;
   const path = find(openId)?.path;
   if (!await vault.reload() || tree.querySelector('input')) return;
@@ -926,15 +1079,85 @@ async function reload() {
   map.select(showingTasks ? null : openId);
 }
 
+let diaryDirty = false;
+document.addEventListener('rastro:notes', () => { diaryDirty = true; });
+document.addEventListener('rastro:change', () => {
+  if (!app.dataset.open) return;
+  if (host.hidden) { diaryDirty = true; return; }
+  diaryDirty = false;
+  refresh();
+});
+
 new MutationObserver(() => {
   if (host.hidden) {
     closeTree();
     if (app.dataset.open) void vault.persist();
   } else {
+    if (diaryDirty && app.dataset.open) { diaryDirty = false; refresh(); }
     map.refresh();
     void reload();
   }
 }).observe(host, { attributes: true, attributeFilter: ['hidden'] });
+
+export function suggestVaultNotes(query = '') {
+  if (!app.dataset.open) return [];
+  const wanted = fold(query);
+  return vault.notes
+    .filter((note) => !wanted || fold(nameOf(note.path)).includes(wanted) || fold(folderOf(note.path)).includes(wanted))
+    .slice(0, 7)
+    .map((note) => ({ id: note.id, name: nameOf(note.path), folder: folderOf(note.path), linkText: linkName(note) }));
+}
+
+export function findVaultNote(target = '') {
+  if (!app.dataset.open || !target.trim()) return null;
+  const found = index.resolve(target.trim());
+  if (!found || isDay(found)) return null;
+  return { id: found.id, name: nameOf(found.path), folder: folderOf(found.path) };
+}
+
+export function openOrCreateVaultNote(target = '') {
+  showWorkspace('notes');
+  if (!app.dataset.open) return;
+  const trimmed = target.trim();
+  const found = index.resolve(trimmed);
+  if (found && !isDay(found)) openNote(found.id);
+  else if (trimmed) createNote(trimmed.includes('/') ? trimmed : cleanName(trimmed));
+}
+
+export function openVaultNoteById(id) {
+  showWorkspace('notes');
+  if (app.dataset.open) openNote(id);
+}
+
+export function searchVaultNotes(rawQuery = '') {
+  if (!app.dataset.open) return [];
+  const query = rawQuery.trim();
+  const tag = query.startsWith('#') ? fold(query.slice(1)) : null;
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  if (!query) {
+    return [...vault.notes]
+      .sort((a, b) => b.created.localeCompare(a.created))
+      .slice(0, 6)
+      .map((note) => ({ id: note.id, name: nameOf(note.path), folder: folderOf(note.path), excerpt: excerpt(note.text).slice(0, 100) }));
+  }
+  return vault.notes.map((note) => {
+    if (tag) return { note, score: [...note.text.matchAll(/(?:^|\s)#([\p{L}\d_/-]+)/gu)].some((match) => fold(match[1]).startsWith(tag)) ? 1 : 0 };
+    const name = fold(nameOf(note.path) + ' ' + folderOf(note.path));
+    const body = fold(note.text);
+    if (!words.every((word) => name.includes(word) || body.includes(word))) return { score: 0 };
+    return { note, score: 1 + words.filter((word) => name.includes(word)).length * 3 };
+  }).filter(({ score }) => score)
+    .sort((a, b) => b.score - a.score || b.note.created.localeCompare(a.note.created))
+    .slice(0, 10)
+    .map(({ note }) => ({ id: note.id, name: nameOf(note.path), folder: folderOf(note.path), excerpt: excerpt(note.text).slice(0, 110) }));
+}
+
+export async function flushNotes() {
+  if (app.dataset.open) {
+    const error = await vault.settle();
+    if (error) throw error;
+  }
+}
 
 export async function mayClose(reveal) {
   clearTimeout(saving);
