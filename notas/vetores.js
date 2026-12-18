@@ -122,7 +122,7 @@ export function buildIndex(notes) {
   return { resolve, links, backlinks, similar, subjects, linked, degree: (id) => links.get(id).size + backlinks.get(id).size };
 }
 
-const hash = (text) => [...text].reduce((value, char) => Math.imul(value ^ char.charCodeAt(0), 16777619) >>> 0, 2166136261) / 4294967296;
+export const hash = (text) => [...text].reduce((value, char) => Math.imul(value ^ char.charCodeAt(0), 16777619) >>> 0, 2166136261) / 4294967296;
 
 /** Distribui as notas: ligação e semelhança aproximam, o resto se afasta. Parte das posições anteriores quando existem. */
 export function layout(notes, index, previous = new Map()) {
