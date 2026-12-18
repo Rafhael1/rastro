@@ -29,108 +29,108 @@
 }
 
 :root[data-palette='terracota'] {
-  --background: #171716;
-  --sidebar: #1b1b19;
-  --panel: #21211e;
-  --surface: #282824;
-  --field-border: #66635c;
-  --field-hover-border: #8d887e;
-  --line: #35342f;
-  --text: #f2efe8;
-  --muted: #b6b1a7;
-  --dim: #a29d92;
-  --accent: #f0ac89;
-  --accent-ink: #281a15;
+  --background: #1b1917;
+  --sidebar: #161412;
+  --panel: #23201d;
+  --surface: #2e2a28;
+  --field-border: #5f5b57;
+  --field-hover-border: #8a8682;
+  --line: #373330;
+  --text: #ece8df;
+  --muted: #b4aea9;
+  --dim: #9e9893;
+  --accent: #f7b69a;
+  --accent-ink: #2f1c14;
 }
 
 :root[data-palette='oceano'] {
-  --background: #121b24;
-  --sidebar: #17222d;
-  --panel: #1c2a37;
-  --surface: #253747;
-  --field-border: #586f81;
-  --field-hover-border: #8199ab;
-  --line: #344756;
-  --text: #e9f2f9;
-  --muted: #b5c5d4;
-  --dim: #a0b1c1;
-  --accent: #8acbf5;
-  --accent-ink: #102435;
+  --background: #151a1e;
+  --sidebar: #111518;
+  --panel: #1b2126;
+  --surface: #252c32;
+  --field-border: #545d64;
+  --field-hover-border: #7e888f;
+  --line: #2e353b;
+  --text: #ece8df;
+  --muted: #aab0b5;
+  --dim: #949a9f;
+  --accent: #99cff3;
+  --accent-ink: #13242e;
 }
 
 :root[data-palette='floresta'] {
-  --background: #151e18;
-  --sidebar: #1a261e;
-  --panel: #202e25;
-  --surface: #293b2e;
-  --field-border: #5c7563;
-  --field-hover-border: #839c89;
-  --line: #384c3e;
-  --text: #edf3ea;
-  --muted: #bbcbbd;
-  --dim: #a7b9a8;
-  --accent: #b3d994;
-  --accent-ink: #1e2d17;
+  --background: #161b17;
+  --sidebar: #121612;
+  --panel: #1c221d;
+  --surface: #262d27;
+  --field-border: #555e57;
+  --field-hover-border: #808982;
+  --line: #2f3630;
+  --text: #ece8df;
+  --muted: #abb1ac;
+  --dim: #959b96;
+  --accent: #b1d3a6;
+  --accent-ink: #1b2517;
 }
 
 :root[data-palette='lavanda'] {
-  --background: #1d1725;
-  --sidebar: #251d30;
-  --panel: #2e2339;
-  --surface: #392d46;
-  --field-border: #776584;
-  --field-hover-border: #a18daf;
-  --line: #493a57;
-  --text: #f4edf9;
-  --muted: #ccc0d7;
-  --dim: #b8a9c5;
-  --accent: #d4b4ff;
-  --accent-ink: #2b183f;
+  --background: #1a191e;
+  --sidebar: #151418;
+  --panel: #211f26;
+  --surface: #2b2a32;
+  --field-border: #5c5a64;
+  --field-hover-border: #87858f;
+  --line: #34333b;
+  --text: #ece8df;
+  --muted: #afaeb5;
+  --dim: #9a989f;
+  --accent: #cdbdf5;
+  --accent-ink: #231e2f;
 }
 
 :root[data-palette='ambar'] {
-  --background: #201a12;
-  --sidebar: #261f15;
-  --panel: #2e261a;
-  --surface: #3a3020;
-  --field-border: #907d5a;
-  --field-hover-border: #aa936b;
-  --line: #483b28;
-  --text: #faf0df;
-  --muted: #d5c4a6;
-  --dim: #bfae91;
-  --accent: #f4cb72;
-  --accent-ink: #30220e;
+  --background: #1c1914;
+  --sidebar: #171410;
+  --panel: #24201a;
+  --surface: #2f2a23;
+  --field-border: #615b52;
+  --field-hover-border: #8c857c;
+  --line: #39332c;
+  --text: #ece8df;
+  --muted: #b3aea8;
+  --dim: #9d9993;
+  --accent: #e5c283;
+  --accent-ink: #2a200c;
 }
 
 :root[data-palette='cereja'] {
-  --background: #21151b;
-  --sidebar: #281a22;
-  --panel: #321f29;
-  --surface: #422a36;
-  --field-border: #997387;
-  --field-hover-border: #bd8ea5;
-  --line: #523444;
-  --text: #faedf3;
-  --muted: #dabdcb;
-  --dim: #c5a5b5;
-  --accent: #f599ba;
-  --accent-ink: #3a1727;
+  --background: #1e181a;
+  --sidebar: #181315;
+  --panel: #251e21;
+  --surface: #31282b;
+  --field-border: #64585c;
+  --field-hover-border: #8f8387;
+  --line: #3b3134;
+  --text: #ece8df;
+  --muted: #b5adaf;
+  --dim: #9f979a;
+  --accent: #f1b4c7;
+  --accent-ink: #2e1c21;
 }
 
 :root[data-palette='petroleo'] {
-  --background: #111d1e;
-  --sidebar: #152426;
-  --panel: #192d2f;
-  --surface: #223a3d;
-  --field-border: #67888e;
-  --field-hover-border: #86a8ac;
-  --line: #2f484c;
-  --text: #eaf5f4;
-  --muted: #b5cecc;
-  --dim: #9fb8b6;
-  --accent: #70dfd0;
-  --accent-ink: #102d2b;
+  --background: #141b1b;
+  --sidebar: #101616;
+  --panel: #192223;
+  --surface: #232d2e;
+  --field-border: #515f5f;
+  --field-hover-border: #7c8a8a;
+  --line: #2c3637;
+  --text: #ece8df;
+  --muted: #a8b1b2;
+  --dim: #939b9c;
+  --accent: #92d7d0;
+  --accent-ink: #102624;
 }
 
 :root[data-palette='grafite'] {

@@ -14,13 +14,8 @@
   --map-course: var(--course);
   --map-stream: var(--stream);
   --map-contour: #a1794f;
-  --map-node: #14231f;
-  --map-h1: #142823;
-  --map-h2: #19352c;
-  --map-h3: #204536;
-  --map-h4: #3b4f30;
-  --map-h5: #5a5729;
-  --map-h6: #77642b;
+  --map-tissue: #b4a3ff;
+  --map-soma: #eef6ff;
 }
 
 * { box-sizing: border-box; margin: 0; }
@@ -106,11 +101,10 @@ kbd { color: var(--muted); font: inherit; font-size: 12px; }
 .legend input { accent-color: var(--course); height: 15px; width: 15px; }
 .legend svg { height: 15px; width: 24px; }
 .legend label:has(:not(:checked)) svg { opacity: .45; }
-.l-hill { fill: var(--map-h3); stroke: var(--map-contour); stroke-width: 1; }
-.l-contour { fill: var(--map-h5); stroke: var(--map-contour); stroke-width: 1; }
-.l-node { fill: var(--map-node); stroke: var(--ink); }
-.l-link { stroke: var(--ink); }
-.l-similar { stroke: var(--stream); stroke-dasharray: 5 4; stroke-linecap: butt; stroke-width: 2; }
+.l-tissue { fill: color-mix(in srgb, var(--map-tissue) 18%, transparent); stroke: var(--map-tissue); stroke-opacity: .6; stroke-width: 1; }
+.l-node { fill: var(--map-soma); stroke: color-mix(in srgb, var(--stream) 45%, transparent); stroke-width: 3; }
+.l-link { stroke: var(--stream); stroke-opacity: .8; }
+.l-similar { stroke: var(--stream); stroke-dasharray: .1 5; stroke-linecap: round; stroke-width: 2; }
 .l-course { stroke: var(--course); stroke-width: 2; }
 .zoom { right: 14px; top: 14px; }
 .timeline { align-items: center; bottom: 14px; display: flex; gap: 12px; height: 42px; left: 14px; padding: 0 14px 0 4px; right: 14px; }

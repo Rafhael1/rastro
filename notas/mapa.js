@@ -1,5 +1,5 @@
-/** Mapa do acervo em canvas: relevo, trilhas entre notas e percurso dos dias. */
-import { isDay, nameOf, relief } from './vetores.js';
+/** Mapa do acervo em canvas, desenhado como uma rede neural: tecido, neurônios, sinapses e o percurso dos dias. */
+import { hash, isDay, nameOf, relief } from './vetores.js';
 
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 const shortDate = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short' });
@@ -33,7 +33,49 @@ export function createMap(canvas, { onOpen, onLink }) {
 
   function readColors() {
     const style = getComputedStyle(canvas);
-    for (const name of ['paper', 'ink', 'muted', 'course', 'contour', 'stream', 'node', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']) colors[name] = style.getPropertyValue('--map-' + name).trim();
+    for (const name of ['paper', 'ink', 'muted', 'course', 'stream', 'tissue', 'soma']) colors[name] = style.getPropertyValue('--map-' + name).trim();
+  }
+
+  /** Sinapse levemente curva, sempre para o mesmo lado em cada par. */
+  function bend(from, to, key) {
+    const lift = (hash(key) - 0.5) * 0.5;
+    return { x: (from.x + to.x) / 2 - (to.y - from.y) * lift, y: (from.y + to.y) / 2 + (to.x - from.x) * lift };
+  }
+
+  function curve(from, to, key) {
+    const control = bend(from, to, key);
+    context.beginPath();
+    context.moveTo(from.x, from.y);
+    context.quadraticCurveTo(control.x, control.y, to.x, to.y);
+    context.stroke();
+    return control;
+  }
+
+  function pulse(from, control, to, t, color, size) {
+    const s = 1 - t;
+    const x = s * s * from.x + 2 * s * t * control.x + t * t * to.x;
+    const y = s * s * from.y + 2 * s * t * control.y + t * t * to.y;
+    const alpha = context.globalAlpha;
+    context.fillStyle = color;
+    context.globalAlpha = alpha * 0.28;
+    context.beginPath();
+    context.arc(x, y, size * 2.8, 0, 7);
+    context.fill();
+    context.globalAlpha = alpha;
+    context.beginPath();
+    context.arc(x, y, size, 0, 7);
+    context.fill();
+  }
+
+  function halo(at, reach, color, strength) {
+    const glow = context.createRadialGradient(at.x, at.y, 0, at.x, at.y, reach);
+    glow.addColorStop(0, color);
+    glow.addColorStop(1, 'transparent');
+    context.globalAlpha = strength;
+    context.fillStyle = glow;
+    context.beginPath();
+    context.arc(at.x, at.y, reach, 0, 7);
+    context.fill();
   }
 
   function draw() {
@@ -60,27 +102,29 @@ export function createMap(canvas, { onOpen, onLink }) {
   function paint() {
     if (!size.width) return;
     const ratio = devicePixelRatio;
+    const now = performance.now() / 1000;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.globalAlpha = 1;
+    context.globalCompositeOperation = 'source-over';
     context.fillStyle = colors.paper;
     context.fillRect(0, 0, size.width, size.height);
     if (!index) return;
 
     if (layers.relief) {
+      // Tecido: cada camada de densidade acende um pouco mais, e as bordas lembram as dobras do córtex.
       context.save();
       context.translate(size.width / 2, size.height / 2);
       context.scale(view.scale, view.scale);
       context.translate(-view.x, -view.y);
-      const tints = [colors.h1, colors.h2, colors.h3, colors.h4, colors.h5, colors.h6];
+      context.fillStyle = colors.tissue;
       terrain.forEach(({ path }, i) => {
-        context.fillStyle = tints[Math.min(tints.length - 1, i)];
+        context.globalAlpha = i ? 0.07 : 0.05;
         context.fill(path, 'evenodd');
       });
-      context.strokeStyle = colors.contour;
+      context.strokeStyle = colors.tissue;
       terrain.forEach(({ path }, i) => {
-        // Como nas cartas, uma curva mestra mais forte a cada quatro.
-        context.lineWidth = (i % 4 === 0 ? 1.5 : 0.7) / view.scale;
-        context.globalAlpha = i % 4 === 0 ? 0.85 : 0.6;
+        context.lineWidth = (i ? 1 : 1.6) / view.scale;
+        context.globalAlpha = i ? 0.22 : 0.4;
         context.stroke(path);
       });
       context.restore();
@@ -93,75 +137,134 @@ export function createMap(canvas, { onOpen, onLink }) {
     const near = (id) => !hovered || id === hovered || index.linked(id, hovered);
     const fade = (id) => marked ? (marked.has(id) ? 1 : 0.2) : near(id) ? 1 : 0.35;
 
+    // Sinais percorrem as sinapses: de vez em quando em todas, sem parar nas da nota em foco.
+    const firing = !still.matches && shown.length <= 400;
+    context.globalCompositeOperation = 'lighter';
+
     if (layers.similar) {
       context.strokeStyle = colors.stream;
-      context.setLineDash([5, 4]);
+      context.lineCap = 'round';
+      context.setLineDash([0.1, 6]);
       for (const note of shown) {
         for (const { id, score } of index.similar.get(note.id)) {
           if (!visible.has(id) || index.linked(note.id, id) || (id < note.id && index.similar.get(id).some((item) => item.id === note.id))) continue;
-          context.globalAlpha = Math.min(1, 0.45 + score) * Math.min(fade(id), fade(note.id));
-          context.lineWidth = 1 + score * 3;
-          line(screen.get(note.id), screen.get(id), radius(note) + 2, radius(byId.get(id)) + 2);
+          context.globalAlpha = Math.min(0.8, 0.3 + score) * Math.min(fade(id), fade(note.id));
+          context.lineWidth = 1.5 + score * 2;
+          curve(screen.get(note.id), screen.get(id), note.id + id);
         }
       }
       context.setLineDash([]);
+      context.lineCap = 'butt';
     }
 
     if (layers.links) {
-      context.strokeStyle = colors.ink;
+      context.strokeStyle = colors.stream;
       for (const note of shown) {
         for (const id of index.links.get(note.id)) {
           if (!visible.has(id) || (id < note.id && index.links.get(id).has(note.id))) continue;
           const strong = focus === note.id || focus === id;
+          const alpha = Math.min(fade(id), fade(note.id));
+          const from = screen.get(note.id);
+          const to = screen.get(id);
           // As ligações dos dias ficam discretas: o percurso já mostra por onde passaram.
-          context.globalAlpha = (strong ? 1 : isDay(note) ? 0.16 : 0.55) * Math.min(fade(id), fade(note.id));
-          context.lineWidth = strong ? 2.2 : 1.2;
-          line(screen.get(note.id), screen.get(id), radius(note) + 1, radius(byId.get(id)) + 1);
+          context.globalAlpha = (strong ? 0.95 : isDay(note) ? 0.12 : 0.4) * alpha;
+          context.lineWidth = strong ? 2 : 1.1;
+          const control = curve(from, to, note.id + id);
+          if (!firing) continue;
+          if (strong) {
+            const outward = focus === note.id;
+            const t = (now * 0.7 + hash(id + note.id)) % 1;
+            context.globalAlpha = alpha;
+            pulse(from, control, to, outward ? t : 1 - t, colors.course, 2.4);
+          } else if (!isDay(note)) {
+            const t = ((now + hash(note.id + id) * 7) % 7) / 1.4;
+            if (t < 1) { context.globalAlpha = Math.sin(t * Math.PI) * alpha * 0.9; pulse(from, control, to, t, colors.soma, 1.6); }
+          }
         }
       }
     }
 
     const course = layers.course ? shown.filter(isDay).sort((a, b) => nameOf(a.path).localeCompare(nameOf(b.path))) : [];
     context.strokeStyle = colors.course;
-    context.lineWidth = 2.4;
     course.forEach((note, i) => {
       const at = screen.get(note.id);
       context.globalAlpha = fade(note.id);
-      if (i) line(screen.get(course[i - 1].id), at, 13, 13);
+      if (i) {
+        const from = screen.get(course[i - 1].id);
+        context.lineWidth = 5;
+        context.globalAlpha = fade(note.id) * 0.08;
+        curve(from, at, note.id);
+        context.lineWidth = 1.3;
+        context.globalAlpha = fade(note.id) * 0.5;
+        curve(from, at, note.id);
+        context.globalAlpha = fade(note.id);
+      }
+      context.lineWidth = 1.5;
+      context.globalAlpha = fade(note.id) * 0.8;
       context.beginPath();
-      if (i === 0 && course.length > 1) {
-        const next = screen.get(course[1].id);
-        const angle = Math.atan2(next.y - at.y, next.x - at.x);
-        for (const turn of [0, 2.094, 4.189]) context.lineTo(at.x + Math.cos(angle + turn) * 13, at.y + Math.sin(angle + turn) * 13);
-        context.closePath();
-      } else context.arc(at.x, at.y, 11, 0, 7);
+      context.arc(at.x, at.y, 11, 0, 7);
       context.stroke();
       if (i === course.length - 1) {
+        // O dia mais recente pulsa, como a memória em formação.
+        const beat = firing ? (Math.sin(now * 2.4) + 1) / 2 : 0.5;
+        context.globalAlpha = 0.5 + beat * 0.5;
         context.beginPath();
-        context.arc(at.x, at.y, 15.5, 0, 7);
+        context.arc(at.x, at.y, 15 + beat * 2, 0, 7);
         context.stroke();
       }
     });
 
     for (const note of shown) {
       const at = screen.get(note.id);
+      const day = isDay(note);
+      const r = radius(note);
+      const lit = note.id === focus || (focus && index.linked(note.id, focus));
+      halo(at, r * (lit ? 5 : 3.4), day ? colors.course : colors.stream, (lit ? 0.75 : 0.4) * fade(note.id));
+      if (!day && view.scale > 0.55) {
+        // Dendritos: ramos curtos, sempre nos mesmos ângulos para cada nota.
+        context.strokeStyle = colors.stream;
+        context.lineWidth = 1;
+        context.globalAlpha = 0.5 * fade(note.id);
+        const seed = hash(note.id);
+        const count = 4 + Math.min(3, index.degree(note.id));
+        context.beginPath();
+        for (let k = 0; k < count; k += 1) {
+          const angle = (k / count + seed) * Math.PI * 2;
+          const reach = r + 4 + hash(note.id + k) * 6;
+          const tip = { x: at.x + Math.cos(angle) * reach, y: at.y + Math.sin(angle) * reach };
+          context.moveTo(at.x + Math.cos(angle) * r, at.y + Math.sin(angle) * r);
+          context.lineTo(tip.x, tip.y);
+          context.moveTo(tip.x, tip.y);
+          context.lineTo(tip.x + Math.cos(angle + 0.6) * 3.5, tip.y + Math.sin(angle + 0.6) * 3.5);
+          context.moveTo(tip.x, tip.y);
+          context.lineTo(tip.x + Math.cos(angle - 0.6) * 3.5, tip.y + Math.sin(angle - 0.6) * 3.5);
+        }
+        context.stroke();
+      }
+    }
+
+    context.globalCompositeOperation = 'source-over';
+    for (const note of shown) {
+      const at = screen.get(note.id);
+      const day = isDay(note);
+      const r = radius(note);
       context.globalAlpha = fade(note.id);
       context.beginPath();
-      context.arc(at.x, at.y, radius(note), 0, 7);
-      context.fillStyle = isDay(note) ? colors.ink : colors.node;
+      context.arc(at.x, at.y, r, 0, 7);
+      context.fillStyle = day ? colors.course : colors.soma;
       context.fill();
-      context.strokeStyle = colors.ink;
-      context.lineWidth = 1.8;
-      if (!isDay(note)) context.stroke();
+      if (!day) {
+        // Núcleo do neurônio.
+        context.beginPath();
+        context.arc(at.x, at.y, r * 0.42, 0, 7);
+        context.fillStyle = note.id === selected ? colors.course : colors.paper;
+        context.fill();
+      }
       if (note.id === selected) {
-        context.beginPath();
-        context.arc(at.x, at.y, radius(note) * 0.45, 0, 7);
-        context.fillStyle = colors.course;
-        if (!isDay(note)) context.fill();
         context.strokeStyle = colors.course;
-        context.lineWidth = 3;
+        context.lineWidth = 2.5;
         context.beginPath();
-        context.arc(at.x, at.y, (isDay(note) && layers.course ? 20 : radius(note) + 5), 0, 7);
+        context.arc(at.x, at.y, (day && layers.course ? 20 : r + 5), 0, 7);
         context.stroke();
       }
     }
@@ -182,6 +285,7 @@ export function createMap(canvas, { onOpen, onLink }) {
       }
     }
     labels(screen, fade, focus);
+    if (firing && (layers.links || layers.course)) draw();
   }
 
   function labels(screen, fade, focus) {
@@ -203,7 +307,7 @@ export function createMap(canvas, { onOpen, onLink }) {
     };
     context.textBaseline = 'middle';
 
-    // Nome do assunto: itálico serifado, como os acidentes geográficos em uma carta.
+    // Nome do assunto: versalete espaçado, como as regiões em um atlas do cérebro.
     const groups = new Map();
     for (const note of shown) {
       const subject = index.subjects.get(note.id);
@@ -211,14 +315,15 @@ export function createMap(canvas, { onOpen, onLink }) {
       if (!groups.has(subject)) groups.set(subject, []);
       groups.get(subject).push(screen.get(note.id));
     }
-    const titleSize = Math.max(17, Math.min(30, 25 * Math.sqrt(view.scale)));
+    const titleSize = Math.max(12, Math.min(20, 16 * Math.sqrt(view.scale)));
     const dots = shown.map((note) => screen.get(note.id));
     context.textAlign = 'center';
-    context.letterSpacing = '1px';
+    context.letterSpacing = '3px';
     for (const [subject, members] of groups) {
-      const font = `italic 600 ${titleSize}px "Literata Variable", serif`;
+      const name = subject.toLocaleUpperCase('pt-BR');
+      const font = `650 ${titleSize}px "Atkinson Hyperlegible Next Variable", sans-serif`;
       context.font = font;
-      const w = context.measureText(subject).width + 12;
+      const w = context.measureText(name).width + 12;
       const h = titleSize * 1.15;
       const middle = members.reduce((sum, p) => sum + p.x, 0) / members.length;
       // Não corta o nome na borda enquanto o centro do assunto estiver à vista.
@@ -229,7 +334,7 @@ export function createMap(canvas, { onOpen, onLink }) {
       let best = [x, y];
       for (const dx of [0, -40, 40, -80, 80]) for (const dy of [0, -28, 28, -56, 56, -84, 84]) if ((!dx || (x + dx > w / 2 && x + dx < size.width - w / 2)) && cost(x + dx, y + dy) < cost(...best)) best = [x + dx, y + dy];
       taken.push({ x: best[0] - w / 2, y: best[1] - h / 2, w, h });
-      write(subject, ...best, font, colors.ink, marked || hovered ? 0.45 : 1);
+      write(name, ...best, font, colors.tissue, marked || hovered ? 0.4 : 0.95);
     }
     context.letterSpacing = '0px';
     context.textAlign = 'left';
@@ -405,6 +510,7 @@ export function createMap(canvas, { onOpen, onLink }) {
     paint();
   }).observe(canvas);
   document.fonts.ready.then(draw);
+  still.addEventListener('change', draw);
   readColors();
 
   return {

@@ -6,18 +6,19 @@ Os dias permanecem guardados apenas no armazenamento do diário (SQLite no deskt
 
 ## Ideia
 
-Tudo o que você escreve vira um arquivo `.md`, inclusive os dias do diário. O mapa mostra esses arquivos como um terreno:
+Tudo o que você escreve vira um arquivo `.md`, inclusive os dias do diário. O mapa mostra esses arquivos como uma rede neural:
 
 | No mapa | Significado |
 | --- | --- |
-| Distância entre notas | Semelhança do texto e ligações entre elas |
-| Altura do relevo | Quantidade de notas sobre o assunto |
-| Nome em itálico | Assunto, vindo da primeira `#etiqueta` da nota |
-| Linha escura | Ligação escrita, `[[nota]]` |
-| Linha azul tracejada | Assunto parecido, ainda sem ligação |
-| Traçado magenta | Percurso dos dias: triângulo no início, círculo duplo no mais recente |
+| Distância entre neurônios | Semelhança do texto e ligações entre as notas |
+| Brilho e dobras do tecido | Quantidade de notas sobre o assunto |
+| Nome em versalete | Assunto (região), vindo da primeira `#etiqueta` da nota |
+| Neurônio com dendritos | Nota do acervo; cresce com o número de ligações |
+| Sinapse azul curva | Ligação escrita, `[[nota]]`; sinais percorrem as sinapses e, na nota em foco, saem dela continuamente |
+| Linha azul pontilhada | Assunto parecido, ainda sem ligação |
+| Traçado na cor de destaque | Percurso dos dias em ordem; o dia mais recente tem anel duplo pulsante |
 
-A linguagem visual vem das cartas de orientação, o esporte em que se percorre um terreno com mapa. As fontes continuam as do Rastro (Literata e Atkinson Hyperlegible Next).
+Com **Reduzir movimento** ativo no sistema, ou acima de 400 notas visíveis, os sinais e o pulso ficam parados. As fontes continuam as do Rastro (Literata e Atkinson Hyperlegible Next).
 
 ## O que dá para fazer
 
