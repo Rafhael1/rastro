@@ -504,11 +504,16 @@ export function currentTask(update) {
 export function openClosing(proposals) {
   closingDate = activeDate;
   $('closing-error').textContent = '';
-  const updates = proposals.filter(({ update }) => currentTask(update)).map(({ update, evidence }) => ({ kind: 'update', text: evidence.text, update }));
+  const updates = proposals.filter(({ update }) => update && currentTask(update)).map(({ update, evidence }) => ({ kind: 'update', text: evidence.text, update }));
   const local = suggestClosing().filter((item) => item.kind === 'decision' || !updates.some(({ text }) => text === item.text));
-  const followUps = proposals.filter(({ create, update }) => create && currentTask(update) && !hasTask(days, activeDate, create.title)
+  const followUps = proposals.filter(({ create, update }) => create && (!update || currentTask(update)) && !hasTask(days, activeDate, create.title)
     && !local.some(({ title }) => title && titleKey(title) === titleKey(create.title)))
-    .map(({ create, evidence }) => ({ kind: 'task', title: create.title, text: evidence.text }));
+    .map(({ create, evidence }) => ({
+      kind: create.status === 'waiting' && create.person ? 'waiting' : create.status === 'blocked' ? 'blocker' : 'task',
+      title: create.title,
+      person: create.person ?? '',
+      text: evidence.text,
+    }));
   closingSuggestions = [...updates, ...local, ...followUps];
   $('skip-closing').hidden = !closingSuggestions.length || Boolean(activeDay().closing);
   const next = shiftDate(activeDate, 1);

@@ -30,6 +30,7 @@ function json(response, status, data) {
 function matchesSchema(value, schema) {
   if (schema.enum) return schema.enum.includes(value);
   if (schema.type === 'string') return typeof value === 'string';
+  if (schema.type === 'boolean') return typeof value === 'boolean';
   if (schema.type === 'array') return Array.isArray(value) && value.length <= schema.maxItems
     && value.every((item) => matchesSchema(item, schema.items));
   return value && typeof value === 'object' && !Array.isArray(value)
