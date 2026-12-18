@@ -1,9 +1,9 @@
 import { hasTask, titleKey } from './briefing.js';
-import { buildDiarySearch, terms, relevance, relatedHistory, usefulSteps, validResolution } from './diary-search.js';
+import { buildDiarySearch, findEvidence, terms, relevance, relatedHistory, validResolution } from './diary-search.js';
 import {
   $, currentTask, openClosing, reviewTitle, activeDate, activeDay, appendNote, dateFromKey, dateKey, dateLabel, days, escapeHTML, firstDate, icon,
-  isPending, lastDate, navigate, newId, newTask, pendingReview, scheduleReview, setNavigation, setTaskStatus, shiftDate, shortDate,
-  showToast, showWorkspace, today, updateDiary,
+  isPending, lastDate, navigate, newId, newTask, scheduleReview, setNavigation, setTaskStatus, shiftDate, shortDate,
+  showToast, showWorkspace, statusLabels, today, updateDiary,
 } from './app.js';
 import { mascotSVG } from './mascot-art.js';
 import { deleteReport, loadReports, runIntelligence as invokeIntelligence, saveReport } from './src/desktop';
@@ -26,7 +26,6 @@ let scanJob;
 let proposals = [];
 let actionPlan;
 let unblockRequest;
-let workJob;
 let reports;
 let weekOutput;
 let draftOutput;
@@ -429,105 +428,18 @@ async function generateWeekly(mode) {
   }
 }
 
-function dayPlanSources(date) {
-  const scheduled = pendingReview(date);
-  const scheduledIds = new Set(scheduled.map(({ task }) => task.id));
-  const current = days[date].tasks.filter((task) => task.status === 'open' && !scheduledIds.has(task.id)
-    && (!task.reviewOn || task.reviewOn <= date)).map((task) => ({ key: date, task }));
-  const eligible = [...scheduled.filter(({ task }) => task.reviewOn), ...current, ...scheduled.filter(({ task }) => !task.reviewOn)]
-    .slice(0, 12);
-  const sources = eligible.map(({ key, task }) => ({
-    date: key, eventDate: key, section: task.status === 'blocked' ? 'Bloqueios' : 'Próximos passos',
-    text: [task.title, task.project, task.category, task.status === 'waiting' ? 'Aguardando ' + task.person : task.person,
-      task.status === 'blocked' && task.blockerReason, task.reviewOn && 'Retomada em ' + task.reviewOn]
-      .filter(Boolean).join(' · ').slice(0, 460),
-    quote: '', taskId: task.id,
-  }));
-
-  const day = days[date];
-  for (const item of (day.closing ?? []).filter(({ kind }) => kind === 'decision').slice(-2)) {
-    sources.push({ date, eventDate: date, section: 'Decisões', text: item.text.slice(0, 460), quote: item.text });
-  }
-  for (const line of day.notes.split(/\n+/u).map((line) => line.trim().slice(0, 460)).filter(Boolean).slice(-3)) {
-    sources.push({ date, eventDate: date, section: 'Acontecimentos', text: line, quote: line });
-  }
-  const history = relatedHistory(days, shiftDate(date, -7), date, eligible.map(({ task }) => task), day.notes);
-  for (const item of history) {
-    sources.push({ date: item.date, eventDate: item.date, section: 'Contexto anterior', text: item.text, quote: item.text });
-  }
-  return sources.slice(0, 24).map((source, index) => ({ ...source, id: 'R' + (index + 1) }));
-}
-
-async function runWorkAssistant(mode) {
-  if (workJob) return;
-  const input = $('notes');
-  const text = (input.selectionStart === input.selectionEnd ? input.value.trim().split(/\n/u).at(-1)
-    : input.value.slice(input.selectionStart, input.selectionEnd)).trim();
-  const target = mode === 'record' ? $('record-result') : $('work-assistant-result');
-  if (mode === 'record' && (!text || text.length > 1600)) {
-    statusMessage(target, 'Escreva ou selecione um trecho de até 1.600 caracteres.');
-    return;
-  }
-  const reference = activeDate;
-  const sources = mode === 'plan' ? dayPlanSources(reference) : [];
-  if (mode === 'plan' && !sources.length) {
-    statusMessage(target, 'Registre uma anotação ou tarefa para receber sugestões.');
-    return;
-  }
-
-  const controller = new AbortController();
-  workJob = controller;
-  $('prepare-record').disabled = true;
-  $('suggest-next').disabled = true;
-  statusMessage(target, mode === 'record' ? 'Preparando o registro…' : 'Revendo as pendências e anotações recentes…', 'busy');
-  try {
-    const context = mode === 'record'
-      ? { text, reference, calendar: calendarFrom(reference) }
-      : { reference, records: sourcePayload(sources) };
-    const result = await runIntelligence(mode, context, controller.signal);
-    if (controller.signal.aborted) return;
-    if (mode === 'record') {
-      const task = result.task.trim();
-      if (!task || result.question.trim() || result.kind === 'none') {
-        statusMessage(target, result.question || 'Não encontrei uma ação explícita nesse trecho.');
-        return;
-      }
-      const evidence = result.dateEvidence.trim();
-      const date = evidence && text.includes(evidence) ? result.date : result.kind === 'reminder' ? '' : reference;
-      if (hasTask(days, date || reference, task)) {
-        statusMessage(target, 'Esta tarefa já está registrada.');
-        return;
-      }
-      target.replaceChildren();
-      reviewActions({
-        heading: 'Revisar tarefa', reference, evidence: { date: reference, text },
-        create: { title: task, date, person: result.person, reminder: result.kind === 'reminder' },
-      });
-    } else {
-      const items = usefulSteps(result.items, sources, reference);
-      if (!items.length) {
-        statusMessage(target, 'Os registros disponíveis ainda não indicam um próximo passo concreto.');
-        return;
-      }
-      target.innerHTML = '<div class="intel-group"><ul>' + items.map(({ text, reason, sources: ids }) =>
-        '<li><h3>' + escapeHTML(text) + '</h3><p>' + escapeHTML(reason) + '</p><div class="source-list" aria-label="Fontes">'
-        + evidenceButtons(sources, ids) + '</div></li>',
-      ).join('') + '</ul></div>';
-    }
-  } catch (error) {
-    if (!controller.signal.aborted) statusMessage(target, error.message, 'error');
-  } finally {
-    workJob = undefined;
-    $('prepare-record').disabled = false;
-    $('suggest-next').disabled = false;
-  }
-}
-
 function scanCandidates(date, notes) {
   const words = terms(notes);
-  return Object.entries(days).filter(([key]) => key <= date).sort(([a], [b]) => b.localeCompare(a))
+  const pending = Object.entries(days).filter(([key]) => key <= date).sort(([a], [b]) => b.localeCompare(a))
     .flatMap(([key, day]) => day.tasks.filter(isPending).map((task) => ({ key, task, score: relevance(task, words) })))
-    .sort((a, b) => b.score - a.score || Number(b.task.status !== 'open') - Number(a.task.status !== 'open')).slice(0, 24);
+    .sort((a, b) => b.score - a.score || Number(b.key === date) - Number(a.key === date)
+      || Number(b.task.status !== 'open') - Number(a.task.status !== 'open'))
+    .slice(0, 24);
+  const doneToday = (days[date]?.tasks ?? [])
+    .filter((task) => task.status === 'done')
+    .slice(0, 10)
+    .map((task) => ({ key: date, task, score: 0 }));
+  return [...pending, ...doneToday];
 }
 
 function clearScan() {
@@ -535,20 +447,74 @@ function clearScan() {
   scanJob = undefined;
   proposals = [];
   $('ai-updates').hidden = true;
+  $('ai-updates-summary').hidden = true;
+  $('dismiss-all-proposals').hidden = true;
   $('ai-scan-result').replaceChildren();
   document.dispatchEvent(new Event('rastro:proposals'));
   $('scan-notes').disabled = false;
   $('scan-action').textContent = 'Analisar anotações';
 }
 
+function proposalBadge(proposal) {
+  if (proposal.kind === 'update') {
+    if (proposal.update.to === 'done') return { tone: 'done', label: 'Concluir tarefa' };
+    return { tone: 'open', label: proposal.update.from === 'waiting' ? 'Resposta recebida' : 'Bloqueio resolvido' };
+  }
+  if (proposal.create.status === 'waiting') return { tone: 'waiting', label: 'Nova tarefa · Aguardando' };
+  if (proposal.create.status === 'blocked') return { tone: 'blocked', label: 'Novo bloqueio' };
+  return { tone: 'create', label: 'Nova tarefa' };
+}
+
+function proposalMeta(proposal) {
+  if (proposal.kind === 'update') {
+    const items = ['<span>' + escapeHTML(statusLabels[proposal.update.from] + ' → ' + statusLabels[proposal.update.to]) + '</span>'];
+    return '<div class="proposal-meta">' + items.join('') + '</div>'
+      + (proposal.reason ? '<p class="proposal-followup">' + escapeHTML(proposal.reason) + '</p>' : '')
+      + (proposal.create ? '<p class="proposal-followup">+ Acompanhamento: ' + escapeHTML(proposal.create.title) + '</p>' : '');
+  }
+  const { status, person, date, reminder, reason } = proposal.create;
+  const items = [];
+  if (status === 'waiting' && person) items.push('<span>Aguardando ' + escapeHTML(person) + '</span>');
+  else if (person) items.push('<span>' + escapeHTML(person) + '</span>');
+  if (status === 'waiting' || status === 'blocked') {
+    if (date && date > activeDate) items.push('<span>' + (status === 'waiting' ? 'Cobrar' : 'Retomar') + ' em ' + escapeHTML(shortDate(date)) + '</span>');
+  } else {
+    const dayLabel = date === today ? 'Hoje' : date === shiftDate(today, 1) ? 'Amanhã' : shortDate(date);
+    items.push('<span>' + escapeHTML(dayLabel) + '</span>');
+    if (reminder) items.push('<span>Lembrete</span>');
+  }
+  return (items.length ? '<div class="proposal-meta">' + items.join('') + '</div>' : '')
+    + (status === 'blocked' && reason ? '<p class="proposal-reason">Motivo: ' + escapeHTML(reason) + '</p>' : '');
+}
+
+function proposalAcceptLabel(proposal) {
+  if (proposal.kind === 'create') return icon('plus') + (proposal.create.status === 'blocked' ? ' Criar bloqueio' : ' Criar tarefa');
+  if (proposal.create) return icon('check') + ' Aplicar';
+  return icon('check') + (proposal.update.to === 'done' ? ' Concluir' : ' Desbloquear');
+}
+
 function renderProposals() {
   $('ai-updates').hidden = !proposals.length;
-  $('ai-scan-result').innerHTML = proposals.map((proposal, index) =>
-    '<article class="ai-proposal"><div><small>' + (proposal.update.to === 'done' ? 'Conclusão sugerida' : proposal.update.from === 'waiting' ? 'Resposta recebida' : 'Bloqueio resolvido') + '</small>'
-      + '<h3>' + escapeHTML(reviewTitle(proposal.update)) + '</h3><blockquote>' + escapeHTML(proposal.evidence.text) + '</blockquote>'
-      + (proposal.create ? '<p>Próximo passo sugerido · ' + escapeHTML(proposal.create.title) + '</p>' : '')
-      + '</div><button type="button" class="button button-new" data-proposal="' + index + '">Revisar ações</button></article>',
-  ).join('');
+  $('ai-updates-summary').hidden = !proposals.length;
+  $('ai-updates-summary').textContent = proposals.length === 1 ? '1 sugestão para confirmar' : proposals.length + ' sugestões para confirmar';
+  $('dismiss-all-proposals').hidden = proposals.length < 2;
+  $('ai-scan-result').innerHTML = proposals.map((proposal, index) => {
+    const badge = proposalBadge(proposal);
+    const title = proposal.kind === 'update' ? reviewTitle(proposal.update) : proposal.create.title;
+    return '<article class="ai-proposal" data-kind="' + escapeHTML(proposal.kind) + '">'
+      + '<div class="proposal-body">'
+      + '<small class="proposal-badge" data-tone="' + escapeHTML(badge.tone) + '">' + escapeHTML(badge.label) + '</small>'
+      + '<h3>' + escapeHTML(title) + '</h3>'
+      + proposalMeta(proposal)
+      + '<blockquote>' + escapeHTML(proposal.evidence.text) + '</blockquote>'
+      + (proposal.error ? '<p class="intel-message" data-state="error">' + escapeHTML(proposal.error) + '</p>' : '')
+      + '</div>'
+      + '<div class="proposal-actions">'
+      + '<button type="button" class="button button-primary" data-proposal-accept="' + index + '">' + proposalAcceptLabel(proposal) + '</button>'
+      + '<button type="button" class="button button-secondary" data-proposal-edit="' + index + '">Editar</button>'
+      + '<button type="button" class="button button-quiet" data-proposal-dismiss="' + index + '" aria-label="Dispensar sugestão">Dispensar</button>'
+      + '</div></article>';
+  }).join('');
   document.dispatchEvent(new Event('rastro:proposals'));
 }
 
@@ -558,10 +524,10 @@ export async function scanNotes({ quiet = false } = {}) {
   const notes = activeDay().notes.slice(-3500);
   const candidates = scanCandidates(date, notes);
   const target = $('ai-scan-result');
-  if (!notes.trim() || !candidates.length) {
+  if (!notes.trim()) {
     if (quiet) return;
     $('ai-updates').hidden = false;
-    statusMessage(target, 'Escreva uma anotação e mantenha pelo menos uma pendência para relacionar.');
+    statusMessage(target, 'Escreva uma anotação para identificar novas tarefas ou atualizações.');
     return;
   }
   const controller = new AbortController();
@@ -570,7 +536,7 @@ export async function scanNotes({ quiet = false } = {}) {
   $('scan-action').textContent = 'Analisando…';
   if (!quiet) {
     $('ai-updates').hidden = false;
-    statusMessage(target, 'Procurando atualizações nas pendências…', 'busy');
+    statusMessage(target, 'Analisando anotações em busca de tarefas e atualizações…', 'busy');
   }
   try {
     const tasks = candidates.map(({ key, task }, index) => ({
@@ -580,31 +546,56 @@ export async function scanNotes({ quiet = false } = {}) {
     const updates = candidates.map(({ key, task }) => ({
       id: task.id, key, from: task.status, title: task.title, date, project: task.project, category: task.category, person: task.person, reviewOn: task.reviewOn, reason: task.blockerReason,
     }));
-    const history = relatedHistory(days, shiftDate(date, -7), date, candidates.map(({ task }) => task), notes);
-    const result = await runIntelligence('resolve', { date, notes, tasks, history }, controller.signal);
+    const history = relatedHistory(days, shiftDate(date, -7), date, candidates.filter(({ task }) => isPending(task)).map(({ task }) => task), notes);
+    const result = await runIntelligence('resolve', { date, calendar: calendarFrom(date), notes, tasks, history }, controller.signal);
     if (controller.signal.aborted) return;
     const seen = new Set();
-    const nextTitles = new Set();
-    for (const match of result.matches) {
+    const proposedTitles = new Set();
+    for (const match of result.matches ?? []) {
       const update = updates[tasks.findIndex(({ id }) => id === match.taskId)];
-      const evidence = match.evidence.trim();
-      if (!update || seen.has(match.taskId)) continue;
+      const evidence = findEvidence(notes, match.evidence);
+      if (!update || seen.has(match.taskId) || !evidence) continue;
       const task = currentTask(update);
-      if (!task || !validResolution(task, match, notes)) continue;
+      if (!task || !isPending(task) || !validResolution(task, { ...match, evidence }, notes)) continue;
       seen.add(match.taskId);
       const next = match.nextTask.trim().slice(0, 100);
-      const create = next && !hasTask(days, date, next) && !nextTitles.has(titleKey(next));
-      if (create) nextTitles.add(titleKey(next));
+      const create = next && !hasTask(days, date, next) && !proposedTitles.has(titleKey(next));
+      if (create) proposedTitles.add(titleKey(next));
       proposals.push({
+        kind: 'update',
         heading: 'Revisar atualização',
         reason: match.remainingAction ? 'Ação liberada · ' + match.remainingAction : '',
         evidence: { date, text: evidence },
         update: { ...update, to: match.status },
-        create: create ? { title: next, date, person: '' } : null,
+        create: create ? { title: next, status: 'open', reason: '', date, person: '', reminder: false } : null,
+        error: '',
+      });
+    }
+    for (const item of result.newTasks ?? []) {
+      const title = item.title.trim().slice(0, 100);
+      const evidence = findEvidence(notes, item.evidence);
+      if (!title || !evidence) continue;
+      const person = item.person.trim().slice(0, 60);
+      const status = item.status === 'waiting' && !person ? 'open' : item.status;
+      const reason = status === 'blocked' ? item.reason.trim().slice(0, 160) : '';
+      const hasDateEvidence = Boolean(item.dateEvidence.trim() && findEvidence(notes, item.dateEvidence));
+      const targetDate = hasDateEvidence && validKey(item.date) ? item.date : date;
+      const storageDate = (status === 'waiting' || status === 'blocked') ? date : targetDate;
+      if (hasTask(days, storageDate, title) || proposedTitles.has(titleKey(title))) continue;
+      const reminder = Boolean(item.reminder) || ((status === 'waiting' || status === 'blocked') && targetDate > date);
+      proposedTitles.add(titleKey(title));
+      proposals.push({
+        kind: 'create',
+        heading: 'Revisar nova tarefa',
+        reason: '',
+        evidence: { date, text: evidence },
+        update: null,
+        create: { title, status, reason, date: targetDate, person, reminder },
+        error: '',
       });
     }
     if (proposals.length) renderProposals();
-    else if (!quiet) statusMessage(target, 'Nenhuma atualização explícita encontrada nas anotações.');
+    else if (!quiet) statusMessage(target, 'Nenhuma tarefa nova ou atualização encontrada nas anotações.');
   } catch (error) {
     if (!quiet && !controller.signal.aborted) statusMessage(target, error.message, 'error');
   } finally {
@@ -623,13 +614,22 @@ function proposalUpdate(update) {
     + '<option value="open"' + (update.to === 'open' ? ' selected' : '') + '>Em aberto</option></select></div></div>';
 }
 
-function proposalCreate(create, optional, followUp = false) {
+function proposalCreate(create, optional, showStatus = false) {
+  const status = create.status ?? 'open';
+  const dateLabelText = status === 'waiting' ? 'Cobrar em' : status === 'blocked' ? 'Retomar em' : 'Data';
+  const personLabelText = status === 'waiting' ? 'Aguardando quem?' : 'Pessoa relacionada';
   return '<div class="action-item">'
     + (optional ? '<label class="action-choice"><input type="checkbox" id="accept-create" checked> Registrar acompanhamento</label>' : '')
     + '<label for="proposed-title">Tarefa</label><input id="proposed-title" maxlength="100" required value="' + escapeHTML(create.title.trim().slice(0, 100)) + '">'
-    + '<div class="action-fields"><div><label for="proposed-person">Pessoa relacionada</label><input id="proposed-person" maxlength="60" value="' + escapeHTML(create.person.trim().slice(0, 60)) + '"></div>'
-    + '<div><label for="proposed-date">Data</label><input type="date" id="proposed-date" required min="' + firstDate + '" max="' + lastDate + '" value="' + (validKey(create.date) ? create.date : '') + '"></div></div>'
-    + (followUp ? '<label class="action-choice reminder-choice" for="proposed-reminder"><input type="checkbox" id="proposed-reminder"' + (create.reminder ? ' checked' : '') + '> Lembrar nesta data no Rastro</label>' : '')
+    + (showStatus ? '<label for="proposed-task-status">Status</label><div class="select-field"><select id="proposed-task-status">'
+      + '<option value="open"' + (status === 'open' ? ' selected' : '') + '>Em aberto</option>'
+      + '<option value="waiting"' + (status === 'waiting' ? ' selected' : '') + '>Aguardando</option>'
+      + '<option value="blocked"' + (status === 'blocked' ? ' selected' : '') + '>Bloqueada</option></select></div>'
+      + '<div id="proposed-blocked-fields"' + (status === 'blocked' ? '' : ' hidden') + '><label for="proposed-reason">Motivo do bloqueio <span>(opcional)</span></label>'
+      + '<input id="proposed-reason" maxlength="160" value="' + escapeHTML((create.reason ?? '').trim().slice(0, 160)) + '"></div>' : '')
+    + '<div class="action-fields"><div><label for="proposed-person" id="proposed-person-label">' + personLabelText + '</label><input id="proposed-person" maxlength="60"' + (status === 'waiting' ? ' required' : '') + ' value="' + escapeHTML((create.person ?? '').trim().slice(0, 60)) + '"></div>'
+    + '<div><label for="proposed-date" id="proposed-date-label">' + dateLabelText + '</label><input type="date" id="proposed-date" required min="' + firstDate + '" max="' + lastDate + '" value="' + (validKey(create.date) ? create.date : activeDate) + '"></div></div>'
+    + '<label class="action-choice reminder-choice" for="proposed-reminder"><input type="checkbox" id="proposed-reminder"' + (create.reminder ? ' checked' : '') + '> Lembrar nesta data no Rastro</label>'
     + '</div>';
 }
 
@@ -641,9 +641,9 @@ function reviewActions(plan) {
     (plan.evidence ? '<blockquote class="action-evidence">' + escapeHTML(plan.evidence.text) + '</blockquote>' : '')
     + (plan.reason ? '<p class="dialog-description">' + escapeHTML(plan.reason) + '</p>' : '')
     + (plan.update ? proposalUpdate(plan.update) : '')
-    + (plan.create ? proposalCreate(plan.create, Boolean(plan.update), Boolean(plan.reference)) : '');
+    + (plan.create ? proposalCreate(plan.create, Boolean(plan.update), !plan.update) : '');
   $('save-ai-actions').disabled = false;
-  $('save-ai-actions').textContent = plan.reference ? 'Salvar registro' : 'Aplicar ações';
+  $('save-ai-actions').textContent = plan.update ? 'Aplicar ações' : 'Criar tarefa';
   $('ai-action-dialog').showModal();
   ($('proposed-title') ?? $('proposed-status')).focus();
 }
@@ -651,68 +651,119 @@ function reviewActions(plan) {
 function updateActionFields() {
   if ($('accept-update')) $('proposed-status').disabled = !$('accept-update').checked;
   if ($('accept-create')) {
-    for (const id of ['proposed-title', 'proposed-person', 'proposed-date', 'proposed-reminder']) {
+    for (const id of ['proposed-title', 'proposed-task-status', 'proposed-reason', 'proposed-person', 'proposed-date', 'proposed-reminder']) {
       if ($(id)) $(id).disabled = !$('accept-create').checked;
     }
+  }
+  const statusSelect = $('proposed-task-status');
+  if (statusSelect) {
+    const status = statusSelect.value;
+    $('proposed-blocked-fields').hidden = status !== 'blocked';
+    $('proposed-person').required = status === 'waiting' && !$('proposed-person').disabled;
+    $('proposed-person-label').textContent = status === 'waiting' ? 'Aguardando quem?' : 'Pessoa relacionada';
+    $('proposed-date-label').textContent = status === 'waiting' ? 'Cobrar em' : status === 'blocked' ? 'Retomar em' : 'Data';
   }
   $('save-ai-actions').disabled = !['proposed-status', 'proposed-title']
     .some((id) => $(id) && !$(id).disabled);
 }
 
-function applyActions(event) {
-  event.preventDefault();
-  const { update, create, evidence, reference } = actionPlan;
-  const shouldUpdate = Boolean(update && $('accept-update').checked);
-  const shouldCreate = Boolean(create && !$('proposed-title').disabled);
+function commitProposal({ update, create, evidence, sourceTask }) {
   const existing = update && currentTask(update);
-  const date = shouldCreate ? $('proposed-date').value : null;
-  const title = shouldCreate ? $('proposed-title').value.trim() : '';
-  const report = (message) => statusMessage($('ai-action-error'), message, 'error');
-  if (reference && reference !== activeDate) {
-    report('A data do diário mudou. Prepare o registro novamente.');
-    return;
-  }
   if (evidence && !days[evidence.date]?.notes.includes(evidence.text)) {
-    report('O trecho da anotação mudou. Analise novamente antes de aplicar.');
-    return;
+    return { ok: false, error: 'O trecho da anotação mudou. Analise novamente antes de aplicar.' };
   }
-  if ((update && !existing) || (actionPlan.sourceTask && !currentTask(actionPlan.sourceTask))) {
-    report('A tarefa de origem mudou. Analise novamente antes de aplicar.');
-    return;
+  if ((update && !existing) || (sourceTask && !currentTask(sourceTask))) {
+    return { ok: false, error: 'A tarefa de origem mudou. Analise novamente antes de aplicar.' };
   }
-  if (shouldCreate && (!title || !validKey(date))) {
-    report('Informe o nome da tarefa e uma data válida.');
-    return;
-  }
-  if (shouldCreate && hasTask(days, date, title)) {
-    report('Esta tarefa já está registrada.');
-    return;
-  }
-  if (shouldCreate) {
+  let targetDay = null;
+  let createdTask = null;
+  if (create) {
+    const title = create.title.trim().slice(0, 100);
+    const status = create.status ?? 'open';
+    const person = (create.person ?? '').trim().slice(0, 60);
+    const reason = (create.reason ?? '').trim().slice(0, 160);
+    const date = create.date;
+    if (!title || !validKey(date)) {
+      return { ok: false, error: 'Informe o nome da tarefa e uma data válida.' };
+    }
+    if (status === 'waiting' && !person) {
+      return { ok: false, error: 'Informe quem você está aguardando.' };
+    }
+    targetDay = (status === 'waiting' || status === 'blocked') ? (evidence?.date ?? activeDate) : date;
+    if (hasTask(days, targetDay, title)) {
+      return { ok: false, error: 'Esta tarefa já está registrada.' };
+    }
     const task = newTask(title, '');
-    const person = $('proposed-person').value.trim();
     if (person) task.person = person;
     if (evidence) task.source = evidence;
-    if ($('proposed-reminder')?.checked) scheduleReview(task, date, reference);
-    (days[date] ??= { notes: '', tasks: [] }).tasks.push(task);
-  }
-  if (shouldUpdate) setTaskStatus(existing, $('proposed-status').value, update.date);
-  if (shouldCreate || shouldUpdate) {
-    $('ai-action-dialog').close();
-    updateDiary();
-    if (update) {
-      proposals = proposals.filter((item) => item !== actionPlan);
-      renderProposals();
-      $('scan-notes').focus();
+    if (status === 'blocked') setTaskStatus(task, 'blocked', targetDay, reason);
+    else if (status === 'waiting') setTaskStatus(task, 'waiting', targetDay);
+    if ((status === 'waiting' || status === 'blocked') && (date > targetDay || create.reminder)) {
+      scheduleReview(task, date, targetDay);
+    } else if (status === 'open' && create.reminder) {
+      scheduleReview(task, date, activeDate);
     }
-    let message = 'Tarefa atualizada';
-    if (shouldCreate) {
-      const label = $('proposed-reminder')?.checked ? 'Lembrete' : 'Tarefa';
-      message = label + ' em ' + shortDate(date);
-    }
-    if (reference) $('notes').focus();
-    showToast(message);
+    (days[targetDay] ??= { notes: '', tasks: [] }).tasks.push(task);
+    createdTask = { task, status, date, reminder: Boolean(create.reminder) };
   }
+  if (existing) setTaskStatus(existing, update.to, update.date);
+  if (!createdTask && !existing) return { ok: false, error: 'Nenhuma ação selecionada.' };
+  updateDiary();
+  let message = 'Tarefa atualizada';
+  if (createdTask && existing) message = 'Tarefa atualizada e acompanhamento criado';
+  else if (createdTask) {
+    const label = createdTask.status === 'blocked' ? 'Bloqueio registrado'
+      : createdTask.status === 'waiting' ? 'Espera registrada'
+      : createdTask.reminder ? 'Lembrete criado' : 'Tarefa criada';
+    message = label + (targetDay !== activeDate ? ' em ' + shortDate(targetDay) : '');
+  }
+  return { ok: true, message };
+}
+
+function finishProposal(plan, message) {
+  proposals = proposals.filter((item) => item !== plan);
+  renderProposals();
+  ($('ai-scan-result').querySelector('[data-proposal-accept]') ?? $('scan-notes')).focus();
+  showToast(message);
+}
+
+function acceptProposal(index) {
+  const plan = proposals[index];
+  if (!plan) return;
+  const result = commitProposal({ update: plan.update, create: plan.create, evidence: plan.evidence });
+  if (!result.ok) {
+    plan.error = result.error;
+    renderProposals();
+    return;
+  }
+  finishProposal(plan, result.message);
+}
+
+function applyActions(event) {
+  event.preventDefault();
+  const { update, create, evidence, sourceTask } = actionPlan;
+  const shouldUpdate = Boolean(update && $('accept-update')?.checked);
+  const shouldCreate = Boolean(create && !$('proposed-title').disabled);
+  const result = commitProposal({
+    update: shouldUpdate ? { ...update, to: $('proposed-status').value } : null,
+    create: shouldCreate ? {
+      title: $('proposed-title').value,
+      status: $('proposed-task-status')?.value ?? create.status ?? 'open',
+      reason: $('proposed-reason')?.value ?? '',
+      person: $('proposed-person').value,
+      date: $('proposed-date').value,
+      reminder: Boolean($('proposed-reminder')?.checked),
+    } : null,
+    evidence,
+    sourceTask,
+  });
+  if (!result.ok) {
+    statusMessage($('ai-action-error'), result.error, 'error');
+    return;
+  }
+  $('ai-action-dialog').close();
+  if (evidence) finishProposal(actionPlan, result.message);
+  else showToast(result.message);
 }
 
 /** Applies a record confirmed in the quick capture window. Returns an error message or ''. */
@@ -888,18 +939,30 @@ $('chat-intro').addEventListener('click', (event) => {
   $('diary-question').value = suggestion.textContent;
   $('diary-chat-form').requestSubmit();
 });
-$('open-diary-chat').addEventListener('click', () => {
-  navigate(activeDate);
-  $('work-assistant').open = true;
-  $('diary-question').focus();
-});
 $('open-closing').addEventListener('click', () => openClosing(proposals));
-$('prepare-record').addEventListener('click', () => runWorkAssistant('record'));
-$('suggest-next').addEventListener('click', () => runWorkAssistant('plan'));
 $('scan-notes').addEventListener('click', () => scanNotes());
+$('dismiss-all-proposals').addEventListener('click', () => {
+  proposals = [];
+  renderProposals();
+  $('scan-notes').focus();
+});
 $('ai-scan-result').addEventListener('click', (event) => {
-  const button = event.target.closest('[data-proposal]');
-  if (button) reviewActions(proposals[Number(button.dataset.proposal)]);
+  const accept = event.target.closest('[data-proposal-accept]');
+  if (accept) {
+    acceptProposal(Number(accept.dataset.proposalAccept));
+    return;
+  }
+  const edit = event.target.closest('[data-proposal-edit]');
+  if (edit) {
+    reviewActions(proposals[Number(edit.dataset.proposalEdit)]);
+    return;
+  }
+  const dismiss = event.target.closest('[data-proposal-dismiss]');
+  if (dismiss) {
+    proposals.splice(Number(dismiss.dataset.proposalDismiss), 1);
+    renderProposals();
+    ($('ai-scan-result').querySelector('[data-proposal-accept]') ?? $('scan-notes')).focus();
+  }
 });
 $('ai-action-content').addEventListener('change', updateActionFields);
 $('ai-action-form').addEventListener('submit', applyActions);
@@ -927,18 +990,17 @@ document.addEventListener('click', (event) => {
 });
 function resetAnalysis() {
   clearScan();
-  workJob?.abort();
-  $('record-result').replaceChildren();
-  $('work-assistant-result').replaceChildren();
 }
 
 document.addEventListener('rastro:notes', resetAnalysis);
 document.addEventListener('rastro:day', resetAnalysis);
 document.addEventListener('rastro:change', () => {
   if (proposals.length) {
-    proposals = proposals.filter(({ update }) => currentTask(update));
+    proposals = proposals.filter((proposal) => (proposal.update
+      ? currentTask(proposal.update)
+      : !hasTask(days, (proposal.create.status === 'waiting' || proposal.create.status === 'blocked') ? activeDate : proposal.create.date, proposal.create.title)));
     for (const proposal of proposals) {
-      if (proposal.create && hasTask(days, activeDate, proposal.create.title)) proposal.create = null;
+      if (proposal.update && proposal.create && hasTask(days, activeDate, proposal.create.title)) proposal.create = null;
     }
     renderProposals();
   }

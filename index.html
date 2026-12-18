@@ -96,16 +96,20 @@
               <div class="diary-links" id="diary-note-links" aria-label="Notas ligadas a este dia" hidden></div>
               <div class="journal-actions" id="notes-attachments">
                 <button class="button button-quiet attach-files" type="button" aria-label="Anexar arquivos às anotações"><svg aria-hidden="true"><use href="#paperclip"/></svg> Anexar arquivos</button>
-                <button class="button button-quiet" type="button" id="scan-notes" aria-describedby="privacy-note"><svg aria-hidden="true"><use href="#spark"/></svg> <span id="scan-action">Analisar anotações</span></button>
-                <button type="button" class="button button-quiet" id="prepare-record" title="Use o trecho selecionado ou a última linha" aria-describedby="privacy-note">Criar tarefa ou lembrete</button>
-                <div id="record-result" class="intel-message" aria-live="polite"></div>
+                <button class="button button-new" type="button" id="scan-notes" aria-describedby="privacy-note"><svg aria-hidden="true"><use href="#spark"/></svg> <span id="scan-action">Analisar anotações</span></button>
                 <input type="file" multiple hidden>
                 <p class="attachment-status" role="status"></p>
                 <ul class="attachment-list" aria-label="Anexos das anotações" hidden></ul>
               </div>
             </section>
             <section class="panel ai-updates" id="ai-updates" aria-labelledby="ai-updates-heading" hidden>
-              <div class="section-heading"><h2 id="ai-updates-heading">Atualizações sugeridas</h2></div>
+              <div class="section-heading">
+                <div>
+                  <h2 id="ai-updates-heading">Sugestões das anotações</h2>
+                  <p id="ai-updates-summary" hidden></p>
+                </div>
+                <button type="button" class="button button-quiet" id="dismiss-all-proposals" hidden>Dispensar tudo</button>
+              </div>
               <div id="ai-scan-result" aria-live="polite"></div>
             </section>
             <section class="panel tasks" aria-labelledby="tasks-heading">
@@ -114,28 +118,6 @@
             </section>
           </div>
           <aside class="assistant-column" aria-label="Acompanhamento do dia">
-            <details id="work-assistant" class="panel work-assistant">
-              <summary class="disclosure" aria-describedby="privacy-note"><svg aria-hidden="true"><use href="#spark"/></svg> Consultar o diário <svg class="disclosure-chevron" aria-hidden="true"><use href="#right"/></svg></summary>
-              <div class="work-assistant-body">
-                <button type="button" class="button button-secondary" id="suggest-next" aria-describedby="privacy-note">Sugerir próximos passos</button>
-                <div id="work-assistant-result" aria-live="polite"></div>
-                <form id="diary-chat-form" class="intel-form">
-                  <label for="diary-question"><strong>Converse com o diário</strong></label>
-                  <div id="diary-conversation" role="log" aria-label="Conversa com o diário"></div>
-                  <div class="chat-intro" id="chat-intro">
-                    <span id="chat-intro-mascot"></span>
-                    <div><p>Oi, eu sou o Bico. Pergunte sobre o que está no seu diário.</p>
-                    <div class="chat-suggestions" aria-label="Sugestões de pergunta">
-                      <button type="button" class="source-chip">O que ficou pendente esta semana?</button>
-                      <button type="button" class="source-chip">Que decisões tomei recentemente?</button>
-                      <button type="button" class="source-chip">O que estou aguardando de outras pessoas?</button>
-                    </div></div>
-                  </div>
-                  <textarea id="diary-question" rows="2" maxlength="800" required placeholder="O que ficou pendente com a Ana?"></textarea>
-                  <button type="submit" class="button button-primary" id="ask-diary" aria-describedby="privacy-note">Perguntar ao diário</button>
-                </form>
-              </div>
-            </details>
             <section class="panel tomorrow-panel" aria-label="Fechamento do dia">
               <button class="button button-secondary closing-button" type="button" id="open-closing"><svg aria-hidden="true"><use href="#check"/></svg> <span id="closing-action">Fechar o dia</span></button>
               <ul class="closing-decisions" id="closing-decisions" hidden></ul>
@@ -202,9 +184,23 @@
             <div class="assistant-column">
               <section class="panel intel-panel" aria-labelledby="chat-heading">
                 <div class="section-heading intel-heading">
-                  <h2 id="chat-heading">Converse com o Rastro</h2>
-                  <button id="open-diary-chat" type="button" class="button button-secondary">Abrir chat do diário</button>
+                  <h2 id="chat-heading">Converse com o diário</h2>
                 </div>
+                <form id="diary-chat-form" class="intel-form">
+                  <label class="sr-only" for="diary-question">Pergunta ao diário</label>
+                  <div id="diary-conversation" role="log" aria-label="Conversa com o diário"></div>
+                  <div class="chat-intro" id="chat-intro">
+                    <span id="chat-intro-mascot"></span>
+                    <div><p>Oi, eu sou o Bico. Pergunte sobre o que está no seu diário.</p>
+                    <div class="chat-suggestions" aria-label="Sugestões de pergunta">
+                      <button type="button" class="source-chip">O que ficou pendente esta semana?</button>
+                      <button type="button" class="source-chip">Que decisões tomei recentemente?</button>
+                      <button type="button" class="source-chip">O que estou aguardando de outras pessoas?</button>
+                    </div></div>
+                  </div>
+                  <textarea id="diary-question" rows="2" maxlength="800" required placeholder="O que ficou pendente com a Ana?"></textarea>
+                  <button type="submit" class="button button-primary" id="ask-diary" aria-describedby="privacy-note">Perguntar ao diário</button>
+                </form>
               </section>
               <section class="panel intel-panel" aria-labelledby="draft-heading">
                 <div class="section-heading"><h2 id="draft-heading">Preparar atualização</h2></div>

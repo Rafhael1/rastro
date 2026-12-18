@@ -82,9 +82,23 @@ export function usefulSteps(items, sources, date) {
   });
 }
 
+export function findEvidence(notes, quote) {
+  const trimmed = (quote ?? '').trim();
+  if (!trimmed) return '';
+  if (notes.includes(trimmed)) return trimmed;
+  const withoutBullet = trimmed.replace(/^[•\-*]\s+/u, '').trim();
+  if (withoutBullet.length >= 6 && notes.includes(withoutBullet)) return withoutBullet;
+  const cleaned = withoutBullet.replace(/[.!?,;:]+$/u, '').trim();
+  if (cleaned.length >= 6 && notes.includes(cleaned)) return cleaned;
+  const target = cleaned.length >= 6 ? cleaned : withoutBullet || trimmed;
+  const pattern = target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/gu, '\\s+');
+  const match = new RegExp(pattern, 'iu').exec(notes);
+  return match ? match[0] : '';
+}
+
 export function validResolution(task, match, notes) {
-  const evidence = match.evidence.trim();
-  if (!evidence || evidence.endsWith('?') || !notes.includes(evidence) || task.source?.text.includes(evidence)) return false;
+  const evidence = findEvidence(notes, match.evidence);
+  if (!evidence || evidence.endsWith('?') || task.source?.text?.includes(evidence)) return false;
   if (match.status === 'done') {
     const pending = evidence.match(/\b(?:agora|já|ainda) (?:posso|preciso|vou) (\p{L}+(?:ar|er|ir|or))\b/iu);
     return match.remainingAction === '' && !(pending && terms(task.title).has(pending[1].toLowerCase()));

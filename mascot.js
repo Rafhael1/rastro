@@ -1,13 +1,13 @@
-import { $, activeDate, escapeHTML, icon, navigate, showWorkspace, setNavigation } from './app.js';
+import { $, escapeHTML, icon, showWorkspace, setNavigation } from './app.js';
 import { mascotSVG } from './mascot-art.js';
 
 export function readBico() {
   const signals = [];
-  if (document.querySelector('#ai-scan-result [data-proposal]')) {
-    signals.push({ action: 'updates', text: 'Revisar mudanças nas tarefas' });
+  if (document.querySelector('#ai-scan-result [data-proposal-accept]')) {
+    signals.push({ action: 'updates', text: 'Revisar sugestões das anotações' });
   }
   return signals.length
-    ? { signals, state: 'found', title: 'Revisar anotações', message: 'Encontrei uma possível mudança nas pendências.' }
+    ? { signals, state: 'found', title: 'Revisar anotações', message: 'Encontrei sugestões de tarefas e atualizações nas anotações.' }
     : { signals, state: 'rest', title: 'Bico', message: 'Consulte decisões, tarefas e anotações.' };
 }
 
@@ -67,8 +67,7 @@ const actions = {
     $('ai-scan-result').querySelector('button')?.focus();
   },
   chat() {
-    if ($('diary-view').hidden) navigate(activeDate);
-    $('work-assistant').open = true;
+    $('go-intelligence').click();
     $('diary-question').focus();
   },
 };

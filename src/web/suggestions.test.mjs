@@ -1,15 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { relatedHistory, relevance, terms, usefulSteps, validResolution } from '../../diary-search.js';
+import { findEvidence, relatedHistory, relevance, terms, usefulSteps, validResolution } from '../../diary-search.js';
 import modes from '../../src-tauri/src/intelligence-modes.json' with { type: 'json' };
 
 const date = '2026-12-14';
 const task = { title: 'Aguardar parecer para publicar o painel', project: 'Cedro', person: 'Lia', status: 'waiting' };
 
-test('o contrato comporta mais de quatro resoluções e exige a ação liberada', () => {
+test('o contrato comporta mais de quatro resoluções, exige a ação liberada e aceita novas tarefas', () => {
   const matches = modes.resolve.format.properties.matches;
   assert.ok(matches.maxItems >= 5);
   assert.ok(matches.items.required.includes('remainingAction'));
+  const newTasks = modes.resolve.format.properties.newTasks;
+  assert.ok(newTasks.maxItems >= 4);
+  assert.deepEqual(newTasks.items.properties.status.enum, ['open', 'waiting', 'blocked']);
+  for (const field of ['title', 'status', 'person', 'reason', 'date', 'dateEvidence', 'reminder', 'evidence']) {
+    assert.ok(newTasks.items.required.includes(field));
+  }
+  assert.deepEqual(modes.resolve.format.required, ['matches', 'newTasks']);
+});
+
+test('findEvidence recupera o trecho literal mesmo com marcador ou pontuação omitida', () => {
+  const notes = '• Preciso enviar o orçamento para o Bruno na sexta.\nAguardando a Carla aprovar o contrato.';
+  assert.equal(findEvidence(notes, 'Preciso enviar o orçamento para o Bruno na sexta'), 'Preciso enviar o orçamento para o Bruno na sexta');
+  assert.equal(findEvidence(notes, '• Aguardando a Carla aprovar o contrato.'), 'Aguardando a Carla aprovar o contrato.');
+  assert.equal(findEvidence(notes, 'Tarefa inventada pela IA'), '');
 });
 
 test('o histórico inclui só trechos relacionados, anteriores e dentro da janela', () => {
