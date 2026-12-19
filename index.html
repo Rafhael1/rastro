@@ -91,12 +91,11 @@
               <div class="editor">
                 <textarea id="notes" aria-label="Anotações do dia" placeholder="O que aconteceu hoje?" spellcheck="true"></textarea>
                 <ul class="diary-suggest" id="diary-note-suggest" role="listbox" aria-label="Notas para ligar" hidden></ul>
-                <div class="editor-footer"><div class="editor-tools"><button type="button" class="icon-button" id="insert-bullet" aria-label="Inserir item de lista" title="Inserir item de lista"><svg aria-hidden="true"><use href="#list"/></svg>Lista</button><button type="button" class="icon-button" id="insert-time" aria-label="Inserir horário atual" title="Inserir horário atual"><svg aria-hidden="true"><use href="#clock"/></svg>Horário</button></div><span id="word-count"></span></div>
+                <div class="editor-footer"><div class="editor-tools"><button type="button" class="icon-button" id="insert-bullet" aria-label="Inserir item de lista" title="Inserir item de lista"><svg aria-hidden="true"><use href="#list"/></svg>Lista</button><button type="button" class="icon-button" id="insert-time" aria-label="Inserir horário atual" title="Inserir horário atual"><svg aria-hidden="true"><use href="#clock"/></svg>Horário</button></div><div class="editor-meta"><span id="word-count"></span><button class="button button-new" type="button" id="scan-notes" aria-describedby="privacy-note"><svg aria-hidden="true"><use href="#spark"/></svg> <span id="scan-action">Analisar anotações</span></button></div></div>
               </div>
               <div class="diary-links" id="diary-note-links" aria-label="Notas ligadas a este dia" hidden></div>
               <div class="journal-actions" id="notes-attachments">
                 <button class="button button-quiet attach-files" type="button" aria-label="Anexar arquivos às anotações"><svg aria-hidden="true"><use href="#paperclip"/></svg> Anexar arquivos</button>
-                <button class="button button-new" type="button" id="scan-notes" aria-describedby="privacy-note"><svg aria-hidden="true"><use href="#spark"/></svg> <span id="scan-action">Analisar anotações</span></button>
                 <input type="file" multiple hidden>
                 <p class="attachment-status" role="status"></p>
                 <ul class="attachment-list" aria-label="Anexos das anotações" hidden></ul>
@@ -113,13 +112,13 @@
               <div id="ai-scan-result" aria-live="polite"></div>
             </section>
             <section class="panel tasks" aria-labelledby="tasks-heading">
-              <div class="section-heading"><div><h2 id="tasks-heading">Tarefas do dia</h2><p id="task-summary" hidden></p></div><button type="button" class="button button-primary" id="add-task"><svg aria-hidden="true"><use href="#plus"/></svg> Nova tarefa</button></div>
+              <div class="section-heading"><div><h2 id="tasks-heading">Tarefas do dia</h2><p id="task-summary" hidden></p></div><button type="button" class="button button-secondary" id="add-task"><svg aria-hidden="true"><use href="#plus"/></svg> Nova tarefa</button></div>
               <ul class="task-list" id="task-list"></ul>
             </section>
           </div>
           <aside class="assistant-column" aria-label="Acompanhamento do dia">
             <section class="panel tomorrow-panel" aria-label="Fechamento do dia">
-              <button class="button button-secondary closing-button" type="button" id="open-closing"><svg aria-hidden="true"><use href="#check"/></svg> <span id="closing-action">Fechar o dia</span></button>
+              <button class="button button-primary closing-button" type="button" id="open-closing"><svg aria-hidden="true"><use href="#check"/></svg> <span id="closing-action">Fechar o dia</span></button>
               <ul class="closing-decisions" id="closing-decisions" hidden></ul>
               <div class="tomorrow-details"><span id="tomorrow-label"></span><button class="icon-button" type="button" id="go-tomorrow" aria-label="Ver o próximo dia" title="Ver o próximo dia"><svg aria-hidden="true"><use href="#arrow"/></svg></button></div>
             </section>
