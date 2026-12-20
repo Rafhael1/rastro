@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { excerptsOf, hashExcerpt, nearest, normalizeExcerpt, similarity, unit } from '../../semantic.js';
+import { excerptsOf, hashExcerpt, nearest, normalizeExcerpt, relatedExcerpts, similarity, unit } from '../../semantic.js';
 
 const days = {
   '2026-11-03': {
@@ -11,9 +11,10 @@ const days = {
   '2026-11-01': { notes: 'Reunião de planejamento. Reunião de planejamento.', tasks: [] },
 };
 
-test('corta anotações, decisões e tarefas em trechos por data, sem repetir no mesmo dia', () => {
-  assert.deepEqual(excerptsOf(days), [
-    { date: '2026-11-01', kind: 'note', text: 'Reunião de planejamento.' },
+test('corta anotações em parágrafos e inclui decisões e tarefas, sem repetir no mesmo dia', () => {
+  assert.deepEqual(excerptsOf({ ...days, '2026-11-02': { notes: 'Mesmo texto aqui.\nMesmo texto aqui.', tasks: [] } }), [
+    { date: '2026-11-01', kind: 'note', text: 'Reunião de planejamento. Reunião de planejamento.' },
+    { date: '2026-11-02', kind: 'note', text: 'Mesmo texto aqui.' },
     { date: '2026-11-03', kind: 'note', text: 'Começamos a migração do banco para o novo cluster.' },
     { date: '2026-11-03', kind: 'decision', text: 'Decidimos migrar em duas etapas (reduz o risco)' },
     { date: '2026-11-03', kind: 'task', text: 'Validar a migração · Falta acesso ao cluster' },
@@ -43,4 +44,18 @@ test('ordena pela consulta mais próxima, aplica o limiar e desempata pelo mais 
   ];
   const result = nearest([unit([1, 0]), unit([-1, 0])], candidates, { limit: 3, threshold: 0.5 });
   assert.deepEqual(result.map(({ text }) => text), ['recente', 'antigo', 'parecido']);
+});
+
+test('o histórico relacionado usa qualquer data anterior, sem a janela de dias e sem repetir as consultas', () => {
+  const query = { date: '2026-12-14', hash: 'hoje', text: 'O Postgres travou.', vector: unit([1, 0]) };
+  const candidates = [
+    { date: '2026-09-01', hash: 'antigo', text: 'Começamos a migração do banco.', vector: unit([0.9, 0.1]) },
+    { date: '2026-12-13', hash: 'ontem', text: 'Almoço com o time.', vector: unit([0, 1]) },
+    { date: '2026-12-10', hash: 'hoje', text: 'O Postgres travou.', vector: unit([1, 0]) },
+    { date: '2026-12-15', hash: 'depois', text: 'O banco voltou.', vector: unit([1, 0]) },
+  ];
+  assert.deepEqual(relatedExcerpts([query], candidates, { date: '2026-12-14', limit: 8, threshold: 0.5, length: 12 }), [
+    { date: '2026-09-01', text: 'Começamos a ' },
+  ]);
+  assert.deepEqual(relatedExcerpts([query], candidates, { date: '2026-12-14', limit: 8, threshold: 1.01, length: 400 }), []);
 });

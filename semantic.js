@@ -1,7 +1,7 @@
 /*
  * Trechos do diário e semelhança por significado.
  *
- * Um trecho é uma frase ou parágrafo das anotações, uma decisão do fechamento ou uma tarefa.
+ * Um trecho é um parágrafo das anotações (em pedaços de até 600 caracteres), uma decisão do fechamento ou uma tarefa.
  * O vetor de cada trecho vem do modelo de embeddings do ambiente e fica no cache local
  * (vector-index.js), indexado pelo hash do texto. Este módulo não acessa rede nem armazenamento.
  */
@@ -11,6 +11,20 @@ const MAX_LENGTH = 1000;
 
 export function normalizeExcerpt(text) {
   return text.replace(/\s+/gu, ' ').trim().slice(0, MAX_LENGTH);
+}
+
+/** Parágrafos das anotações em pedaços de até 600 caracteres, os mesmos registros do chat. */
+export function noteChunks(notes) {
+  return notes.split(/\n+/u).flatMap((paragraph) => paragraph.match(/.{1,600}(?:\s+|$)|.{1,600}/gu) ?? [])
+    .map((chunk) => chunk.trim()).filter(Boolean);
+}
+
+export function decisionText(item) {
+  return item.context ? `${item.text} (${item.context})` : item.text;
+}
+
+export function taskText(task) {
+  return task.blockerReason ? `${task.title} · ${task.blockerReason}` : task.title;
 }
 
 /** Ocorrências de trechos por data. O mesmo texto em datas diferentes gera uma ocorrência por data. */
@@ -24,11 +38,11 @@ export function excerptsOf(days) {
       seen.add(value);
       excerpts.push({ date, kind, text: value });
     };
-    for (const part of day.notes.split(/\n+|(?<=[.!?])\s+/u)) add('note', part);
+    for (const chunk of noteChunks(day.notes)) add('note', chunk);
     for (const item of day.closing ?? []) {
-      if (item.kind === 'decision') add('decision', item.context ? `${item.text} (${item.context})` : item.text);
+      if (item.kind === 'decision') add('decision', decisionText(item));
     }
-    for (const task of day.tasks) add('task', task.blockerReason ? `${task.title} · ${task.blockerReason}` : task.title);
+    for (const task of day.tasks) add('task', taskText(task));
   }
   return excerpts.sort((a, b) => a.date.localeCompare(b.date));
 }
@@ -63,4 +77,14 @@ export function nearest(queries, candidates, { limit, threshold }) {
     .filter(({ score }) => score >= threshold)
     .sort((a, b) => b.score - a.score || b.date.localeCompare(a.date))
     .slice(0, limit);
+}
+
+/**
+ * Trechos de dias anteriores à `date` mais próximos das consultas, sem repetir as próprias consultas.
+ * Recebe ocorrências já com `hash` e `vector`.
+ */
+export function relatedExcerpts(queries, candidates, { date, limit, threshold, length }) {
+  const own = new Set(queries.map(({ hash }) => hash));
+  return nearest(queries.map(({ vector }) => vector), candidates.filter((candidate) => candidate.date < date && !own.has(candidate.hash)), { limit, threshold })
+    .map((excerpt) => ({ date: excerpt.date, text: excerpt.text.slice(0, length) }));
 }

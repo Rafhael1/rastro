@@ -12,7 +12,7 @@ O plano tem duas etapas. A Etapa 1 não altera o contrato do diário e pode ser 
 
 ### 1.1 Trechos e índice vetorial
 
-- **Unidade indexada (trecho):** frases ou parágrafos das anotações (o mesmo corte de `relatedHistory`), decisões do fechamento e tarefas (`título · motivo · trecho de origem`). Identificador = hash do texto normalizado. Editar um trecho gera um hash novo; os hashes que deixam de existir saem do índice na próxima leitura.
+- **Unidade indexada (trecho):** parágrafos das anotações em pedaços de até 600 caracteres, o mesmo corte das fontes do chat *(no PR 2; o PR 1 usava frases)*, decisões do fechamento e tarefas (`título · motivo · trecho de origem`). Identificador = hash do texto normalizado. Editar um trecho gera um hash novo; os hashes que deixam de existir saem do índice na próxima leitura.
 - **Novo módulo `semantic.js`** (compartilhado): `excerptsOf(days)`, `cosine`, `nearest(queryVectors, candidates, { before, limit, threshold })`. Busca por força bruta: alguns milhares de trechos com 512 dimensões cabem em memória.
 - **Cache derivado, sem sincronização** (pode ser recalculado): IndexedDB `rastro.vetores` em todos os ambientes, inclusive no WebView do desktop, que já guarda os hashes de Notas no IndexedDB. A chave é `modelo|hash`, então trocar de modelo não reaproveita vetores incompatíveis. Sem migração SQLite. *(Implementado no PR 1; o plano original previa uma tabela SQLite.)*
 

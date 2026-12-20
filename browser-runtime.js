@@ -76,9 +76,9 @@ export async function runIntelligence(mode, context, signal) {
 
 export const embeddingDestination = 'ao Ollama local';
 
-let modelRequest;
-export function embeddingModel() {
-  return modelRequest ??= fetch('/api/embeddings').then((response) => response.json()).then(({ model }) => model);
+let profileRequest;
+export function embeddingProfile() {
+  return profileRequest ??= fetch('/api/embeddings').then((response) => response.json());
 }
 
 export async function embedTexts(texts, signal) {
