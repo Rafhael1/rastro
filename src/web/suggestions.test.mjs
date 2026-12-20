@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { findEvidence, relatedHistory, relevance, terms, usefulSteps, validResolution } from '../../diary-search.js';
+import { findEvidence, relevance, terms, usefulSteps, validResolution } from '../../diary-search.js';
 import modes from '../../src-tauri/src/intelligence-modes.json' with { type: 'json' };
 
 const date = '2026-12-14';
@@ -24,18 +24,6 @@ test('findEvidence recupera o trecho literal mesmo com marcador ou pontuação o
   assert.equal(findEvidence(notes, 'Preciso enviar o orçamento para o Bruno na sexta'), 'Preciso enviar o orçamento para o Bruno na sexta');
   assert.equal(findEvidence(notes, '• Aguardando a Carla aprovar o contrato.'), 'Aguardando a Carla aprovar o contrato.');
   assert.equal(findEvidence(notes, 'Tarefa inventada pela IA'), '');
-});
-
-test('o histórico inclui só trechos relacionados, anteriores e dentro da janela', () => {
-  const days = {
-    '2026-12-06': { notes: 'Lia revisa o painel.' },
-    '2026-12-07': { notes: 'Almoço às 12. Lia aguarda o laudo L42.' },
-    '2026-12-11': { notes: '', closing: [{ kind: 'decision', text: 'Usar o painel Cedro.' }] },
-    [date]: { notes: 'Lia liberou o painel.' },
-    '2026-12-15': { notes: 'Lia publicou o painel.' },
-  };
-  const history = relatedHistory(days, '2026-12-07', date, [task], 'O laudo L42 foi entregue.');
-  assert.deepEqual(history.map(({ text }) => text), ['Lia aguarda o laudo L42.', 'Usar o painel Cedro.']);
 });
 
 test('projeto e pessoa distinguem tarefas com o mesmo título', () => {

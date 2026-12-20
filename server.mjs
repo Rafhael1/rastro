@@ -6,6 +6,8 @@ const port = Number(process.env.RASTRO_PORT ?? 8765);
 const localHosts = new Set(['127.0.0.1', 'localhost'].map((host) => new URL('http://' + host + ':' + port).host));
 const model = process.env.RASTRO_MODEL ?? 'qwen3.5:9b';
 const embeddingModel = process.env.RASTRO_EMBED_MODEL ?? 'nomic-embed-text';
+// Semelhança mínima para relacionar trechos: depende do modelo de embeddings.
+const embeddingThreshold = Number(process.env.RASTRO_EMBED_THRESHOLD ?? 0.6);
 const files = new Map([
   ['/', ['index.html', 'text/html']],
   ['/index.html', ['index.html', 'text/html']],
@@ -161,7 +163,7 @@ createServer(async (request, response) => {
       return;
     }
     if (path === '/api/embeddings' && request.method === 'GET') {
-      json(response, 200, { model: embeddingModel });
+      json(response, 200, { model: embeddingModel, threshold: embeddingThreshold });
       return;
     }
     if (path === '/api/embeddings' && request.method === 'POST') {

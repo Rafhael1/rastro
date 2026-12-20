@@ -1,12 +1,13 @@
 import { hasTask, titleKey } from './briefing.js';
-import { buildDiarySearch, findEvidence, terms, relevance, relatedHistory, validResolution } from './diary-search.js';
+import { findEvidence, terms, relevance, validResolution } from './diary-search.js';
 import {
   $, currentTask, openClosing, reviewTitle, activeDate, activeDay, appendNote, dateFromKey, dateKey, dateLabel, days, escapeHTML, firstDate, icon,
   isPending, lastDate, navigate, newId, newTask, scheduleReview, setNavigation, setTaskStatus, shiftDate, shortDate,
   showToast, showWorkspace, statusLabels, today, updateDiary,
 } from './app.js';
 import { mascotSVG } from './mascot-art.js';
-import './vector-index.js';
+import { decisionText, noteChunks, taskText } from './semantic.js';
+import { relatedHistory, searchSources } from './vector-index.js';
 import { deleteReport, loadReports, runIntelligence as invokeIntelligence, saveReport } from './src/desktop';
 
 /** Executa um modo de IA e avisa o Bico enquanto ele "pensa". */
@@ -57,22 +58,18 @@ function statusMessage(target, message, state = '') {
 function sourceCatalog(start = firstDate, end = lastDate, forChat = false) {
   const sources = [];
   const seen = new Set();
-  function add(date, eventDate, section, text, quote = '', taskId = '') {
+  // `excerpt` é o trecho do índice do diário que representa o registro na busca do chat.
+  function add(date, eventDate, section, text, quote = '', taskId = '', excerpt = text) {
     const signature = JSON.stringify([eventDate, section, text, taskId]);
     if (eventDate < start || eventDate > end || seen.has(signature)) return;
     seen.add(signature);
-    sources.push({ id: 'R' + (sources.length + 1), date, eventDate, section, text, quote, taskId: forChat ? taskId : undefined });
+    sources.push({ id: 'R' + (sources.length + 1), date, eventDate, section, text, quote, taskId: forChat ? taskId : undefined, excerpt });
   }
   for (const [date, day] of Object.entries(days).sort(([a], [b]) => a.localeCompare(b))) {
-    for (const paragraph of day.notes.split(/\n+/u)) {
-      const chunks = forChat ? paragraph.match(/.{1,600}(?:\s+|$)|.{1,600}/gu) ?? [] : [paragraph.slice(0, 460)];
-      for (const chunk of chunks) {
-        const quote = chunk.trim();
-        if (quote) add(date, date, 'Acontecimentos', quote, quote);
-      }
-    }
+    const chunks = forChat ? noteChunks(day.notes) : day.notes.split(/\n+/u).map((paragraph) => paragraph.slice(0, 460).trim()).filter(Boolean);
+    for (const quote of chunks) add(date, date, 'Acontecimentos', quote, quote);
     for (const item of day.closing ?? []) {
-      if (item.kind === 'decision') add(date, date, 'Decisões', item.text + (item.context ? ' · Por quê: ' + item.context : ''), item.text);
+      if (item.kind === 'decision') add(date, date, 'Decisões', item.text + (item.context ? ' · Por quê: ' + item.context : ''), item.text, '', decisionText(item));
     }
     for (const task of day.tasks) {
       const reference = forChat ? date : task.source?.date ?? date;
@@ -81,49 +78,41 @@ function sourceCatalog(start = firstDate, end = lastDate, forChat = false) {
         + (forChat && task.project ? ' · Projeto: ' + task.project : '')
         + (forChat && task.category ? ' · Assunto: ' + task.category : '');
       if (task.status === 'moved') {
-        if (forChat) add(date, date, 'Reprogramações', task.title + context + ' · Reprogramada para ' + task.movedTo, quote, task.id);
+        if (forChat) add(date, date, 'Reprogramações', task.title + context + ' · Reprogramada para ' + task.movedTo, quote, task.id, taskText(task));
         continue;
       }
-      if (task.status === 'done') add(reference, task.completedOn ?? date, 'Entregas', 'Concluída: ' + task.title + context, quote, task.id);
+      if (task.status === 'done') add(reference, task.completedOn ?? date, 'Entregas', 'Concluída: ' + task.title + context, quote, task.id, taskText(task));
       if (task.blockedOn || task.status === 'blocked') {
         const reason = task.blockerReason ? ' · Motivo: ' + task.blockerReason : '';
         const review = task.reviewOn ? ' · Retomar em ' + task.reviewOn : '';
         const blockedDate = task.blockedOn ?? date;
         const resolved = task.unblockedOn ? ' · Resolvida em ' + task.unblockedOn : '';
         if (task.status === 'blocked' && blockedDate < start && today >= start && today <= end) {
-          add(reference, today, 'Bloqueios', 'Continua bloqueada: ' + task.title + context + reason + review, quote, task.id);
+          add(reference, today, 'Bloqueios', 'Continua bloqueada: ' + task.title + context + reason + review, quote, task.id, taskText(task));
         } else {
-          add(reference, blockedDate, 'Bloqueios', 'Bloqueio registrado: ' + task.title + context + reason + review + resolved, quote, task.id);
+          add(reference, blockedDate, 'Bloqueios', 'Bloqueio registrado: ' + task.title + context + reason + review + resolved, quote, task.id, taskText(task));
         }
       }
       if (task.status === 'open') {
         const review = task.reviewOn ? ' · Retomar em ' + task.reviewOn : '';
-        add(reference, task.unblockedOn ?? date, 'Próximos passos', (task.unblockedOn ? 'Desbloqueada, em aberto: ' : 'Em aberto: ') + task.title + context + review, quote, task.id);
+        add(reference, task.unblockedOn ?? date, 'Próximos passos', (task.unblockedOn ? 'Desbloqueada, em aberto: ' : 'Em aberto: ') + task.title + context + review, quote, task.id, taskText(task));
       }
       if (task.status === 'waiting') {
         const review = task.reviewOn ? ' · Cobrar em ' + task.reviewOn : '';
-        add(reference, date, 'Próximos passos', 'Aguardando resposta: ' + task.title + context + review, quote, task.id);
+        add(reference, date, 'Próximos passos', 'Aguardando resposta: ' + task.title + context + review, quote, task.id, taskText(task));
       }
     }
   }
   return sources.sort((a, b) => b.eventDate.localeCompare(a.eventDate));
 }
 
-let searchDiary;
 const conversation = [];
-function invalidateSearch() {
-  searchDiary = undefined;
-}
-document.addEventListener('rastro:change', invalidateSearch);
-document.addEventListener('rastro:notes', invalidateSearch);
 
 async function askDiary(event) {
   event.preventDefault();
   const input = $('diary-question');
   const question = input.value.trim();
   if (!question || $('ask-diary').disabled) return;
-  searchDiary ??= buildDiarySearch(sourceCatalog(firstDate, lastDate, true));
-  const sources = searchDiary(question, conversation.at(-1)?.question);
   const turn = document.createElement('article');
   const heading = document.createElement('strong');
   heading.textContent = question;
@@ -139,18 +128,21 @@ async function askDiary(event) {
   $('ask-diary').disabled = true;
   statusMessage(reply, 'Consultando o diário…', 'busy');
   try {
+    const { sources, pending } = await searchSources(sourceCatalog(firstDate, lastDate, true), question, conversation.at(-1)?.question);
+    const unindexed = pending ? `<p class="intel-message">${pending} ${pending === 1 ? 'trecho ainda sem índice ficou' : 'trechos ainda sem índice ficaram'} fora desta consulta. Use Indexar diário em Configurações.</p>` : '';
     if (sources.length) {
       const result = await runIntelligence('ask', {
         question, today, history: conversation.slice(-4), records: sourcePayload(sources),
       });
       const citations = evidenceButtons(sources, [...new Set(result.sources)], true);
       if (citations && result.answer.trim()) {
-        reply.innerHTML = formatChatAnswer(result.answer) + '<div class="source-list">' + citations + '</div>';
+        reply.innerHTML = formatChatAnswer(result.answer) + '<div class="source-list">' + citations + '</div>' + unindexed;
         conversation.push({ question, answer: result.answer.slice(0, 800) });
         return;
       }
     }
     statusMessage(reply, 'O diário ainda não tem trechos suficientes para responder a essa pergunta.');
+    reply.insertAdjacentHTML('beforeend', unindexed);
   } catch (error) {
     statusMessage(reply, error.message, 'error');
     if (!input.value) input.value = question;
@@ -547,7 +539,7 @@ export async function scanNotes({ quiet = false } = {}) {
     const updates = candidates.map(({ key, task }) => ({
       id: task.id, key, from: task.status, title: task.title, date, project: task.project, category: task.category, person: task.person, reviewOn: task.reviewOn, reason: task.blockerReason,
     }));
-    const history = relatedHistory(days, shiftDate(date, -7), date, candidates.filter(({ task }) => isPending(task)).map(({ task }) => task), notes);
+    const history = await relatedHistory(days, date, candidates.filter(({ task }) => isPending(task)).map(({ task }) => task), notes, controller.signal);
     const result = await runIntelligence('resolve', { date, calendar: calendarFrom(date), notes, tasks, history }, controller.signal);
     if (controller.signal.aborted) return;
     const seen = new Set();

@@ -6,8 +6,8 @@
  * não reaproveita vetores incompatíveis.
  */
 import { $, days } from './app.js';
-import { excerptsOf, hashExcerpt, unit } from './semantic.js';
-import { embeddingDestination, embeddingModel, embedTexts } from './src/desktop';
+import { excerptsOf, hashExcerpt, normalizeExcerpt, noteChunks, relatedExcerpts, similarity, taskText, unit } from './semantic.js';
+import { embeddingDestination, embeddingProfile, embedTexts } from './src/desktop';
 
 const BATCH = 64;
 
@@ -48,7 +48,9 @@ async function writeCached(model, entries) {
 }
 
 async function hashed(excerpts) {
-  return Promise.all(excerpts.map(async (excerpt) => ({ ...excerpt, hash: await hashExcerpt(excerpt.text) })));
+  return Promise.all(excerpts.map((excerpt) => ({ ...excerpt, text: normalizeExcerpt(excerpt.text) }))
+    .filter(({ text }) => text)
+    .map(async (excerpt) => ({ ...excerpt, hash: await hashExcerpt(excerpt.text) })));
 }
 
 /** Trechos ainda sem vetor, dos mais recentes para os mais antigos, sem repetir textos. */
@@ -65,7 +67,7 @@ function missingOf(excerpts, known) {
  * recentes. As que continuarem sem vetor ficam de fora e são contadas em `pending`.
  */
 export async function vectorsFor(excerpts, { budget = Infinity, signal, onProgress } = {}) {
-  const model = await embeddingModel();
+  const { model } = await embeddingProfile();
   const items = await hashed(excerpts);
   const known = await readCached(model, new Set(items.map(({ hash }) => hash)));
   const missing = missingOf(items, known);
@@ -87,8 +89,35 @@ export async function vectorsFor(excerpts, { budget = Infinity, signal, onProgre
 }
 
 /** Vetores de textos avulsos (consultas), sem gravar no cache. */
-export async function embedQueries(texts, signal) {
+async function embedQueries(texts, signal) {
   return (await embedTexts(texts, signal)).map(unit);
+}
+
+/**
+ * Trechos de dias anteriores mais próximos, pelo significado, das anotações e das pendências enviadas
+ * à análise. Não há janela de datas: um assunto de semanas atrás volta quando é parecido.
+ * Cada análise indexa no máximo um lote de trechos antigos; o resto espera por **Indexar diário**.
+ */
+export async function relatedHistory(days, date, tasks, notes, signal) {
+  const queries = [...noteChunks(notes), ...tasks.map(taskText)].map((text) => ({ date, text }));
+  const { vectors: own } = await vectorsFor(queries, { signal });
+  const { vectors } = await vectorsFor(excerptsOf(days).filter((excerpt) => excerpt.date < date), { budget: BATCH, signal });
+  const { threshold } = await embeddingProfile();
+  return relatedExcerpts(own, vectors, { date, limit: 8, threshold, length: 400 });
+}
+
+/**
+ * Ordena as fontes do chat pela semelhança com a pergunta (e, com peso menor, com a anterior).
+ * Indexa no máximo dois lotes de fontes por pergunta. As que seguem sem vetor ficam de fora
+ * e são contadas em `pending`.
+ */
+export async function searchSources(sources, question, previousQuestion, signal) {
+  const { vectors, pending } = await vectorsFor(sources.map((source) => ({ date: source.eventDate, text: source.excerpt, source })), { budget: BATCH * 2, signal });
+  const [current, previous] = await embedQueries(previousQuestion ? [question, previousQuestion] : [question], signal);
+  const ranked = vectors
+    .map(({ vector, source }) => ({ source, score: similarity(current, vector) + (previous ? 0.2 * similarity(previous, vector) : 0) }))
+    .sort((a, b) => b.score - a.score || b.source.eventDate.localeCompare(a.source.eventDate));
+  return { sources: ranked.slice(0, 16).map(({ source }) => source), pending };
 }
 
 // Configurações → Índice do diário
@@ -103,7 +132,7 @@ function showStatus(message, state = '') {
 }
 
 async function pendingTexts() {
-  const model = await embeddingModel();
+  const { model } = await embeddingProfile();
   const items = await hashed(excerptsOf(days));
   const known = await readCached(model, new Set(items.map(({ hash }) => hash)));
   return { total: new Set(items.map(({ hash }) => hash)).size, missing: missingOf(items, known).length };

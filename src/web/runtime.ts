@@ -116,8 +116,8 @@ export const embeddingDestination = 'à OpenAI';
 const embeddingModelId = 'text-embedding-3-small';
 const embeddingDimensions = 512;
 
-export async function embeddingModel() {
-  return embeddingModelId + '@' + embeddingDimensions;
+export async function embeddingProfile() {
+  return { model: embeddingModelId + '@' + embeddingDimensions, threshold: 0.35 };
 }
 
 export async function embedTexts(texts: string[], signal?: AbortSignal): Promise<number[][]> {

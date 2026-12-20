@@ -6,30 +6,6 @@ export function terms(text) {
     .map(word => word.length > 4 && word.endsWith('s') ? word.slice(0, -1) : word));
 }
 
-export function buildDiarySearch(sources) {
-  const postings = new Map();
-  for (const record of sources) {
-    for (const term of terms([record.eventDate, record.section, record.text, record.quote].join(' '))) {
-      if (!postings.has(term)) postings.set(term, []);
-      postings.get(term).push(record);
-    }
-  }
-  return function search(question, previousQuestion = '') {
-    const scores = new Map();
-    function match(text, weight) {
-      for (const term of terms(text)) {
-        const hits = postings.get(term) ?? [];
-        const score = weight * Math.log1p(sources.length / (1 + hits.length));
-        for (const record of hits) scores.set(record, (scores.get(record) ?? 0) + score);
-      }
-    }
-    match(question, 1);
-    if (previousQuestion) match(previousQuestion, 0.2);
-    const ranked = [...scores.keys()].sort((a, b) => scores.get(b) - scores.get(a) || b.eventDate.localeCompare(a.eventDate));
-    return (ranked.length ? ranked : sources).slice(0, 16);
-  };
-}
-
 function keywords(text) {
   return [...terms(text)].filter((word) => word.length >= 3);
 }
@@ -40,31 +16,6 @@ function taskKeywords(task) {
 
 export function relevance(task, words) {
   return taskKeywords(task).filter((term) => words.has(term)).length;
-}
-
-export function relatedHistory(days, start, date, tasks, notes) {
-  const today = terms(notes);
-  const topics = new Set(tasks.flatMap(taskKeywords));
-  if (!topics.size) return [];
-  const matches = [];
-  for (const [key, day] of Object.entries(days)) {
-    if (key < start || key >= date) continue;
-    const excerpts = new Set([
-      ...(day.closing ?? []).filter((item) => item.kind === 'decision').map((item) => item.text),
-      ...day.notes.split(/\n+|(?<=[.!?])\s+/u),
-    ]);
-    for (const excerpt of excerpts) {
-      const text = excerpt.trim().slice(0, 260);
-      const words = keywords(text);
-      const overlap = words.filter((word) => topics.has(word)).length;
-      if (!overlap) continue;
-      const shared = words.filter((word) => today.has(word)).length;
-      if (overlap < 2 && !shared) continue;
-      matches.push({ date: key, text, score: overlap + shared * 2 });
-    }
-  }
-  return matches.sort((a, b) => b.score - a.score || b.date.localeCompare(a.date))
-    .slice(0, 8).map(({ date, text }) => ({ date, text }));
 }
 
 export function usefulSteps(items, sources, date) {
