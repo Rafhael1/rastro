@@ -9,6 +9,7 @@
  * à base; se os dois mudaram, o remoto, como nas tarefas. A linha do tempo une as entradas pelo
  * `id`, e uma exclusão só vale se o outro lado não editou o assunto ou a entrada.
  */
+import { excerptsOf } from './semantic.js';
 
 /** JSON com as chaves em ordem, para comparar valores vindos do Rust e do navegador. */
 export function canonical(value) {
@@ -105,4 +106,24 @@ export function proposeFrom(raw, excerpts, candidates, known) {
     valid.push({ subject, name: subject ? '' : name, entry, excerpts: cited, summary: item.summary.trim().slice(0, 2000) });
   }
   return { valid, discarded };
+}
+
+/** Se algum trecho citado pela entrada ainda existe no dia de origem. */
+export function hasOrigin(entry, days) {
+  return entry.sources.some(({ date, quote }) => days[date] && excerptsOf({ [date]: days[date] }).some(({ text }) => text === quote));
+}
+
+/** Junta `from` em `into`: une apelidos e linhas do tempo e mantém o resumo mais recente. */
+export function joinSubjects(into, from, today) {
+  const aliases = [...into.aliases, from.name, ...from.aliases]
+    .filter((alias, index, list) => fold(alias) !== fold(into.name) && list.findIndex((other) => fold(other) === fold(alias)) === index);
+  const summary = [into.summary, from.summary].filter(Boolean).sort((a, b) => b.asOf.localeCompare(a.asOf))[0];
+  return {
+    ...into,
+    aliases: aliases.slice(0, 20),
+    createdOn: into.createdOn < from.createdOn ? into.createdOn : from.createdOn,
+    updatedOn: today > into.updatedOn ? today : into.updatedOn,
+    ...(summary ? { summary } : {}),
+    timeline: [...into.timeline, ...from.timeline].sort((a, b) => a.on.localeCompare(b.on) || a.id.localeCompare(b.id)),
+  };
 }

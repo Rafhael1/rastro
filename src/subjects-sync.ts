@@ -28,7 +28,7 @@ export async function syncSubjects(key: string) {
   const local = await loadSubjects();
   const { rev, value } = await read();
   const remote = value?.subjects ?? [];
-  if (!value && base?.length) throw Error('Os assuntos remotos não estão disponíveis. Confira a chave de sincronização.');
+  if (!value && base?.length) throw Error('As linhas do tempo remotas não estão disponíveis. Confira a chave de sincronização.');
   const result: Subject[] = mergeSubjects(base, local, remote);
   if (!sameSubjects(result, remote)) await write(rev, result);
   if (!sameSubjects(result, local)) await saveSubjects(result);

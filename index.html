@@ -157,6 +157,29 @@
             </section>
           </div>
         </div>
+        <div id="timelines-view" hidden>
+          <header class="date-header">
+            <h1 id="timelines-title" tabindex="-1">Linhas do tempo</h1>
+          </header>
+          <div class="day-grid people-grid">
+            <section class="panel tasks" aria-labelledby="timeline-heading">
+              <div class="section-heading"><div><h2 id="timeline-heading">Entradas</h2><p id="timeline-count" role="status"></p></div></div>
+              <div class="project-filters"><div><label for="timeline-filter">Linha do tempo</label><div class="select-field"><select id="timeline-filter"></select></div></div></div>
+              <div id="timeline-summary"></div>
+              <ul class="decision-list" id="timeline-entries"></ul>
+            </section>
+            <section class="panel tasks" aria-labelledby="timeline-organize-heading" id="timeline-organize">
+              <div class="section-heading"><div><h2 id="timeline-organize-heading">Organizar</h2></div></div>
+              <form id="timeline-form" class="project-filters timeline-form">
+                <div><label for="timeline-name">Nome</label><input id="timeline-name" required maxlength="120" pattern=".*\S.*"></div>
+                <div><label for="timeline-aliases">Outros nomes <span>(separados por vírgula)</span></label><input id="timeline-aliases" maxlength="600"></div>
+                <div class="dialog-actions"><button type="button" class="button button-quiet" id="timeline-archive">Arquivar</button><button type="submit" class="button button-secondary">Salvar</button></div>
+              </form>
+              <div class="project-filters"><div><label for="timeline-join">Juntar com outra linha do tempo</label><div class="select-field"><select id="timeline-join"></select></div></div></div>
+              <p class="intel-message" id="timeline-status" role="status"></p>
+            </section>
+          </div>
+        </div>
         <div id="intelligence-view" hidden>
           <header class="date-header">
             <h1 id="intelligence-title" tabindex="-1">Resumo e atualização</h1>
@@ -446,7 +469,7 @@
       <p id="closing-error" role="alert"></p>
       <div id="closing-suggestions"></div>
       <section class="closing-subjects" aria-labelledby="closing-subjects-title">
-        <div class="closing-subjects-heading"><h3 id="closing-subjects-title">Assuntos</h3><button type="button" class="button button-quiet" id="suggest-subjects">Sugerir assuntos</button></div>
+        <div class="closing-subjects-heading"><h3 id="closing-subjects-title">Linhas do tempo</h3><button type="button" class="button button-quiet" id="suggest-subjects">Sugerir atualizações</button></div>
         <p class="intel-message" id="subjects-status" role="status"></p>
         <div id="subject-proposals"></div>
       </section>
@@ -467,6 +490,7 @@
     <nav class="search-links" aria-label="Consultas">
         <button class="nav-link" id="go-projects" type="button"><svg aria-hidden="true"><use href="#folder"/></svg> Projetos e assuntos</button>
         <button class="nav-link" id="go-people" type="button"><svg aria-hidden="true"><use href="#user"/></svg> Pessoas e decisões</button>
+        <button class="nav-link" id="go-timelines" type="button"><svg aria-hidden="true"><use href="#history"/></svg> Linhas do tempo</button>
         <button class="nav-link" id="go-intelligence" type="button"><svg aria-hidden="true"><use href="#spark"/></svg> Resumo e atualização</button>
     </nav>
     <div id="search-results" aria-live="polite"></div>

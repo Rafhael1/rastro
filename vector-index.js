@@ -107,11 +107,16 @@ export async function relatedHistory(days, date, tasks, notes, signal) {
   return relatedExcerpts(own, vectors, { date, limit: 8, threshold, length: 400 });
 }
 
-/** Os `limit` assuntos mais próximos, pelo significado, de algum dos trechos dados. */
-export async function nearestSubjects(excerpts, subjects, limit, signal) {
+/**
+ * Os `limit` assuntos mais próximos, pelo significado, de algum dos trechos dados, com a semelhança.
+ * Sem `threshold`, usa o limiar do modelo; `-1` devolve os mais próximos mesmo que distantes.
+ */
+export async function nearestSubjects(excerpts, subjects, { limit, threshold, signal }) {
+  if (!excerpts.length || !subjects.length) return [];
   const { vectors: own } = await vectorsFor(excerpts, { signal });
   const { vectors } = await vectorsFor(subjects.map((subject) => ({ date: subject.updatedOn, text: subjectText(subject), subject })), { signal });
-  return nearest(own.map(({ vector }) => vector), vectors, { limit, threshold: -1 }).map(({ subject }) => subject);
+  threshold ??= (await embeddingProfile()).threshold;
+  return nearest(own.map(({ vector }) => vector), vectors, { limit, threshold }).map(({ subject, score }) => ({ subject, score }));
 }
 
 /**

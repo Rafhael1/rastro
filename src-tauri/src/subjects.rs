@@ -112,7 +112,7 @@ impl Database {
             .iter()
             .all(|subject| subject.valid() && ids.insert(subject.id.as_str()))
         {
-            return Err("Assunto inválido.".into());
+            return Err("Linha do tempo inválida.".into());
         }
         let mut connection = self.connection()?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -132,14 +132,14 @@ impl Database {
 pub fn load_subjects(database: State<'_, Database>) -> Result<Vec<Subject>, String> {
     database
         .load_subjects()
-        .map_err(|_| "Não foi possível abrir os assuntos.".into())
+        .map_err(|_| "Não foi possível abrir as linhas do tempo.".into())
 }
 
 #[tauri::command]
 pub fn save_subjects(database: State<'_, Database>, subjects: Vec<Subject>) -> Result<(), String> {
     database
         .save_subjects(subjects)
-        .map_err(|_| "Não foi possível salvar os assuntos.".into())
+        .map_err(|_| "Não foi possível salvar as linhas do tempo.".into())
 }
 
 #[cfg(test)]

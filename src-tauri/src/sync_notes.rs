@@ -18,8 +18,8 @@ const NOTES: Vault = Vault {
 
 const SUBJECTS: Vault = Vault {
     salt: b"rastro-assuntos-v1",
-    retry: "Os assuntos mudaram em outro dispositivo. Sincronize novamente.",
-    too_large: "Os assuntos ultrapassam 16 MiB.",
+    retry: "As linhas do tempo mudaram em outro dispositivo. Sincronize novamente.",
+    too_large: "As linhas do tempo ultrapassam 16 MiB.",
 };
 
 fn keys(vault: &Vault, key: &str) -> Result<Keys, String> {

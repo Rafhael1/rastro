@@ -300,7 +300,7 @@ export async function leave(command: 'disconnect_sync' | 'delete_cloud_data') {
 const vaultId = '00000000000000000000000000000001';
 type Vault = { salt: string; retry: string; tooLarge: string };
 const notesVault: Vault = { salt: 'rastro-notas-v1', retry: 'As notas mudaram em outro dispositivo. Sincronize novamente.', tooLarge: 'O acervo ultrapassa 16 MiB.' };
-const subjectsVault: Vault = { salt: 'rastro-assuntos-v1', retry: 'Os assuntos mudaram em outro dispositivo. Sincronize novamente.', tooLarge: 'Os assuntos ultrapassam 16 MiB.' };
+const subjectsVault: Vault = { salt: 'rastro-assuntos-v1', retry: 'As linhas do tempo mudaram em outro dispositivo. Sincronize novamente.', tooLarge: 'As linhas do tempo ultrapassam 16 MiB.' };
 const vaultKeys = (vault: Vault, key = account()!.key) => deriveKeys(key, vault.salt);
 
 async function hasVault(keys: Keys) {
