@@ -445,6 +445,11 @@
       <p class="dialog-description" id="closing-instructions">Confira os trechos e ajuste as ações. Só os itens marcados serão salvos.</p>
       <p id="closing-error" role="alert"></p>
       <div id="closing-suggestions"></div>
+      <section class="closing-subjects" aria-labelledby="closing-subjects-title">
+        <div class="closing-subjects-heading"><h3 id="closing-subjects-title">Assuntos</h3><button type="button" class="button button-quiet" id="suggest-subjects">Sugerir assuntos</button></div>
+        <p class="intel-message" id="subjects-status" role="status"></p>
+        <div id="subject-proposals"></div>
+      </section>
       <div class="dialog-actions"><button type="submit" class="button button-primary" id="confirm-closing">Confirmar fechamento</button><button type="submit" class="button button-quiet" id="skip-closing" formnovalidate>Fechar sem sugestões</button></div>
     </form>
   </dialog>

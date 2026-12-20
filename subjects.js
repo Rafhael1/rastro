@@ -67,3 +67,42 @@ export const sameSubjects = (a, b) => equal(
   [...a].sort((x, y) => x.id.localeCompare(y.id)),
   [...b].sort((x, y) => x.id.localeCompare(y.id)),
 );
+
+/** Compara nomes sem acentos nem caixa. */
+export const fold = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/gu, ' ').trim();
+
+/** Texto que representa o assunto no índice: nome, apelidos, resumo e as últimas entradas. */
+export function subjectText(subject) {
+  return [subject.name, subject.aliases.join(', '), subject.summary?.text, ...subject.timeline.slice(-3).map(({ text }) => text)]
+    .filter(Boolean).join(' · ');
+}
+
+/**
+ * Valida a resposta do modo `remember`. `excerpts` e `candidates` são os itens enviados como E1… e S1….
+ * Um nome novo igual ao nome ou apelido de um assunto conhecido vira entrada desse assunto.
+ * Devolve as propostas válidas, uma por assunto, e quantas foram descartadas.
+ */
+export function proposeFrom(raw, excerpts, candidates, known) {
+  const valid = [];
+  const used = new Set();
+  let discarded = 0;
+  const byRef = (prefix, items, ref) => {
+    const match = new RegExp('^' + prefix + '([1-9]\\d*)$').exec(ref);
+    return match ? items[Number(match[1]) - 1] : undefined;
+  };
+  for (const item of raw ?? []) {
+    const entry = item.entry.trim().slice(0, 1000);
+    const cited = [...new Set(item.sources)].map((ref) => byRef('E', excerpts, ref));
+    let subject = item.subject ? byRef('S', candidates, item.subject) : null;
+    const name = item.name.trim().slice(0, 120);
+    if (!item.subject && name) subject = known.find((other) => [other.name, ...other.aliases].some((alias) => fold(alias) === fold(name))) ?? null;
+    const key = subject ? subject.id : 'novo:' + fold(name);
+    if (!entry || !cited.length || cited.some((excerpt) => !excerpt) || subject === undefined || (!subject && !name) || used.has(key)) {
+      discarded += 1;
+      continue;
+    }
+    used.add(key);
+    valid.push({ subject, name: subject ? '' : name, entry, excerpts: cited, summary: item.summary.trim().slice(0, 2000) });
+  }
+  return { valid, discarded };
+}

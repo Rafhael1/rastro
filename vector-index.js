@@ -6,7 +6,8 @@
  * não reaproveita vetores incompatíveis.
  */
 import { $, days } from './app.js';
-import { excerptsOf, hashExcerpt, normalizeExcerpt, noteChunks, relatedExcerpts, similarity, taskText, unit } from './semantic.js';
+import { excerptsOf, hashExcerpt, nearest, normalizeExcerpt, noteChunks, relatedExcerpts, similarity, taskText, unit } from './semantic.js';
+import { subjectText } from './subjects.js';
 import { embeddingDestination, embeddingProfile, embedTexts } from './src/desktop';
 
 const BATCH = 64;
@@ -104,6 +105,13 @@ export async function relatedHistory(days, date, tasks, notes, signal) {
   const { vectors } = await vectorsFor(excerptsOf(days).filter((excerpt) => excerpt.date < date), { budget: BATCH, signal });
   const { threshold } = await embeddingProfile();
   return relatedExcerpts(own, vectors, { date, limit: 8, threshold, length: 400 });
+}
+
+/** Os `limit` assuntos mais próximos, pelo significado, de algum dos trechos dados. */
+export async function nearestSubjects(excerpts, subjects, limit, signal) {
+  const { vectors: own } = await vectorsFor(excerpts, { signal });
+  const { vectors } = await vectorsFor(subjects.map((subject) => ({ date: subject.updatedOn, text: subjectText(subject), subject })), { signal });
+  return nearest(own.map(({ vector }) => vector), vectors, { limit, threshold: -1 }).map(({ subject }) => subject);
 }
 
 /**

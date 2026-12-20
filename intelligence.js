@@ -8,6 +8,7 @@ import {
 import { mascotSVG } from './mascot-art.js';
 import { decisionText, noteChunks, taskText } from './semantic.js';
 import { relatedHistory, searchSources } from './vector-index.js';
+import './subjects-closing.js';
 import { deleteReport, loadReports, runIntelligence as invokeIntelligence, saveReport } from './src/desktop';
 
 /** Executa um modo de IA e avisa o Bico enquanto ele "pensa". */

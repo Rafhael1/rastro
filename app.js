@@ -540,11 +540,12 @@ export function openClosing(proposals) {
     ? '<p class="closing-empty">Fechamento confirmado. Nenhuma sugestão nova.</p>'
     : '<p class="closing-empty">Nenhuma sugestão nova. Você pode confirmar o fechamento com os registros que já tem.</p>');
   renderClosingAction();
+  document.dispatchEvent(new Event('rastro:closing-open'));
   $('closing-dialog').showModal();
 }
 
-function renderClosingAction() {
-  const hasSelection = $('closing-suggestions').querySelector('input:checked');
+export function renderClosingAction() {
+  const hasSelection = $('closing-form').querySelector('input[type="checkbox"]:checked');
   $('confirm-closing').textContent = activeDay().closing
     ? (hasSelection ? 'Salvar sugestões' : 'Voltar')
     : 'Confirmar fechamento';
@@ -989,6 +990,7 @@ $('closing-form').addEventListener('submit', (event) => {
       titles.add(titleKey(value));
     }
   }
+  document.dispatchEvent(new CustomEvent('rastro:closing-confirmed', { detail: { skipped: event.submitter === $('skip-closing') } }));
   $('closing-dialog').close();
   if (day.closing && !chosen.length) return;
   day.closing ??= [];

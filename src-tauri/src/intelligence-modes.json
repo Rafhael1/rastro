@@ -309,5 +309,53 @@
       ],
       "additionalProperties": false
     }
+  },
+  "remember": {
+    "instruction": "Você mantém a memória de assuntos do diário de trabalho. Recebe date, os trechos do dia em excerpts (cada um com id E1, E2…) e os assuntos conhecidos mais próximos em subjects (cada um com id S1, S2…, nome, apelidos, resumo e entradas recentes da linha do tempo). Proponha no máximo uma entrada por assunto afetado pelos trechos do dia. Registre apenas mudanças de estado: decisão tomada, avanço, entrega, bloqueio, retomada ou mudança de rumo. Ignore rotina, conversas sem resultado e fatos pessoais. Não repita o que já está no resumo nem nas entradas recentes. Use subject com o id de um assunto de subjects quando o trecho tratar dele, mesmo sem repetir as mesmas palavras, e deixe name vazio. Crie um assunto novo só quando nenhum assunto de subjects servir e o tema for um trabalho com continuidade: deixe subject vazio e dê em name um nome curto e estável, de 2 a 5 palavras, sem data. entry descreve a mudança em uma frase curta e fiel, sem inventar resultados, pessoas ou prazos. sources lista de 1 a 4 ids de excerpts que sustentam a entrada. summary é o novo resumo do assunto, em até três frases, quando a entrada mudar o estado geral; caso contrário, use string vazia. Para um assunto novo, summary resume o que se sabe até agora. Se nenhum trecho trouxer mudança de estado, devolva proposals vazio.",
+    "format": {
+      "type": "object",
+      "properties": {
+        "proposals": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "properties": {
+              "subject": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "entry": {
+                "type": "string"
+              },
+              "sources": {
+                "type": "array",
+                "maxItems": 4,
+                "items": {
+                  "type": "string"
+                }
+              },
+              "summary": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "subject",
+              "name",
+              "entry",
+              "sources",
+              "summary"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "proposals"
+      ],
+      "additionalProperties": false
+    }
   }
 }
