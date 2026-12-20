@@ -122,49 +122,71 @@ function sourceCatalog(start = firstDate, end = lastDate, forChat = false, subje
 
 const conversation = [];
 
+/** Troca a expressão do Bico numa resposta do chat conforme a etapa. */
+function setReplyMood(says, state) {
+  says.dataset.state = state;
+  says.firstElementChild.innerHTML = mascotSVG({ state, size: 22, head: true });
+}
+
 async function askDiary(event) {
   event.preventDefault();
   const input = $('diary-question');
   const question = input.value.trim();
   if (!question || $('ask-diary').disabled) return;
   const turn = document.createElement('article');
-  const heading = document.createElement('strong');
-  heading.textContent = question;
-  const reply = document.createElement('div');
+  turn.className = 'chat-turn';
+  const asked = document.createElement('p');
+  asked.className = 'chat-question';
+  asked.textContent = question;
   const says = document.createElement('div');
   says.className = 'bico-says';
-  says.innerHTML = mascotSVG({ state: 'rest', size: 18, head: true });
+  says.append(document.createElement('span'));
+  const reply = document.createElement('div');
+  reply.className = 'bico-reply';
   says.append(reply);
-  turn.append(heading, says);
+  turn.append(asked, says);
   $('diary-conversation').append(turn);
   $('chat-intro').hidden = true;
+  $('new-chat').hidden = false;
   input.value = '';
-  $('ask-diary').disabled = true;
-  statusMessage(reply, 'Consultando o diário…', 'busy');
+  setChatBusy(true);
+  setReplyMood(says, 'think');
+  statusMessage(reply, 'Procurando no diário…', 'busy');
+  turn.scrollIntoView({ block: 'nearest' });
   try {
     const catalog = sourceCatalog(firstDate, lastDate, true, await loadSubjects());
     const { sources, pending } = await searchSources(catalog, question, conversation.at(-1)?.question);
     const unindexed = pending ? `<p class="intel-message">${pending} ${pending === 1 ? 'trecho ainda sem índice ficou' : 'trechos ainda sem índice ficaram'} fora desta consulta. Use Indexar diário em Configurações.</p>` : '';
     if (sources.length) {
+      statusMessage(reply, `Lendo ${sources.length} ${sources.length === 1 ? 'registro' : 'registros'} do diário…`, 'busy');
       const result = await runIntelligence('ask', {
         question, today, history: conversation.slice(-4), records: sourcePayload(sources),
       });
       const citations = evidenceButtons(sources, [...new Set(result.sources)], true);
       if (citations && result.answer.trim()) {
-        reply.innerHTML = formatChatAnswer(result.answer) + '<div class="source-list">' + citations + '</div>' + unindexed;
+        setReplyMood(says, 'found');
+        reply.innerHTML = formatChatAnswer(result.answer) + '<div class="source-list" aria-label="Fontes da resposta">' + citations + '</div>' + unindexed;
         conversation.push({ question, answer: result.answer.slice(0, 800) });
         return;
       }
     }
-    statusMessage(reply, 'O diário ainda não tem trechos suficientes para responder a essa pergunta.');
+    setReplyMood(says, 'sleep');
+    statusMessage(reply, 'Não encontrei registros sobre isso no diário. Tente citar uma pessoa, um projeto ou um período.');
     reply.insertAdjacentHTML('beforeend', unindexed);
   } catch (error) {
+    setReplyMood(says, 'alert');
     statusMessage(reply, error.message, 'error');
     if (!input.value) input.value = question;
   } finally {
-    $('ask-diary').disabled = false;
+    setChatBusy(false);
     turn.scrollIntoView({ block: 'nearest' });
   }
+}
+
+function setChatBusy(busy) {
+  $('ask-diary').disabled = busy;
+  $('new-chat').disabled = busy;
+  $('diary-conversation').setAttribute('aria-busy', String(busy));
 }
 
 function sourcePayload(sources) {
@@ -956,6 +978,18 @@ $('draft-result').addEventListener('click', async (event) => {
   }
 });
 $('diary-chat-form').addEventListener('submit', askDiary);
+$('diary-question').addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+  event.preventDefault();
+  $('diary-chat-form').requestSubmit();
+});
+$('new-chat').addEventListener('click', () => {
+  conversation.length = 0;
+  $('diary-conversation').replaceChildren();
+  $('chat-intro').hidden = false;
+  $('new-chat').hidden = true;
+  $('diary-question').focus();
+});
 $('chat-intro-mascot').innerHTML = mascotSVG({ state: 'rest', size: 30 });
 $('chat-intro').addEventListener('click', (event) => {
   const suggestion = event.target.closest('button');
