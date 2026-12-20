@@ -4,18 +4,31 @@ import { mascotSVG } from './mascot-art.js';
 /** Linha do tempo parada há semanas que voltou nas anotações do dia aberto. */
 let returned = null;
 
+/**
+ * Leitura do Bico para o dia aberto. O próprio achado vira o título: um aviso vago e repetido
+ * ensina a pessoa a ignorar o Bico.
+ */
 export function readBico() {
   const signals = [];
   if (document.querySelector('#ai-scan-result [data-proposal-accept]')) {
-    signals.push({ action: 'updates', text: 'Revisar sugestões das anotações' });
+    signals.push({ action: 'updates', text: 'Revisar sugestões das anotações', headline: 'Sugestões nas anotações' });
   }
   if (returned && returned.date === activeDate) {
-    signals.push({ action: 'timeline', id: returned.id, text: `Esse assunto voltou: ${returned.name} (última vez em ${shortDate(returned.last)})` });
+    signals.push({
+      action: 'timeline', id: returned.id, headline: `${returned.name} voltou`,
+      text: `Abrir a linha do tempo, parada desde ${shortDate(returned.last)}`,
+    });
   }
-  if (!signals.length) return { signals, state: 'rest', title: 'Bico', message: 'Consulte decisões, tarefas e anotações.' };
-  return signals[0].action === 'timeline' && signals.length === 1
-    ? { signals, state: 'found', title: 'Assunto de volta', message: 'Um assunto parado há semanas apareceu nas anotações de hoje.' }
-    : { signals, state: 'found', title: 'Revisar anotações', message: 'Encontrei sugestões de tarefas e atualizações nas anotações.' };
+  if (!signals.length) return { signals, state: 'rest', title: 'Bico', message: 'Pergunte sobre decisões, tarefas e anotações do diário.' };
+  const [first] = signals;
+  const others = signals.length - 1;
+  const message = first.action === 'timeline'
+    ? 'Um assunto parado há semanas apareceu nas anotações de hoje.'
+    : 'Encontrei tarefas e atualizações com evidência nas anotações.';
+  return {
+    signals, state: 'found', title: first.headline,
+    message: others ? `${message} Tenho mais ${others === 1 ? '1 ponto' : `${others} pontos`} para você conferir.` : message,
+  };
 }
 
 let reading = { signals: [], state: 'rest', title: 'Abrindo o diário…', message: '' };
@@ -49,7 +62,9 @@ function renderPanel() {
   $('bico-panel-title').textContent = reading.title;
   $('bico-panel-message').textContent = reading.message;
   $('bico-signals').innerHTML = reading.signals.map((signal, index) => `
-    <li><button type="button" data-signal="${index}">${icon('return')}<span>${escapeHTML(signal.text)}</span></button></li>`).join('');
+    <li><button type="button" data-signal="${index}">${icon(signal.action === 'timeline' ? 'history' : 'return')}<span>${escapeHTML(signal.text)}</span></button></li>`).join('');
+  $('bico-signals').hidden = !reading.signals.length;
+  $('bico-quiet').hidden = reading.signals.length > 0;
 }
 
 function refresh() {
@@ -58,13 +73,24 @@ function refresh() {
   if (!$('bico-panel').hidden) renderPanel();
 }
 
-function setOpen(open) {
+function setOpen(open, focus = 'first') {
   $('bico-panel').hidden = !open;
   $('bico-trigger').setAttribute('aria-expanded', String(open));
   if (open) {
     renderPanel();
-    $('bico-panel').querySelector('button')?.focus();
+    // Em telas de toque, focar o campo abriria o teclado sem a pessoa pedir.
+    const typing = focus === 'ask' || (!reading.signals.length && !matchMedia('(pointer: coarse)').matches);
+    (typing ? $('bico-question') : $('bico-signals').querySelector('button') ?? $('bico-panel')).focus();
   }
+}
+
+/** Reação curta ao toque, sem trocar o humor. */
+function poke() {
+  const svg = $('bico-avatar').querySelector('svg');
+  if (!svg || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  svg.classList.remove('is-poked');
+  void svg.getBoundingClientRect();
+  svg.classList.add('is-poked');
 }
 
 const actions = {
@@ -76,17 +102,48 @@ const actions = {
   timeline({ id }) {
     document.dispatchEvent(new CustomEvent('rastro:open-timeline', { detail: id }));
   },
-  chat() {
-    $('go-intelligence').click();
-    $('diary-question').focus();
-  },
 };
 
-$('bico-trigger').addEventListener('click', () => setOpen($('bico-panel').hidden));
+/** Leva a pergunta ao chat do diário e a envia: o toque em Perguntar é a ação explícita. */
+function ask(question) {
+  $('go-intelligence').click();
+  setNavigation(false);
+  const field = $('diary-question');
+  if (!question) {
+    field.focus();
+    return;
+  }
+  field.value = question;
+  $('diary-chat-form').requestSubmit();
+  field.focus();
+}
+
+$('bico-trigger').addEventListener('click', () => {
+  const opening = $('bico-panel').hidden;
+  if (opening) poke();
+  setOpen(opening);
+});
+$('bico-ask').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const question = $('bico-question').value.trim();
+  $('bico-question').value = '';
+  setOpen(false);
+  ask(question);
+});
+document.querySelectorAll('#bico-panel kbd[data-mod]').forEach((key) => {
+  if (/Mac|iPhone|iPad/.test(navigator.platform)) key.textContent = '⌘';
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key.toLowerCase() !== 'k' || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+  // Em Notas, o mesmo atalho abre a busca das notas.
+  if (document.querySelector('dialog[open]') || !$('notes-view').hidden) return;
+  event.preventDefault();
+  setOpen(true, 'ask');
+});
 $('bico-panel').addEventListener('click', (event) => {
-  const button = event.target.closest('[data-signal], [data-bico]');
+  const button = event.target.closest('[data-signal]');
   if (!button) return;
-  const signal = button.dataset.bico ? { action: button.dataset.bico } : reading.signals[Number(button.dataset.signal)];
+  const signal = reading.signals[Number(button.dataset.signal)];
   setOpen(false);
   actions[signal.action](signal);
 });
@@ -112,8 +169,14 @@ document.addEventListener('rastro:thinking', ({ detail }) => {
   renderTrigger();
 });
 /** Reações passageiras disparadas pelos avisos do app (por exemplo, comemorar o fechamento). */
+let lastCelebration = 0;
 document.addEventListener('rastro:moment', ({ detail }) => {
   if (detail !== 'celebrate' && detail !== 'ok') return;
+  // Comemora pouco: no máximo uma vez a cada 20 segundos, para a festa continuar significando algo.
+  if (detail === 'celebrate') {
+    if (Date.now() - lastCelebration < 20_000) return;
+    lastCelebration = Date.now();
+  }
   clearTimeout(momentTimer);
   moment = detail;
   renderTrigger();
