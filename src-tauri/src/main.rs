@@ -5,6 +5,7 @@ mod intelligence;
 mod openai_profile;
 mod reports;
 mod shell;
+mod subjects;
 mod sync;
 mod vault;
 
@@ -66,12 +67,15 @@ fn main() {
             reports::load_reports,
             reports::save_report,
             reports::delete_report,
+            subjects::load_subjects,
+            subjects::save_subjects,
             shell::quit_app,
             sync::get_sync_status,
             sync::enable_sync,
             sync::join_sync,
             sync::sync_now,
             sync::notes::sync_notes,
+            sync::notes::sync_subjects,
             sync::rotate_sync_key,
             sync::disconnect_sync,
             sync::delete_cloud_data,

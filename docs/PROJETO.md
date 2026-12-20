@@ -118,6 +118,8 @@ Na versão web publicada, a sincronização usa o mesmo serviço, a mesma chave 
 
 Com **Sincronizar Notas neste dispositivo** marcado, a mesma chave `RSTR-…` também deriva um cofre separado (sal `rastro-notas-v1`) que guarda o acervo de Notas em um único registro cifrado de até 16 MiB. Os hashes da última base sincronizada ficam no IndexedDB (`rastro.notas`), a mesclagem em três vias gera cópias `Nome (conflito N).md` em edições simultâneas, e **Trocar chave** ou **Apagar dados da nuvem** também migram ou apagam esse cofre de Notas.
 
+A memória de assuntos (`Subject`: nome, apelidos, situação, resumo e linha do tempo com fontes no diário, definida em [`subjects.js`](../subjects.js)) sincroniza sempre que o diário sincroniza, em outro cofre separado (sal `rastro-assuntos-v1`) com um único registro para o acervo inteiro. Assim, clientes antigos e o serviço continuam vendo só dias e resumos. A mesclagem em três vias roda em TypeScript nos dois ambientes ([`src/subjects-sync.ts`](../src/subjects-sync.ts)): em cada campo prevalece o lado que mudou e, se os dois mudaram, o remoto; a linha do tempo une as entradas pelo `id`; uma exclusão só vale se o outro lado não editou o assunto ou a entrada. A última versão compartilhada fica em `rastro.assuntos.base`, no `localStorage`, ligada à chave que a gerou. Sem base, os dois lados são unidos. No desktop os assuntos ficam na tabela `subjects` (migração 009), validados por [`subjects.rs`](../src-tauri/src/subjects.rs); na web e na POC, em `rastro.assuntos.v1`.
+
 `npm run test:web` roda os testes de paridade da cifra e da mesclagem, e o teste Rust `opens_records_sealed_by_the_web_version` abre um registro cifrado pela versão web.
 
 Os anexos ficam no armazenamento local do diário e são incluídos na importação. Na POC, eles compartilham a cota de armazenamento do navegador com as anotações e tarefas. As ações de IA usam apenas os campos textuais selecionados pelo fluxo, sem incluir os anexos.
@@ -147,6 +149,7 @@ A paleta de cores usa a preferência `rastro.paleta` no `localStorage` do navega
 | [`src/web/`](../src/web/main.ts) | Versão web publicada: inicialização, armazenamento no navegador, cliente da OpenAI, configurações, service worker e arquivos do PWA. |
 | [`src-tauri/src/diary.rs`](../src-tauri/src/diary.rs) e [migração inicial](../src-tauri/migrations/001_initial.sql) | Contrato Rust, persistência SQLite, migração e importação. |
 | [`src-tauri/src/reports.rs`](../src-tauri/src/reports.rs) | Comandos e validação dos relatórios salvos. |
+| [`subjects.js`](../subjects.js), [`src/subjects-sync.ts`](../src/subjects-sync.ts) e [`src-tauri/src/subjects.rs`](../src-tauri/src/subjects.rs) | Contrato e mesclagem da memória de assuntos, sincronização do cofre de assuntos e validação e persistência no desktop. |
 | [`src-tauri/src/sync.rs`](../src-tauri/src/sync.rs) e [`src/sync.ts`](../src/sync.ts) | Chave, cifra, mesclagem e rodadas de sincronização. Seção **Sincronização** em Configurações e gatilhos automáticos. |
 | [`cloud/`](../cloud/README.md) | Serviço de sincronização em Azure Functions. Guarda registros cifrados por cofre. |
 | [`src-tauri/src/intelligence.rs`](../src-tauri/src/intelligence.rs) e [esquemas](../src-tauri/src/intelligence-modes.json) | Cliente da OpenAI, instruções e respostas estruturadas do macOS. |

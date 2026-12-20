@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { canonical, mergeSubjects, sameSubjects } from '../../subjects.js';
+
+const id = (char) => char.repeat(32);
+const source = { date: '2026-11-25', quote: 'Começamos a migração' };
+const entry = (char, on, text = 'Migração começou.') => ({ id: id(char), on, text, sources: [source] });
+const subject = (char, changes = {}) => ({
+  id: id(char), name: 'Migração do banco', aliases: [], status: 'active',
+  createdOn: '2026-11-25', updatedOn: '2026-11-25', timeline: [entry('e', '2026-11-25')], ...changes,
+});
+
+test('a side that changed a field wins, and the remote wins when both changed', () => {
+  const base = [subject('a')];
+  const local = [subject('a', { name: 'Banco 16', updatedOn: '2026-12-01' })];
+  const remote = [subject('a', { status: 'archived', updatedOn: '2026-11-30' })];
+  const [merged] = mergeSubjects(base, local, remote);
+  assert.equal(merged.name, 'Banco 16');
+  assert.equal(merged.status, 'archived');
+  assert.equal(merged.updatedOn, '2026-12-01');
+
+  const [conflict] = mergeSubjects(base, [subject('a', { name: 'Local' })], [subject('a', { name: 'Remoto' })]);
+  assert.equal(conflict.name, 'Remoto');
+});
+
+test('timelines are joined by entry id in date order', () => {
+  const base = [subject('a')];
+  const local = [subject('a', { timeline: [entry('e', '2026-11-25'), entry('f', '2026-12-10')] })];
+  const remote = [subject('a', { timeline: [entry('e', '2026-11-25'), entry('1', '2026-12-02')] })];
+  const [merged] = mergeSubjects(base, local, remote);
+  assert.deepEqual(merged.timeline.map(({ on }) => on), ['2026-11-25', '2026-12-02', '2026-12-10']);
+});
+
+test('a deletion holds unless the other side edited the record', () => {
+  const base = [subject('a'), subject('b')];
+  // Local excluiu "a" e a entrada de "b"; o remoto não mexeu em "a" e editou a entrada de "b".
+  const local = [subject('b', { timeline: [] })];
+  const remote = [subject('a'), subject('b', { timeline: [entry('e', '2026-11-25', 'Texto revisto.')] })];
+  const merged = mergeSubjects(base, local, remote);
+  assert.deepEqual(merged.map(({ id }) => id), [id('b')]);
+  assert.equal(merged[0].timeline[0].text, 'Texto revisto.');
+
+  const edited = mergeSubjects(base, [subject('b')], [subject('a', { name: 'Editado' }), subject('b')]);
+  assert.deepEqual(edited.map(({ name }) => name), ['Editado', 'Migração do banco']);
+});
+
+test('without a base both sides are kept', () => {
+  const merged = mergeSubjects(null, [subject('a')], [subject('b'), subject('a', { timeline: [entry('f', '2026-12-01')] })]);
+  assert.deepEqual(merged.map(({ id }) => id), [id('a'), id('b')]);
+  assert.equal(merged[0].timeline.length, 2);
+});
+
+test('comparison ignores key order and list order', () => {
+  const reordered = { timeline: [], updatedOn: '2026-11-25', createdOn: '2026-11-25', status: 'active', aliases: [], name: 'Migração do banco', id: id('a') };
+  assert.equal(canonical(reordered), canonical(subject('a', { timeline: [] })));
+  assert.ok(sameSubjects([subject('b'), subject('a')], [subject('a'), subject('b')]));
+});

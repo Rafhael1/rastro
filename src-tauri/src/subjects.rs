@@ -1,0 +1,219 @@
+//! Memória de assuntos: cada assunto tem nome, apelidos, um resumo e uma linha do tempo
+//! com fontes no diário. A sincronização envia o acervo inteiro em um cofre próprio.
+
+use std::collections::HashSet;
+
+use chrono::NaiveDate;
+use rusqlite::{params, TransactionBehavior};
+use serde::{Deserialize, Serialize};
+use tauri::State;
+
+use crate::diary::Database;
+
+#[derive(Deserialize, Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Subject {
+    id: String,
+    name: String,
+    aliases: Vec<String>,
+    status: SubjectStatus,
+    created_on: NaiveDate,
+    updated_on: NaiveDate,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    summary: Option<Summary>,
+    timeline: Vec<Entry>,
+}
+
+#[derive(Deserialize, Serialize, Debug, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum SubjectStatus {
+    Active,
+    Archived,
+}
+
+#[derive(Deserialize, Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+struct Summary {
+    text: String,
+    as_of: NaiveDate,
+    sources: Vec<Source>,
+}
+
+#[derive(Deserialize, Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+struct Entry {
+    id: String,
+    on: NaiveDate,
+    text: String,
+    sources: Vec<Source>,
+}
+
+/// Aponta para o trecho do diário que sustenta a entrada.
+#[derive(Deserialize, Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+struct Source {
+    date: NaiveDate,
+    quote: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    task_id: Option<String>,
+}
+
+fn valid_id(id: &str) -> bool {
+    id.len() == 32 && id.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+fn valid_text(text: &str, limit: usize) -> bool {
+    !text.trim().is_empty() && text.chars().count() <= limit
+}
+
+fn valid_sources(sources: &[Source]) -> bool {
+    !sources.is_empty()
+        && sources.iter().all(|source| {
+            source.quote.chars().count() <= 1000 && source.task_id.as_deref().is_none_or(valid_id)
+        })
+}
+
+impl Subject {
+    fn valid(&self) -> bool {
+        let mut entries = HashSet::new();
+        valid_id(&self.id)
+            && valid_text(&self.name, 120)
+            && self.aliases.len() <= 20
+            && self.aliases.iter().all(|alias| valid_text(alias, 120))
+            && self.updated_on >= self.created_on
+            && self.summary.as_ref().is_none_or(|summary| {
+                valid_text(&summary.text, 2000) && valid_sources(&summary.sources)
+            })
+            && self.timeline.iter().all(|entry| {
+                valid_id(&entry.id)
+                    && entries.insert(entry.id.as_str())
+                    && valid_text(&entry.text, 1000)
+                    && valid_sources(&entry.sources)
+            })
+    }
+}
+
+impl Database {
+    fn load_subjects(&self) -> Result<Vec<Subject>, Box<dyn std::error::Error>> {
+        let connection = self.connection()?;
+        let mut statement = connection.prepare("SELECT data FROM subjects ORDER BY id")?;
+        let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+        let mut subjects = Vec::new();
+        for row in rows {
+            subjects.push(serde_json::from_str(&row?)?);
+        }
+        Ok(subjects)
+    }
+
+    /// Substitui o acervo inteiro, como a interface e a sincronização o enviam.
+    fn save_subjects(&self, subjects: Vec<Subject>) -> Result<(), Box<dyn std::error::Error>> {
+        let mut ids = HashSet::new();
+        if !subjects
+            .iter()
+            .all(|subject| subject.valid() && ids.insert(subject.id.as_str()))
+        {
+            return Err("Assunto inválido.".into());
+        }
+        let mut connection = self.connection()?;
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        transaction.execute("DELETE FROM subjects", [])?;
+        for subject in &subjects {
+            transaction.execute(
+                "INSERT INTO subjects (id, data) VALUES (?1, ?2)",
+                params![subject.id, serde_json::to_string(subject)?],
+            )?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+}
+
+#[tauri::command]
+pub fn load_subjects(database: State<'_, Database>) -> Result<Vec<Subject>, String> {
+    database
+        .load_subjects()
+        .map_err(|_| "Não foi possível abrir os assuntos.".into())
+}
+
+#[tauri::command]
+pub fn save_subjects(database: State<'_, Database>, subjects: Vec<Subject>) -> Result<(), String> {
+    database
+        .save_subjects(subjects)
+        .map_err(|_| "Não foi possível salvar os assuntos.".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{json, Value};
+    use std::path::Path;
+
+    fn subject(id: char, timeline: Value) -> Subject {
+        serde_json::from_value(json!({
+            "id": id.to_string().repeat(32), "name": "Migração do banco", "aliases": ["Postgres 16"],
+            "status": "active", "createdOn": "2026-11-25", "updatedOn": "2026-12-20",
+            "summary": {"text": "Migração em andamento.", "asOf": "2026-12-20",
+                "sources": [{"date": "2026-12-20", "quote": "O Postgres travou"}]},
+            "timeline": timeline
+        }))
+        .unwrap()
+    }
+
+    fn entry(id: char) -> Value {
+        json!({"id": id.to_string().repeat(32), "on": "2026-11-25", "text": "Migração começou.",
+            "sources": [{"date": "2026-11-25", "quote": "Começamos a migração", "taskId": "d".repeat(32)}]})
+    }
+
+    #[test]
+    fn saves_and_replaces_subjects() {
+        let database = Database::open(Path::new(":memory:")).unwrap();
+        database
+            .save_subjects(vec![
+                subject('a', json!([entry('e')])),
+                subject('b', json!([])),
+            ])
+            .unwrap();
+        let saved = database.load_subjects().unwrap();
+        assert_eq!(
+            saved,
+            vec![subject('a', json!([entry('e')])), subject('b', json!([]))]
+        );
+
+        database
+            .save_subjects(vec![subject('b', json!([]))])
+            .unwrap();
+        assert_eq!(
+            database.load_subjects().unwrap(),
+            vec![subject('b', json!([]))]
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_subjects_without_changing_the_saved_ones() {
+        let database = Database::open(Path::new(":memory:")).unwrap();
+        database
+            .save_subjects(vec![subject('a', json!([]))])
+            .unwrap();
+        let unsourced =
+            json!([{"id": "e".repeat(32), "on": "2026-11-25", "text": "Sem fonte", "sources": []}]);
+        for invalid in [
+            vec![subject('a', json!([entry('e'), entry('e')]))],
+            vec![subject('a', unsourced)],
+            vec![subject('a', json!([])), subject('a', json!([]))],
+        ] {
+            assert!(database.save_subjects(invalid).is_err());
+        }
+        let mut renamed = subject('a', json!([]));
+        renamed.name = " ".into();
+        assert!(database.save_subjects(vec![renamed]).is_err());
+        assert!(serde_json::from_value::<Subject>(json!({
+            "id": "a".repeat(32), "name": "X", "aliases": [], "status": "paused",
+            "createdOn": "2026-11-25", "updatedOn": "2026-11-25", "timeline": []
+        }))
+        .is_err());
+        assert_eq!(
+            database.load_subjects().unwrap(),
+            vec![subject('a', json!([]))]
+        );
+    }
+}

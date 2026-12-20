@@ -1,4 +1,5 @@
 import { disableNotesSync, enableNotesSync, syncNotes } from './notes-sync';
+import { syncSubjects } from './subjects-sync';
 import { getSyncStatus, leaveSync, onWindowFocus, synchronize, type SyncStatus } from './desktop';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -56,6 +57,7 @@ async function perform(message: string, action: () => Promise<SyncStatus>, done 
     const next = await action();
     render(next);
     if (!next.key) disableNotesSync();
+    if (next.key) await syncSubjects(next.key);
     const conflicts = next.key && await syncNotes(next.key);
     showStatus(conflicts ? 'Notas sincronizadas. As edições simultâneas foram preservadas em notas com “conflito” no nome.' : done);
   } catch (error) {
