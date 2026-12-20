@@ -55,3 +55,24 @@ test('comparison ignores key order and list order', () => {
   assert.equal(canonical(reordered), canonical(subject('a', { timeline: [] })));
   assert.ok(sameSubjects([subject('b'), subject('a')], [subject('a'), subject('b')]));
 });
+
+test('remember proposals are checked against the excerpts and subjects that were sent', async () => {
+  const { proposeFrom } = await import('../../subjects.js');
+  const excerpts = [{ text: 'O Postgres travou no deploy.' }, { text: 'Entrevistei dois candidatos.' }];
+  const known = [subject('a', { aliases: ['Postgres 16'] }), subject('b', { name: 'Contratação' })];
+  const candidates = [known[0]];
+  const item = (changes) => ({ subject: '', name: '', entry: 'Avanço.', sources: ['E1'], summary: '', ...changes });
+  const { valid, discarded } = proposeFrom([
+    item({ subject: 'S1' }),
+    item({ subject: 'S1', entry: 'Repetido' }),       // mesmo assunto duas vezes
+    item({ subject: 'S2' }),                          // não foi enviado
+    item({ name: 'Vaga de frontend', sources: ['E2', 'E2'] }),
+    item({ name: 'contratação', sources: ['E2'] }),   // nome de um assunto conhecido
+    item({ name: 'Algo', sources: ['E9'] }),          // trecho inexistente
+    item({ name: '  ', sources: ['E1'] }),
+    item({ subject: '', name: 'Sem registro', entry: ' ' }),
+  ], excerpts, candidates, known);
+  assert.equal(discarded, 5);
+  assert.deepEqual(valid.map(({ subject, name }) => subject?.name ?? name), ['Migração do banco', 'Vaga de frontend', 'Contratação']);
+  assert.deepEqual(valid[1].excerpts, [excerpts[1]]);
+});

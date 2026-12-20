@@ -467,6 +467,11 @@ dialog label span, .capture label span { color: var(--muted); font-weight: 400; 
 .closing-choice strong { display: block; margin-top: 3px; color: var(--text); font-size: 13px; line-height: 1.4; font-weight: 550; overflow-wrap: anywhere; }
 .closing-item p, .closing-empty { font-size: 12px; color: var(--muted); line-height: 1.55; overflow-wrap: anywhere; }
 .closing-item p { margin: 5px 0 0 25px; }
+.closing-subjects { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.closing-subjects-heading { display: flex; align-items: center; justify-content: space-between; gap: 9px; }
+.closing-subjects-heading h3 { margin: 0; font-size: 14px; }
+.closing-subjects .intel-message:empty { display: none; }
+.closing-choice small[data-kind='subject'] { color: #a9c8dc; }
 .closing-date { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 12px; margin: 9px 0 0 25px; }
 .closing-date label { margin: 0; color: var(--muted); }
 .closing-date input { width: auto; min-width: 0; max-width: 100%; }

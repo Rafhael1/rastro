@@ -84,7 +84,7 @@ Fica em `intelligence-modes.json`, que o `server.mjs` já lê.
 
 ### 2.4 Fluxo: proposta no **Fechar o dia**
 
-- Na abertura do fechamento, `remember` roda em paralelo às sugestões atuais. Em ação explícita no desktop e na web; na POC pode rodar após a análise.
+- *(Implementado no PR 5)* Um botão **Sugerir assuntos** no fechamento chama `remember` nos três ambientes: abrir o fechamento não envia nada à IA. Os candidatos são todos os assuntos ativos, ou os oito mais próximos dos trechos do dia pelo índice, usando como texto do assunto o nome, os apelidos, o resumo e as últimas entradas. A saída tem uma proposta por assunto (`subject`, `name`, `entry`, `sources`, `summary`).
 - Uma seção **Assuntos** no diálogo mostra cada proposta ("Adicionar a *Migração do banco*: …", "Novo assunto: …") com caixa de seleção e texto editável. Uma opção **Aceitar todas** evita o atrito diário.
 - Ao confirmar, a interface valida tudo antes de gravar: IDs de trechos e assuntos pertencem ao conjunto enviado, cada citação ainda existe literalmente no dia de origem (reutilizando `findEvidence`) e as datas são ≤ a data aberta. O que falhar é descartado com aviso. **Fechar sem sugestões** ignora a seção.
 
