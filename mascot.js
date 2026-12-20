@@ -1,14 +1,21 @@
-import { $, escapeHTML, icon, showWorkspace, setNavigation } from './app.js';
+import { $, activeDate, escapeHTML, icon, shortDate, showWorkspace, setNavigation } from './app.js';
 import { mascotSVG } from './mascot-art.js';
+
+/** Linha do tempo parada há semanas que voltou nas anotações do dia aberto. */
+let returned = null;
 
 export function readBico() {
   const signals = [];
   if (document.querySelector('#ai-scan-result [data-proposal-accept]')) {
     signals.push({ action: 'updates', text: 'Revisar sugestões das anotações' });
   }
-  return signals.length
-    ? { signals, state: 'found', title: 'Revisar anotações', message: 'Encontrei sugestões de tarefas e atualizações nas anotações.' }
-    : { signals, state: 'rest', title: 'Bico', message: 'Consulte decisões, tarefas e anotações.' };
+  if (returned && returned.date === activeDate) {
+    signals.push({ action: 'timeline', id: returned.id, text: `Esse assunto voltou: ${returned.name} (última vez em ${shortDate(returned.last)})` });
+  }
+  if (!signals.length) return { signals, state: 'rest', title: 'Bico', message: 'Consulte decisões, tarefas e anotações.' };
+  return signals[0].action === 'timeline' && signals.length === 1
+    ? { signals, state: 'found', title: 'Assunto de volta', message: 'Um assunto parado há semanas apareceu nas anotações de hoje.' }
+    : { signals, state: 'found', title: 'Revisar anotações', message: 'Encontrei sugestões de tarefas e atualizações nas anotações.' };
 }
 
 let reading = { signals: [], state: 'rest', title: 'Abrindo o diário…', message: '' };
@@ -66,6 +73,9 @@ const actions = {
     setNavigation(false);
     $('ai-scan-result').querySelector('button')?.focus();
   },
+  timeline({ id }) {
+    document.dispatchEvent(new CustomEvent('rastro:open-timeline', { detail: id }));
+  },
   chat() {
     $('go-intelligence').click();
     $('diary-question').focus();
@@ -93,6 +103,10 @@ $('bico-companion').addEventListener('keydown', (event) => {
 
 document.addEventListener('rastro:day', refresh);
 document.addEventListener('rastro:proposals', refresh);
+document.addEventListener('rastro:subject-returned', ({ detail }) => {
+  returned = detail;
+  refresh();
+});
 document.addEventListener('rastro:thinking', ({ detail }) => {
   thinking = Math.max(0, thinking + (detail ? 1 : -1));
   renderTrigger();

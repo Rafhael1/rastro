@@ -90,6 +90,9 @@ Fica em `intelligence-modes.json`, que o `server.mjs` já lê.
 
 ### 2.5 Consumo da memória
 
+*(PR 6)* Na interface, a memória se chama **Linhas do tempo**, porque “assunto” já é a categoria das tarefas. Só **Perguntar ao diário** recebe as entradas, como registros da seção **Linhas do tempo** ranqueados com os demais; `resolve`, `plan`, `week` e `draft` ficaram de fora: a análise já recebe o histórico pelo significado e os demais modos trabalham sobre um período. A tela fica em **Buscar → Linhas do tempo**.
+
+
 - `resolve`, `ask`, `plan`, `week` e `draft` recebem `subjects` com até 3 assuntos mais próximos das anotações ou da pergunta: nome, resumo e as 5 últimas entradas.
 - As entradas entram no catálogo de fontes com a seção **Assunto**, apontando para a data e o trecho originais. Assim, citações continuam válidas e abrem o registro original.
 - **Bico:** um sinal local, sem IA, quando a análise de hoje se aproxima de um assunto parado há mais de 14 dias: "Esse assunto voltou: *X* (última vez em dd/mm)". Abre a linha do tempo.

@@ -1,5 +1,5 @@
 /*
- * Seção **Assuntos** do fechamento: a IA (modo `remember`) propõe entradas para a linha do tempo
+ * Seção **Linhas do tempo** do fechamento: a IA (modo `remember`) propõe entradas para a linha do tempo
  * dos assuntos e, quando nenhum serve, assuntos novos. Nada é gravado sem a confirmação do fechamento.
  */
 import { $, activeDate, activeDay, escapeHTML, newId, renderClosingAction, showToast } from './app.js';
@@ -33,7 +33,7 @@ function render() {
   $('subject-proposals').innerHTML = proposals.map(({ subject, name, entry, excerpts }, index) => `
     <div class="closing-item" data-closing-item>
       <label class="closing-choice"><input type="checkbox" name="subject-proposal" value="${index}" checked>
-        <span><small data-kind="subject">${subject ? 'Linha do tempo' : 'Novo assunto'}</small>
+        <span><small data-kind="subject">${subject ? 'Linha do tempo' : 'Nova linha do tempo'}</small>
         <strong>${escapeHTML(subject ? subject.name : name)}</strong></span>
       </label>
       ${subject ? '' : `<div class="closing-date"><label for="subject-name-${index}">Nome</label>
@@ -50,17 +50,17 @@ async function suggest() {
   const date = activeDate;
   const excerpts = excerptsOf({ [date]: activeDay() }).slice(0, 40);
   if (!excerpts.length) {
-    setStatus('Escreva no diário antes de pedir sugestões de assuntos.');
+    setStatus('Escreva no diário antes de pedir sugestões para as linhas do tempo.');
     return;
   }
   const controller = new AbortController();
   job = controller;
   $('suggest-subjects').disabled = true;
-  setStatus('Procurando assuntos…', 'busy');
+  setStatus('Procurando linhas do tempo relacionadas…', 'busy');
   try {
     const known = (await loadSubjects()).filter(({ status }) => status === 'active');
     const candidates = known.length > CANDIDATES
-      ? await nearestSubjects(excerpts, known, CANDIDATES, controller.signal)
+      ? (await nearestSubjects(excerpts, known, { limit: CANDIDATES, threshold: -1, signal: controller.signal })).map(({ subject }) => subject)
       : known;
     const context = {
       date,
@@ -80,12 +80,12 @@ async function suggest() {
     proposals = valid;
     render();
     setStatus([
-      valid.length ? '' : 'Nenhuma mudança de assunto nos registros deste dia.',
-      discarded ? `${discarded === 1 ? 'Uma sugestão foi descartada' : discarded + ' sugestões foram descartadas'} por citar registros ou assuntos inexistentes.` : '',
+      valid.length ? '' : 'Nenhuma mudança para as linhas do tempo nos registros deste dia.',
+      discarded ? `${discarded === 1 ? 'Uma sugestão foi descartada' : discarded + ' sugestões foram descartadas'} por citar registros ou linhas do tempo inexistentes.` : '',
     ].filter(Boolean).join(' '));
   } catch (error) {
     if (controller.signal.aborted) return;
-    setStatus(error instanceof Error ? error.message : 'Não foi possível sugerir assuntos.', 'error');
+    setStatus(error instanceof Error ? error.message : 'Não foi possível sugerir atualizações.', 'error');
   } finally {
     if (job === controller) $('suggest-subjects').disabled = false;
   }
@@ -126,7 +126,7 @@ async function save() {
     }
   }
   await saveSubjects(subjects);
-  if (skipped) showToast(`${skipped === 1 ? 'Um assunto não foi salvo' : skipped + ' assuntos não foram salvos'}: o registro mudou.`, 'alert');
+  if (skipped) showToast(`${skipped === 1 ? 'Uma atualização não foi salva' : skipped + ' atualizações não foram salvas'}: o registro mudou.`, 'alert');
 }
 
 $('suggest-subjects').addEventListener('click', () => void suggest());
@@ -139,6 +139,6 @@ $('subject-proposals').addEventListener('change', (event) => {
 document.addEventListener('rastro:closing-open', reset);
 document.addEventListener('rastro:closing-confirmed', (event) => {
   if (event.detail.skipped) return;
-  save().catch((error) => showToast(error instanceof Error ? error.message : 'Não foi possível salvar os assuntos.', 'alert'));
+  save().catch((error) => showToast(error instanceof Error ? error.message : 'Não foi possível salvar as linhas do tempo.', 'alert'));
 });
 $('closing-dialog').addEventListener('close', () => job?.abort());

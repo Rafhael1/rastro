@@ -467,6 +467,13 @@ dialog label span, .capture label span { color: var(--muted); font-weight: 400; 
 .closing-choice strong { display: block; margin-top: 3px; color: var(--text); font-size: 13px; line-height: 1.4; font-weight: 550; overflow-wrap: anywhere; }
 .closing-item p, .closing-empty { font-size: 12px; color: var(--muted); line-height: 1.55; overflow-wrap: anywhere; }
 .closing-item p { margin: 5px 0 0 25px; }
+.timeline-form { grid-template-columns: 1fr; }
+.timeline-form .dialog-actions { margin-top: 0; }
+.project-filters label span { color: var(--muted); font-weight: 400; }
+.timeline-summary { margin: 12px 0 0; color: var(--text); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+.timeline-summary small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; }
+.timeline-entry-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.timeline-entry-actions .select-field { flex: 1; min-width: 160px; }
 .closing-subjects { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
 .closing-subjects-heading { display: flex; align-items: center; justify-content: space-between; gap: 9px; }
 .closing-subjects-heading h3 { margin: 0; font-size: 14px; }

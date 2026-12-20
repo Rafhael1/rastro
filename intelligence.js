@@ -7,9 +7,11 @@ import {
 } from './app.js';
 import { mascotSVG } from './mascot-art.js';
 import { decisionText, noteChunks, taskText } from './semantic.js';
-import { relatedHistory, searchSources } from './vector-index.js';
+import { nearestSubjects, relatedHistory, searchSources } from './vector-index.js';
 import './subjects-closing.js';
-import { deleteReport, loadReports, runIntelligence as invokeIntelligence, saveReport } from './src/desktop';
+import './timelines.js';
+import { hasOrigin } from './subjects.js';
+import { deleteReport, loadReports, loadSubjects, runIntelligence as invokeIntelligence, saveReport } from './src/desktop';
 
 /** Executa um modo de IA e avisa o Bico enquanto ele "pensa". */
 async function runIntelligence(...args) {
@@ -56,7 +58,7 @@ function statusMessage(target, message, state = '') {
   target.innerHTML = '<p class="intel-message" data-state="' + state + '">' + thinking + escapeHTML(message) + '</p>';
 }
 
-function sourceCatalog(start = firstDate, end = lastDate, forChat = false) {
+function sourceCatalog(start = firstDate, end = lastDate, forChat = false, subjects = []) {
   const sources = [];
   const seen = new Set();
   // `excerpt` é o trecho do índice do diário que representa o registro na busca do chat.
@@ -104,6 +106,17 @@ function sourceCatalog(start = firstDate, end = lastDate, forChat = false) {
       }
     }
   }
+  // Entradas e resumos das linhas do tempo apontam para o trecho original. Sem origem, ficam de fora.
+  for (const subject of subjects) {
+    for (const entry of subject.timeline) {
+      const [source] = entry.sources;
+      if (hasOrigin(entry, days)) add(source.date, entry.on, 'Linhas do tempo', subject.name + ': ' + entry.text, source.quote, '', subject.name + ' · ' + entry.text);
+    }
+    const summary = subject.summary;
+    if (summary && hasOrigin(summary, days)) {
+      add(summary.sources[0].date, summary.asOf, 'Linhas do tempo', subject.name + ' (resumo): ' + summary.text, summary.sources[0].quote, '', subject.name + ' · ' + summary.text);
+    }
+  }
   return sources.sort((a, b) => b.eventDate.localeCompare(a.eventDate));
 }
 
@@ -129,7 +142,8 @@ async function askDiary(event) {
   $('ask-diary').disabled = true;
   statusMessage(reply, 'Consultando o diário…', 'busy');
   try {
-    const { sources, pending } = await searchSources(sourceCatalog(firstDate, lastDate, true), question, conversation.at(-1)?.question);
+    const catalog = sourceCatalog(firstDate, lastDate, true, await loadSubjects());
+    const { sources, pending } = await searchSources(catalog, question, conversation.at(-1)?.question);
     const unindexed = pending ? `<p class="intel-message">${pending} ${pending === 1 ? 'trecho ainda sem índice ficou' : 'trechos ainda sem índice ficaram'} fora desta consulta. Use Indexar diário em Configurações.</p>` : '';
     if (sources.length) {
       const result = await runIntelligence('ask', {
@@ -590,6 +604,7 @@ export async function scanNotes({ quiet = false } = {}) {
     }
     if (proposals.length) renderProposals();
     else if (!quiet) statusMessage(target, 'Nenhuma tarefa nova ou atualização encontrada nas anotações.');
+    await signalReturn(date, notes, controller.signal);
   } catch (error) {
     if (!quiet && !controller.signal.aborted) statusMessage(target, error.message, 'error');
   } finally {
@@ -599,6 +614,21 @@ export async function scanNotes({ quiet = false } = {}) {
       $('scan-action').textContent = 'Analisar anotações';
     }
   }
+}
+
+/** Dias sem novidade a partir dos quais uma linha do tempo que volta às anotações vira aviso do Bico. */
+const QUIET_DAYS = 14;
+
+/** Avisa o Bico quando as anotações do dia se aproximam de uma linha do tempo parada há semanas. */
+async function signalReturn(date, notes, signal) {
+  const quietSince = shiftDate(date, -QUIET_DAYS);
+  const idle = (await loadSubjects()).filter((subject) => subject.status === 'active'
+    && (subject.timeline.at(-1)?.on ?? subject.updatedOn) < quietSince);
+  const [closest] = await nearestSubjects(noteChunks(notes).map((text) => ({ date, text })), idle, { limit: 1, signal });
+  if (signal.aborted) return;
+  document.dispatchEvent(new CustomEvent('rastro:subject-returned', { detail: closest
+    ? { date, id: closest.subject.id, name: closest.subject.name, last: closest.subject.timeline.at(-1)?.on ?? closest.subject.updatedOn }
+    : null }));
 }
 
 function proposalUpdate(update) {

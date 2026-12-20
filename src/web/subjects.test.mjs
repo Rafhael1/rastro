@@ -76,3 +76,23 @@ test('remember proposals are checked against the excerpts and subjects that were
   assert.deepEqual(valid.map(({ subject, name }) => subject?.name ?? name), ['Migração do banco', 'Vaga de frontend', 'Contratação']);
   assert.deepEqual(valid[1].excerpts, [excerpts[1]]);
 });
+
+test('joining keeps both timelines, adds the old name as an alias and the newest summary', async () => {
+  const { joinSubjects } = await import('../../subjects.js');
+  const into = subject('a', { aliases: ['Banco'], summary: { text: 'Antigo', asOf: '2026-11-25', sources: [source] } });
+  const from = subject('b', { name: 'Postgres 16', aliases: ['banco'], createdOn: '2026-11-01', timeline: [entry('f', '2026-11-30')], summary: { text: 'Novo', asOf: '2026-12-01', sources: [source] } });
+  const joined = joinSubjects(into, from, '2026-12-20');
+  assert.deepEqual(joined.aliases, ['Banco', 'Postgres 16']);
+  assert.equal(joined.summary.text, 'Novo');
+  assert.equal(joined.createdOn, '2026-11-01');
+  assert.equal(joined.updatedOn, '2026-12-20');
+  assert.deepEqual(joined.timeline.map(({ on }) => on), ['2026-11-25', '2026-11-30']);
+});
+
+test('an entry keeps its origin while a cited excerpt is still in the day', async () => {
+  const { hasOrigin } = await import('../../subjects.js');
+  const days = { '2026-11-25': { notes: 'Começamos a migração do banco.', tasks: [] } };
+  const cited = { sources: [{ date: '2026-11-25', quote: 'Começamos a migração do banco.' }] };
+  assert.ok(hasOrigin(cited, days));
+  assert.ok(!hasOrigin(cited, { '2026-11-25': { notes: 'Outro texto.', tasks: [] } }));
+});
