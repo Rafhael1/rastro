@@ -58,6 +58,7 @@ fn main() {
             diary::save_diary,
             diary::import_diary,
             intelligence::run_intelligence,
+            intelligence::embed_texts,
             intelligence::test_openai_connection,
             openai_profile::get_openai_profile,
             openai_profile::save_openai_profile,

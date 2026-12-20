@@ -81,17 +81,16 @@ function outputOf(response: any) {
   catch { throw new Error('A OpenAI retornou uma resposta inválida.'); }
 }
 
-/** Envia uma solicitação à API Responses, com o mesmo contrato do backend Rust, e lê a saída estruturada. */
-export async function requestOpenAI(profile: Profile, body: Record<string, unknown>, signal?: AbortSignal) {
-  if (!profile.apiKey) throw new Error('Adicione uma chave da OpenAI em Configurações.');
-  if (profile.model.startsWith('gpt-6')) body.reasoning = { effort: 'low' };
+/** Envia à OpenAI com a chave do perfil e traduz as recusas da API para o usuário. */
+async function postOpenAI(path: string, apiKey: string | null, body: Record<string, unknown>, signal?: AbortSignal) {
+  if (!apiKey) throw new Error('Adicione uma chave da OpenAI em Configurações.');
   let response: Response;
   try {
-    response = await fetch('https://api.openai.com/v1/responses', {
+    response = await fetch('https://api.openai.com/v1/' + path, {
       method: 'POST',
       redirect: 'error',
-      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + profile.apiKey },
-      body: JSON.stringify({ model: profile.model, store: false, ...body }),
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + apiKey },
+      body: JSON.stringify(body),
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(60_000)]) : AbortSignal.timeout(60_000),
     });
   } catch (error) {
@@ -103,7 +102,32 @@ export async function requestOpenAI(profile: Profile, body: Record<string, unkno
   if (response.status === 429) throw new Error('A OpenAI atingiu o limite de uso. Confira os créditos e limites do projeto.');
   if (response.status === 404) throw new Error('O modelo configurado está indisponível para este projeto OpenAI.');
   if (!response.ok) throw new Error(`A OpenAI recusou a solicitação (HTTP ${response.status}).`);
-  return outputOf(await response.json());
+  return response.json();
+}
+
+/** Envia uma solicitação à API Responses, com o mesmo contrato do backend Rust, e lê a saída estruturada. */
+export async function requestOpenAI(profile: Profile, body: Record<string, unknown>, signal?: AbortSignal) {
+  if (profile.model.startsWith('gpt-6')) body.reasoning = { effort: 'low' };
+  return outputOf(await postOpenAI('responses', profile.apiKey, { model: profile.model, store: false, ...body }, signal));
+}
+
+/** Mesmo modelo e dimensões do backend Rust (EMBEDDING_MODEL e EMBEDDING_DIMENSIONS em intelligence.rs). */
+export const embeddingDestination = 'à OpenAI';
+const embeddingModelId = 'text-embedding-3-small';
+const embeddingDimensions = 512;
+
+export async function embeddingModel() {
+  return embeddingModelId + '@' + embeddingDimensions;
+}
+
+export async function embedTexts(texts: string[], signal?: AbortSignal): Promise<number[][]> {
+  const response = await postOpenAI('embeddings', loadProfile().apiKey,
+    { model: embeddingModelId, dimensions: embeddingDimensions, input: texts, encoding_format: 'float' }, signal);
+  const vectors = [...(response.data ?? [])].sort((a: any, b: any) => a.index - b.index).map((item: any) => item.embedding);
+  if (vectors.length !== texts.length || vectors.some((vector) => !Array.isArray(vector))) {
+    throw new Error('A OpenAI retornou um índice incompleto.');
+  }
+  return vectors;
 }
 
 export async function runIntelligence(mode: string, context: Record<string, unknown>, signal?: AbortSignal) {

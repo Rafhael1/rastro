@@ -5,6 +5,7 @@ import modeDefinitions from './src-tauri/src/intelligence-modes.json' with { typ
 const port = Number(process.env.RASTRO_PORT ?? 8765);
 const localHosts = new Set(['127.0.0.1', 'localhost'].map((host) => new URL('http://' + host + ':' + port).host));
 const model = process.env.RASTRO_MODEL ?? 'qwen3.5:9b';
+const embeddingModel = process.env.RASTRO_EMBED_MODEL ?? 'nomic-embed-text';
 const files = new Map([
   ['/', ['index.html', 'text/html']],
   ['/index.html', ['index.html', 'text/html']],
@@ -16,6 +17,8 @@ const files = new Map([
   ['/diary-search.js', ['diary-search.js', 'text/javascript']],
   ['/people.js', ['people.js', 'text/javascript']],
   ['/intelligence.js', ['intelligence.js', 'text/javascript']],
+  ['/semantic.js', ['semantic.js', 'text/javascript']],
+  ['/vector-index.js', ['vector-index.js', 'text/javascript']],
   ['/src/main.ts', ['browser-entry.js', 'text/javascript']],
   ['/src/desktop', ['browser-runtime.js', 'text/javascript']],
   ['/styles.css', ['styles.css', 'text/css']],
@@ -38,7 +41,8 @@ function matchesSchema(value, schema) {
     && schema.required.every((key) => matchesSchema(value[key], schema.properties[key]));
 }
 
-async function intelligence(request, response) {
+/** Lê o corpo JSON de um pedido da própria página. Responde e devolve undefined quando ele é recusado. */
+async function readJson(request, response, limit) {
   if (!request.headers['content-type']?.startsWith('application/json')
     || (request.headers.origin && request.headers.origin !== 'http://' + request.headers.host)) {
     json(response, 403, { error: 'Abra o Rastro no endereço local servido pelo aplicativo.' });
@@ -47,14 +51,59 @@ async function intelligence(request, response) {
   let body = '';
   for await (const chunk of request.setEncoding('utf8')) {
     body += chunk;
-    if (body.length > 50_000) {
+    if (body.length > limit) {
       json(response, 413, { error: 'O texto excede o tamanho aceito pela IA nesta POC.' });
       return;
     }
   }
-  let payload;
-  try { payload = JSON.parse(body); }
-  catch { json(response, 400, { error: 'Pedido de IA inválido.' }); return; }
+  try { return JSON.parse(body); }
+  catch { json(response, 400, { error: 'Pedido de IA inválido.' }); }
+}
+
+function ollamaError(error) {
+  return error.name === 'TimeoutError' ? 'A resposta da IA demorou demais.'
+    : error.cause?.code === 'ECONNREFUSED' ? 'O Ollama está desligado. Inicie-o para usar a IA.'
+    : 'A IA retornou uma resposta incompleta. Tente gerar novamente.';
+}
+
+async function embeddings(request, response) {
+  const payload = await readJson(request, response, 100_000);
+  if (!payload) return;
+  const texts = payload.texts;
+  if (!Array.isArray(texts) || !texts.length || texts.length > 64
+    || texts.some((text) => typeof text !== 'string' || !text.trim() || text.length > 1000)) {
+    json(response, 400, { error: 'Pedido de índice inválido.' });
+    return;
+  }
+  const abort = new AbortController();
+  response.once('close', () => abort.abort());
+  try {
+    const result = await fetch('http://127.0.0.1:11434/api/embed', {
+      method: 'POST',
+      redirect: 'error',
+      headers: { 'content-type': 'application/json' },
+      signal: AbortSignal.any([abort.signal, AbortSignal.timeout(180_000)]),
+      body: JSON.stringify({ model: embeddingModel, input: texts }),
+    });
+    if (!result.ok) {
+      json(response, 503, { error: result.status === 404 ? 'Modelo ' + embeddingModel + ' indisponível. Instale-o no Ollama.' : 'O Ollama não conseguiu indexar os trechos.' });
+      return;
+    }
+    const { embeddings: vectors } = await result.json();
+    if (!Array.isArray(vectors) || vectors.length !== texts.length) {
+      json(response, 502, { error: 'O Ollama retornou um índice incompleto.' });
+      return;
+    }
+    json(response, 200, { vectors });
+  } catch (error) {
+    if (abort.signal.aborted) return;
+    json(response, 503, { error: ollamaError(error) });
+  }
+}
+
+async function intelligence(request, response) {
+  const payload = await readJson(request, response, 50_000);
+  if (!payload) return;
   const mode = modes.get(payload?.mode);
   if (!mode || !payload.context || typeof payload.context !== 'object') {
     json(response, 400, { error: 'Pedido de IA inválido.' });
@@ -94,10 +143,7 @@ async function intelligence(request, response) {
     json(response, 200, output);
   } catch (error) {
     if (abort.signal.aborted) return;
-    const message = error.name === 'TimeoutError' ? 'A resposta da IA demorou demais.'
-      : error.cause?.code === 'ECONNREFUSED' ? 'O Ollama está desligado. Inicie-o para usar a IA.'
-      : 'A IA retornou uma resposta incompleta. Tente gerar novamente.';
-    json(response, 503, { error: message });
+    json(response, 503, { error: ollamaError(error) });
   }
 }
 
@@ -112,6 +158,14 @@ createServer(async (request, response) => {
     const path = request.url.split('?')[0];
     if (path === '/api/intelligence' && request.method === 'POST') {
       await intelligence(request, response);
+      return;
+    }
+    if (path === '/api/embeddings' && request.method === 'GET') {
+      json(response, 200, { model: embeddingModel });
+      return;
+    }
+    if (path === '/api/embeddings' && request.method === 'POST') {
+      await embeddings(request, response);
       return;
     }
     const file = files.get(path);

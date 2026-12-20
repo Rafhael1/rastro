@@ -6,6 +6,7 @@ import {
   showToast, showWorkspace, statusLabels, today, updateDiary,
 } from './app.js';
 import { mascotSVG } from './mascot-art.js';
+import './vector-index.js';
 import { deleteReport, loadReports, runIntelligence as invokeIntelligence, saveReport } from './src/desktop';
 
 /** Executa um modo de IA e avisa o Bico enquanto ele "pensa". */
