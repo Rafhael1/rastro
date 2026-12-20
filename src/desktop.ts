@@ -201,6 +201,24 @@ export async function runIntelligence(mode: IntelligenceMode, context: Record<st
   }
 }
 
+/** Mesmo modelo e dimensões de EMBEDDING_MODEL e EMBEDDING_DIMENSIONS em intelligence.rs. */
+export const embeddingDestination = 'à OpenAI';
+
+export async function embeddingModel() {
+  return 'text-embedding-3-small@512';
+}
+
+export async function embedTexts(texts: string[], signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  try {
+    const vectors = await invoke<number[][]>('embed_texts', { texts });
+    signal?.throwIfAborted();
+    return vectors;
+  } catch (error) {
+    throw new Error(typeof error === 'string' ? error : 'Não foi possível indexar os trechos.', { cause: error });
+  }
+}
+
 export type Report = {
   id: string;
   kind: 'week' | 'draft';

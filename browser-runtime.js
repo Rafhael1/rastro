@@ -74,6 +74,25 @@ export async function runIntelligence(mode, context, signal) {
   return result;
 }
 
+export const embeddingDestination = 'ao Ollama local';
+
+let modelRequest;
+export function embeddingModel() {
+  return modelRequest ??= fetch('/api/embeddings').then((response) => response.json()).then(({ model }) => model);
+}
+
+export async function embedTexts(texts, signal) {
+  const response = await fetch('/api/embeddings', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ texts }),
+    signal,
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error);
+  return result.vectors;
+}
+
 const reportsKey = 'rastro.relatorios.v1';
 
 function storedReports() {

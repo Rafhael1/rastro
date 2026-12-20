@@ -5,8 +5,15 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use tauri::State;
 
-const ENDPOINT: &str = "https://api.openai.com/v1/responses";
 use crate::diary::Database;
+
+const ENDPOINT: &str = "https://api.openai.com/v1/responses";
+const EMBEDDINGS_ENDPOINT: &str = "https://api.openai.com/v1/embeddings";
+/// Modelo do índice do diário. A versão web usa os mesmos valores em `src/web/runtime.ts`.
+pub const EMBEDDING_MODEL: &str = "text-embedding-3-small";
+pub const EMBEDDING_DIMENSIONS: usize = 512;
+const EMBEDDING_BATCH: usize = 64;
+const EXCERPT_LIMIT: usize = 1000;
 
 const MISSING_KEY: &str = "Adicione uma chave da OpenAI em Configurações.";
 
@@ -75,6 +82,42 @@ fn extract_output(response: Value) -> Result<Value, String> {
     serde_json::from_str(text).map_err(|_| "A OpenAI retornou uma resposta inválida.".into())
 }
 
+fn embeddings_request(texts: &[String]) -> Result<Value, String> {
+    if texts.is_empty()
+        || texts.len() > EMBEDDING_BATCH
+        || texts
+            .iter()
+            .any(|text| text.trim().is_empty() || text.chars().count() > EXCERPT_LIMIT)
+    {
+        return Err("Pedido de índice inválido.".into());
+    }
+    Ok(json!({
+        "model": EMBEDDING_MODEL,
+        "dimensions": EMBEDDING_DIMENSIONS,
+        "input": texts,
+        "encoding_format": "float",
+    }))
+}
+
+fn extract_embeddings(response: Value, expected: usize) -> Result<Vec<Vec<f32>>, String> {
+    const INCOMPLETE: &str = "A OpenAI retornou um índice incompleto.";
+    let mut items = response["data"].as_array().cloned().ok_or(INCOMPLETE)?;
+    items.sort_by_key(|item| item["index"].as_u64());
+    let vectors = items
+        .iter()
+        .map(|item| serde_json::from_value::<Vec<f32>>(item["embedding"].clone()))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| INCOMPLETE)?;
+    if vectors.len() != expected
+        || vectors
+            .iter()
+            .any(|vector| vector.len() != EMBEDDING_DIMENSIONS)
+    {
+        return Err(INCOMPLETE.into());
+    }
+    Ok(vectors)
+}
+
 impl Intelligence {
     async fn respond(&self, key: &str, mut body: Value) -> Result<Value, String> {
         if body["model"]
@@ -83,11 +126,15 @@ impl Intelligence {
         {
             body["reasoning"] = json!({ "effort": "low" });
         }
+        extract_output(self.post(ENDPOINT, key, &body).await?)
+    }
+
+    async fn post(&self, endpoint: &str, key: &str, body: &Value) -> Result<Value, String> {
         let response = self
             .client
-            .post(ENDPOINT)
+            .post(endpoint)
             .bearer_auth(key)
-            .json(&body)
+            .json(body)
             .send()
             .await
             .map_err(|error| {
@@ -115,12 +162,24 @@ impl Intelligence {
             }
             status => return Err(format!("A OpenAI recusou a solicitação (HTTP {status}).")),
         }
-        let body = response
+        response
             .json()
             .await
-            .map_err(|_| "A OpenAI retornou uma resposta inválida.")?;
-        extract_output(body)
+            .map_err(|_| "A OpenAI retornou uma resposta inválida.".into())
     }
+}
+
+#[tauri::command]
+pub async fn embed_texts(
+    intelligence: State<'_, Intelligence>,
+    database: State<'_, Database>,
+    texts: Vec<String>,
+) -> Result<Vec<Vec<f32>>, String> {
+    let body = embeddings_request(&texts)?;
+    let profile = database.load_openai_profile()?;
+    let key = profile.api_key.as_deref().ok_or(MISSING_KEY)?;
+    let response = intelligence.post(EMBEDDINGS_ENDPOINT, key, &body).await?;
+    extract_embeddings(response, texts.len())
 }
 
 #[tauri::command]
@@ -171,6 +230,35 @@ pub async fn test_openai_connection(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn builds_an_embeddings_request_and_reads_vectors_in_order() {
+        let texts = vec!["Migração do banco".to_string(), "O Postgres travou".to_string()];
+        let body = embeddings_request(&texts).unwrap();
+        assert_eq!(body["model"], EMBEDDING_MODEL);
+        assert_eq!(body["dimensions"], EMBEDDING_DIMENSIONS);
+        assert_eq!(body["input"], json!(texts));
+        let vector = |value: f32| vec![value; EMBEDDING_DIMENSIONS];
+        let response = json!({ "data": [
+            { "index": 1, "embedding": vector(0.2) },
+            { "index": 0, "embedding": vector(0.1) },
+        ]});
+        let vectors = extract_embeddings(response, 2).unwrap();
+        assert_eq!(vectors[0][0], 0.1);
+        assert_eq!(vectors[1][0], 0.2);
+    }
+
+    #[test]
+    fn rejects_invalid_embedding_batches_and_incomplete_answers() {
+        assert!(embeddings_request(&[]).is_err());
+        assert!(embeddings_request(&[" ".to_string()]).is_err());
+        assert!(embeddings_request(&["a".repeat(EXCERPT_LIMIT + 1)]).is_err());
+        assert!(embeddings_request(&vec!["texto".to_string(); EMBEDDING_BATCH + 1]).is_err());
+        let short = json!({ "data": [{ "index": 0, "embedding": [0.1, 0.2] }] });
+        assert!(extract_embeddings(short, 1).is_err());
+        let missing = json!({ "data": [{ "index": 0, "embedding": vec![0.1; EMBEDDING_DIMENSIONS] }] });
+        assert!(extract_embeddings(missing, 2).is_err());
+    }
+
     use super::*;
     use crate::openai_profile::DEFAULT_MODEL;
 
