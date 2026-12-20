@@ -205,7 +205,7 @@ export async function runIntelligence(mode: IntelligenceMode, context: Record<st
 export const embeddingDestination = 'à OpenAI';
 
 export async function embeddingProfile() {
-  return { model: 'text-embedding-3-small@512', threshold: 0.35 };
+  return { model: 'text-embedding-3-small@512', threshold: 0.4 };
 }
 
 export async function embedTexts(texts: string[], signal?: AbortSignal) {

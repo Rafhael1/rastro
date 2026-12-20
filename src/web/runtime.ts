@@ -117,7 +117,7 @@ const embeddingModelId = 'text-embedding-3-small';
 const embeddingDimensions = 512;
 
 export async function embeddingProfile() {
-  return { model: embeddingModelId + '@' + embeddingDimensions, threshold: 0.35 };
+  return { model: embeddingModelId + '@' + embeddingDimensions, threshold: 0.4 };
 }
 
 export async function embedTexts(texts: string[], signal?: AbortSignal): Promise<number[][]> {
