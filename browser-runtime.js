@@ -110,3 +110,13 @@ export async function saveReport(report) {
 export async function deleteReport(id) {
   localStorage.setItem(reportsKey, JSON.stringify(storedReports().filter((report) => report.id !== id)));
 }
+
+const subjectsKey = 'rastro.assuntos.v1';
+
+export async function loadSubjects() {
+  return JSON.parse(localStorage.getItem(subjectsKey) ?? '[]');
+}
+
+export async function saveSubjects(subjects) {
+  localStorage.setItem(subjectsKey, JSON.stringify(subjects));
+}

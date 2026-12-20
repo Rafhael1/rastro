@@ -244,6 +244,27 @@ export function deleteReport(id: string) {
   return invoke<void>('delete_report', { id });
 }
 
+export type SubjectSource = { date: DateKey; quote: string; taskId?: string };
+
+export type Subject = {
+  id: string;
+  name: string;
+  aliases: string[];
+  status: 'active' | 'archived';
+  createdOn: DateKey;
+  updatedOn: DateKey;
+  summary?: { text: string; asOf: DateKey; sources: SubjectSource[] };
+  timeline: { id: string; on: DateKey; text: string; sources: SubjectSource[] }[];
+};
+
+export function loadSubjects() {
+  return invoke<Subject[]>('load_subjects');
+}
+
+export function saveSubjects(subjects: Subject[]) {
+  return invoke<void>('save_subjects', { subjects });
+}
+
 export function onWindowFocus(listener: () => void) {
   return getCurrentWindow().onFocusChanged(({ payload: focused }) => {
     if (focused) listener();

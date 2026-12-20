@@ -66,9 +66,9 @@ O centróide do assunto (média dos vetores das fontes) é derivado da Etapa 1. 
 
 ### 2.2 Persistência e sincronização
 
-- Desktop: migração `010_subjects.sql` (`subjects (id TEXT PRIMARY KEY, data TEXT CHECK (json_valid(data))) STRICT`) e `src-tauri/src/subjects.rs` com struct, validação e comandos de carregar, salvar e excluir, como em `reports.rs`. Cada salvamento marca `sync_state` na mesma transação.
+- Desktop: migração `009_subjects.sql` *(a 009 do índice vetorial não foi necessária)* (`subjects (id TEXT PRIMARY KEY, data TEXT CHECK (json_valid(data))) STRICT`) e `src-tauri/src/subjects.rs` com struct, validação e comandos de carregar, salvar e excluir, como em `reports.rs`. Cada salvamento marca `sync_state` na mesma transação.
 - Web publicada e POC: `rastro.assuntos.v1` no `localStorage`.
-- Sincronização: novo tipo de registro `subject` em `sync.rs` e `sync-core.ts` (cifra e AAD iguais aos atuais). A mesclagem em três vias une a linha do tempo pelo `id` da entrada; em `name`, `aliases`, `status` e `summary`, prevalece o lado que mudou e, se os dois mudaram, o remoto (regra das tarefas). Adicionar casos de paridade em `sync-core.test.mjs` e um teste Rust.
+- Sincronização *(implementado no PR 4)*: o serviço e os clientes até a 0.11 recusam tipos de registro desconhecidos, então os assuntos usam um cofre próprio (sal `rastro-assuntos-v1`) com um único registro, como Notas. A mesclagem em três vias roda em TypeScript (`subjects.js`) nos dois ambientes e une a linha do tempo pelo `id` da entrada; em `name`, `aliases`, `status` e `summary`, prevalece o lado que mudou e, se os dois mudaram, o remoto (regra das tarefas). O Rust só valida, guarda e transporta.
 
 ### 2.3 Novo modo de IA `remember`
 
@@ -103,7 +103,7 @@ Fica em `intelligence-modes.json`, que o `server.mjs` já lê.
 
 ### 2.7 Verificação
 
-- `cargo test`: migração 010, ida e volta e validação de `Subject`, mesclagem `subject`.
+- `cargo test`: migração 009, ida e volta e validação de `Subject`. A mesclagem é testada em `npm run test:web`.
 - `npm run test:web`: paridade da mesclagem, validação da resposta de `remember` (ID inexistente, citação alterada, data futura).
 - Navegador (POC, dados fictícios): três fechamentos em semanas diferentes do mesmo assunto sem palavras em comum. Conferir a linha do tempo, o sinal do Bico, a resposta do chat citando uma entrada antiga, o caso com contexto insuficiente (nenhum assunto proposto), a exclusão da origem e a recarga.
 - Desktop: `npm run check`, `npm run build:web`, `cargo test --locked` e sincronização entre dois dispositivos com o serviço local (`cloud/README.md`).
@@ -117,8 +117,8 @@ Fica em `intelligence-modes.json`, que o `server.mjs` já lê.
 | --- | --- | --- |
 | 1 | Provedores de embeddings, cache no IndexedDB, **Indexar diário** | — |
 | 2 | `relatedBySimilarity` na análise e ordenação semântica no `ask` | 1 |
-| 3 | `vectorize` de Notas sobre o índice | 1 |
-| 4 | Contrato `Subject`, migração 010, armazenamento web, sincronização `subject` | — (pode correr em paralelo a 1–3) |
+| 3 | `vectorize` de Notas sobre o índice *(adiado: o mapa passaria a exigir chave da OpenAI)* | 1 |
+| 4 | Contrato `Subject`, migração 009, armazenamento web, cofre de assuntos na sincronização | — (pode correr em paralelo a 1–3) |
 | 5 | Modo `remember` e seção **Assuntos** no fechamento | 2, 4 |
 | 6 | Consumo nos modos de IA, tela **Assuntos**, sinal do Bico | 5 |
 

@@ -130,7 +130,7 @@ impl Database {
         let migration = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let version =
             migration.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))?;
-        if version > 8 {
+        if version > 9 {
             return Err(rusqlite::Error::InvalidQuery);
         }
         if version == 0 {
@@ -163,6 +163,10 @@ impl Database {
         if version < 8 {
             migration.execute_batch(include_str!("../migrations/008_vault.sql"))?;
             migration.pragma_update(None, "user_version", 8)?;
+        }
+        if version < 9 {
+            migration.execute_batch(include_str!("../migrations/009_subjects.sql"))?;
+            migration.pragma_update(None, "user_version", 9)?;
         }
         migration.commit()?;
         Ok(Self(Mutex::new(connection)))
@@ -464,7 +468,7 @@ mod tests {
         let reports: i64 = connection
             .query_row("SELECT COUNT(*) FROM reports", [], |row| row.get(0))
             .unwrap();
-        assert_eq!((version, reports), (8, 0));
+        assert_eq!((version, reports), (9, 0));
     }
 
     #[test]

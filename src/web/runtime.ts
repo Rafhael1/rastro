@@ -1,7 +1,7 @@
 // Runtime da versão web publicada: diário no localStorage e IA pela OpenAI com a chave do próprio usuário.
 import { validAttachments } from '../../attachments.js';
 import modeDefinitions from '../../src-tauri/src/intelligence-modes.json';
-import type { Diary, Report, SyncStatus } from '../desktop';
+import type { Diary, Report, Subject, SyncStatus } from '../desktop';
 import { leave, runCommand, status, type LocalStore, type SyncCommand } from './sync-engine';
 
 type SaveStatus = 'loading' | 'saving' | 'saved' | 'error' | 'full';
@@ -196,4 +196,14 @@ export async function saveReport(report: Report) {
 
 export async function deleteReport(id: string) {
   localStorage.setItem(reportsKey, JSON.stringify(storedReports().filter((report) => report.id !== id)));
+}
+
+const subjectsKey = 'rastro.assuntos.v1';
+
+export async function loadSubjects(): Promise<Subject[]> {
+  return JSON.parse(localStorage.getItem(subjectsKey) ?? '[]');
+}
+
+export async function saveSubjects(subjects: Subject[]) {
+  localStorage.setItem(subjectsKey, JSON.stringify(subjects));
 }

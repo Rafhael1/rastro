@@ -277,7 +277,7 @@ export async function runCommand(store: LocalStore, command: SyncCommand, args?:
     const key = newKey();
     const keys = await deriveKeys(key);
     await createVault(keys);
-    await migrateNotes(key);
+    await migrateVaults(key);
     await deleteVault(await currentKeys());
     startAccount(key);
     // Se este envio falhar, os registros continuam pendentes e Sincronizar agora o retoma.
@@ -289,57 +289,71 @@ export async function runCommand(store: LocalStore, command: SyncCommand, args?:
 
 export async function leave(command: 'disconnect_sync' | 'delete_cloud_data') {
   if (command === 'delete_cloud_data') {
-    await migrateNotes();
+    await migrateVaults();
     await deleteVault(await currentKeys());
   }
   clearAccount();
 }
 
-// O acervo usa um cofre próprio e uma revisão para toda a árvore, inclusive renomeações.
-const notesId = '00000000000000000000000000000001';
-const retryNotes = 'As notas mudaram em outro dispositivo. Sincronize novamente.';
-const notesKeys = (key = account()!.key) => deriveKeys(key, 'rastro-notas-v1');
+// Notas e assuntos usam cofres próprios, cada um com um único registro e uma revisão para o acervo
+// inteiro. Clientes antigos só conhecem dias e resumos e nunca recebem esses registros.
+const vaultId = '00000000000000000000000000000001';
+type Vault = { salt: string; retry: string; tooLarge: string };
+const notesVault: Vault = { salt: 'rastro-notas-v1', retry: 'As notas mudaram em outro dispositivo. Sincronize novamente.', tooLarge: 'O acervo ultrapassa 16 MiB.' };
+const subjectsVault: Vault = { salt: 'rastro-assuntos-v1', retry: 'Os assuntos mudaram em outro dispositivo. Sincronize novamente.', tooLarge: 'Os assuntos ultrapassam 16 MiB.' };
+const vaultKeys = (vault: Vault, key = account()!.key) => deriveKeys(key, vault.salt);
 
-async function hasNotes(keys: Keys) {
+async function hasVault(keys: Keys) {
   const result = await send(keys, 'GET', '', undefined, true);
   if (result.status === 401) return false;
   if (result.status !== 204) throw Error(OFFLINE);
   return true;
 }
 
-export async function readCloudNotes(keys?: Keys) {
-  keys ??= await notesKeys();
-  if (!await hasNotes(keys)) return { rev: 0, value: null };
+async function readVault(vault: Vault, keys?: Keys) {
+  keys ??= await vaultKeys(vault);
+  if (!await hasVault(keys)) return { rev: 0, value: null };
   const response = await send(keys, 'GET', '/changes?since=0');
   if (!response.ok) throw Error(OFFLINE);
   const { records }: { records: RemoteRecord[] } = await response.json();
   if (!records.length) return { rev: 0, value: null };
   const [item] = records;
-  if (records.length !== 1 || item.id !== notesId || item.kind !== 'report' || !item.nonce || !item.payload) throw Error(retryNotes);
+  if (records.length !== 1 || item.id !== vaultId || item.kind !== 'report' || !item.nonce || !item.payload) throw Error(vault.retry);
   return { rev: item.rev, value: decrypt(keys, item.kind, item.id, item.nonce, item.payload) };
 }
 
-export async function writeCloudNotes(rev: number, value: Json, keys?: Keys) {
-  keys ??= await notesKeys();
+/** Envia o acervo sobre a revisão `rev` e devolve a revisão aceita. */
+async function writeVault(vault: Vault, rev: number, value: Json, keys?: Keys): Promise<number> {
+  keys ??= await vaultKeys(vault);
   const text = JSON.stringify(value);
-  if (new TextEncoder().encode(text).length > MAX_RECORD_BYTES) throw Error('O acervo ultrapassa 16 MiB.');
-  if (!rev && !await hasNotes(keys)) await createVault(keys);
+  if (new TextEncoder().encode(text).length > MAX_RECORD_BYTES) throw Error(vault.tooLarge);
+  if (!rev && !await hasVault(keys)) await createVault(keys);
   const response = await send(keys, 'POST', '/push', { changes: [{
-    kind: 'report', id: notesId, baseRev: rev, deleted: false, ...encrypt(keys, 'report', notesId, text),
+    kind: 'report', id: vaultId, baseRev: rev, deleted: false, ...encrypt(keys, 'report', vaultId, text),
   }] });
-  if (!response.ok || (await response.json()).accepted.length !== 1) throw Error(retryNotes);
+  const accepted: { rev: number }[] | undefined = response.ok ? (await response.json()).accepted : undefined;
+  if (accepted?.length !== 1) throw Error(vault.retry);
+  return accepted[0].rev;
 }
 
-async function migrateNotes(newKey?: string) {
-  const keys = await notesKeys();
-  if (!await hasNotes(keys)) return;
-  if (newKey) {
-    const { rev, value } = await readCloudNotes(keys);
-    if (value) {
-      await writeCloudNotes(0, value, await notesKeys(newKey));
-      const check = await send(keys, 'GET', '/changes?since=' + rev);
-      if (!check.ok || (await check.json()).cursor !== rev) throw Error(retryNotes);
+export const readCloudNotes = () => readVault(notesVault);
+export const writeCloudNotes = (rev: number, value: Json) => writeVault(notesVault, rev, value);
+export const readCloudSubjects = () => readVault(subjectsVault);
+export const writeCloudSubjects = (rev: number, value: Json) => writeVault(subjectsVault, rev, value);
+
+/** Copia cada cofre para a chave nova, quando há uma, e apaga o da chave antiga. */
+async function migrateVaults(newKey?: string) {
+  for (const vault of [notesVault, subjectsVault]) {
+    const keys = await vaultKeys(vault);
+    if (!await hasVault(keys)) continue;
+    if (newKey) {
+      const { rev, value } = await readVault(vault, keys);
+      if (value) {
+        await writeVault(vault, 0, value, await vaultKeys(vault, newKey));
+        const check = await send(keys, 'GET', '/changes?since=' + rev);
+        if (!check.ok || (await check.json()).cursor !== rev) throw Error(vault.retry);
+      }
     }
+    await deleteVault(keys);
   }
-  await deleteVault(keys);
 }
