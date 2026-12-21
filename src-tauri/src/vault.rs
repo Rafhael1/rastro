@@ -8,6 +8,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+use data_encoding::BASE64;
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use tauri::{State, WebviewWindow};
@@ -17,6 +18,10 @@ use crate::diary::Database;
 
 /// Deleted items go here, inside the folder, as Obsidian does.
 const TRASH: &str = ".trash";
+
+/// Image formats shown inside notes. They stay on this device: Notes sync carries only `.md`.
+const IMAGES: [&str; 8] = ["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "svg"];
+const MAX_IMAGE: usize = 10 * 1024 * 1024;
 
 #[derive(Serialize, Debug, PartialEq)]
 pub struct Note {
@@ -31,6 +36,7 @@ pub struct Vault {
     location: String,
     notes: Vec<Note>,
     folders: Vec<String>,
+    images: Vec<String>,
     /// Files that are not valid UTF-8 or could not be read. They are left untouched.
     skipped: Vec<String>,
 }
@@ -60,6 +66,11 @@ pub enum Operation {
     },
     Trash {
         path: String,
+    },
+    /// Adds an image, in Base64, and never overwrites a file.
+    Image {
+        path: String,
+        data: String,
     },
     /// Puts an item back using the token returned when it was deleted.
     Restore {
@@ -135,6 +146,49 @@ fn locate_note(root: &Path, relative: &str) -> Result<PathBuf, VaultError> {
     } else {
         Err(fail(format!("“{relative}” não é um arquivo .md.")))
     }
+}
+
+fn is_image(path: &Path) -> bool {
+    path.extension().is_some_and(|extension| {
+        IMAGES
+            .iter()
+            .any(|known| extension.eq_ignore_ascii_case(known))
+    })
+}
+
+fn locate_image(root: &Path, relative: &str) -> Result<PathBuf, VaultError> {
+    let path = locate(root, relative)?;
+    if is_image(&path) {
+        Ok(path)
+    } else {
+        Err(fail(format!("“{relative}” não é uma imagem.")))
+    }
+}
+
+fn add_image(root: &Path, path: &str, data: &str) -> Result<(), VaultError> {
+    let target = locate_image(root, path)?;
+    let bytes = BASE64
+        .decode(data.as_bytes())
+        .map_err(|_| fail("A imagem não pôde ser lida."))?;
+    if bytes.len() > MAX_IMAGE {
+        return Err(fail("A imagem passa de 10 MB."));
+    }
+    create_parent(&target)?;
+    let mut file = match OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&target)
+    {
+        Ok(file) => file,
+        Err(error) if error.kind() == ErrorKind::AlreadyExists => {
+            return Err(fail(format!("Já existe um item em “{path}”.")))
+        }
+        Err(_) => return Err(fail(format!("Não foi possível salvar “{path}”."))),
+    };
+    file.write_all(&bytes).map_err(|_| {
+        let _ = fs::remove_file(&target);
+        fail(format!("Não foi possível salvar “{path}”."))
+    })
 }
 
 fn create_parent(path: &Path) -> Result<(), VaultError> {
@@ -239,6 +293,7 @@ fn apply(root: &Path, operation: Operation) -> Result<Option<String>, VaultError
         Operation::Move { from, to } => {
             rename(&locate(root, &from)?, &locate(root, &to)?, &to)?;
         }
+        Operation::Image { path, data } => add_image(root, &path, &data)?,
         Operation::Folder { path } => fs::create_dir_all(locate(root, &path)?)
             .map_err(|_| fail(format!("Não foi possível criar a pasta “{path}”.")))?,
         Operation::Remove { path, previous } => {
@@ -287,6 +342,7 @@ fn read(root: &Path) -> Result<Vault, VaultError> {
         location: root.to_string_lossy().into_owned(),
         notes: vec![],
         folders: vec![],
+        images: vec![],
         skipped: vec![],
     };
     let unavailable = |_| {
@@ -331,11 +387,14 @@ fn read(root: &Path) -> Result<Vault, VaultError> {
                     }),
                     Err(_) => vault.skipped.push(path),
                 }
+            } else if is_image(&entry.path()) {
+                vault.images.push(path);
             }
         }
     }
     vault.notes.sort_by(|a, b| a.path.cmp(&b.path));
     vault.folders.sort();
+    vault.images.sort();
     vault.skipped.sort();
     Ok(vault)
 }
@@ -417,6 +476,22 @@ pub async fn change_vault(
     location: String,
     operation: Operation,
 ) -> Result<Option<String>, VaultError> {
+    apply(&folder(&database, &location)?, operation)
+}
+
+/// Raw bytes, so a large image does not travel as JSON.
+#[tauri::command]
+pub async fn read_vault_image(
+    database: State<'_, Database>,
+    location: String,
+    path: String,
+) -> Result<tauri::ipc::Response, VaultError> {
+    let target = locate_image(&folder(&database, &location)?, &path)?;
+    let bytes = fs::read(target).map_err(|_| fail(format!("A imagem “{path}” não está na pasta.")))?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+fn folder(database: &Database, location: &str) -> Result<PathBuf, VaultError> {
     let root = database
         .vault_path()?
         .filter(|root| root.to_string_lossy() == location)
@@ -426,7 +501,7 @@ pub async fn change_vault(
             "A pasta de notas não está disponível. Verifique se ela foi movida ou escolha outra.",
         ));
     }
-    apply(&root, operation)
+    Ok(root)
 }
 
 #[cfg(test)]
@@ -436,6 +511,21 @@ mod tests {
 
     fn run(root: &Path, operation: serde_json::Value) -> Result<Option<String>, VaultError> {
         apply(root, serde_json::from_value(operation).unwrap())
+    }
+
+    #[test]
+    fn adds_images_without_overwriting_and_lists_them() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        let image = json!({"kind": "image", "path": "Projetos/foto.png", "data": "iVBORw0KGgo="});
+        run(root, image.clone()).unwrap();
+        assert_eq!(fs::read(root.join("Projetos/foto.png")).unwrap(), b"\x89PNG\r\n\x1a\n");
+        assert!(run(root, image).is_err());
+        assert!(run(root, json!({"kind": "image", "path": "nota.md", "data": ""})).is_err());
+        assert!(run(root, json!({"kind": "image", "path": "../fora.png", "data": ""})).is_err());
+        let vault = read(root).unwrap();
+        assert_eq!(vault.images, ["Projetos/foto.png"]);
+        assert!(vault.notes.is_empty());
     }
 
     #[test]

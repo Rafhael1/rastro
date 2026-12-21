@@ -6,6 +6,10 @@ const characters = Object.fromEntries(Object.entries(entities).map(([char, entit
 export const escapeHTML = (text) => text.replace(/[&<>"']/g, (char) => entities[char]);
 const unescapeHTML = (text) => text.replace(/&(?:amp|lt|gt|quot|apos);/g, (entity) => characters[entity]);
 
+/** Extensões de imagem mostradas dentro das notas. */
+export const IMAGE = /\.(?:png|jpe?g|gif|webp|avif|bmp|svg)$/i;
+// `![[foto.png|300]]`, como no Obsidian, ou `![texto](pasta/foto.png)`.
+const EMBED = /!\[\[([^\]|#\n]+?)(?:\|([^\]\n]*))?\]\]|!\[([^\]\n]*)\]\((?!https?:|mailto:)([^\s)]+)\)/g;
 const WIKILINK = /\[\[([^\]|#\n]+)(?:#[^\]|\n]*)?(?:\|([^\]\n]+))?\]\]/g;
 const TAG = /(^|[\s(])#([\p{L}][\p{L}\d_/-]*)/gu;
 
@@ -17,7 +21,10 @@ export function splitFrontmatter(text) {
 
 const withoutCode = (text) => text.replace(/```[\s\S]*?(?:```|$)/g, ' ').replace(/`[^`\n]*`/g, ' ');
 
-export const linkTargets = (text) => [...withoutCode(text).matchAll(WIKILINK)].map((match) => match[1].trim());
+export const linkTargets = (text) => [...withoutCode(text).matchAll(WIKILINK)].map((match) => match[1].trim()).filter((target) => !IMAGE.test(target));
+
+/** Imagens citadas na nota, na ordem em que aparecem. */
+export const imageTargets = (text) => [...withoutCode(text).matchAll(EMBED)].map((match) => (match[1] ?? safeDecode(match[4])).trim()).filter((target) => IMAGE.test(target));
 
 export function tagsOf(text) {
   const { meta, body } = splitFrontmatter(text);
@@ -32,6 +39,7 @@ export function tagsOf(text) {
 export function plainText(text) {
   return splitFrontmatter(text).body
     .replace(/```[\s\S]*?(?:```|$)/g, ' ')
+    .replace(EMBED, (whole, target, size, alt) => (target ?? '') && !IMAGE.test(target) ? whole : alt ?? ' ')
     .replace(WIKILINK, (_, target, label) => label ?? target)
     .replace(TAG, '$1')
     .replace(/^\s*(?:[-*+]\s+\[[ xX]\]|[-*+]|\d+\.|#{1,6}|>)\s+/gm, '')
@@ -39,10 +47,19 @@ export function plainText(text) {
     .replace(/[*_`~=|]+/g, ' ');
 }
 
+const safeDecode = (path) => { try { return decodeURI(path); } catch { return path; } };
+
 function inline(text, resolve) {
   const codes = [];
   let html = escapeHTML(text.replace(/\u0000/g, '')).replace(/`([^`]+)`/g, (_, code) => `\u0000${codes.push(code) - 1}\u0000`);
   html = html
+    .replace(EMBED, (whole, wiki, size, alt, path) => {
+      const target = unescapeHTML((wiki ?? safeDecode(path)).trim());
+      if (!IMAGE.test(target)) return whole;
+      const label = alt ?? escapeHTML(target.split('/').at(-1));
+      const width = /^\d+(?:x\d+)?$/.test(size ?? '') ? ` width="${size.split('x')[0]}"` : '';
+      return `<img class="embed" data-image="${escapeHTML(target)}" alt="${label}"${width}>`;
+    })
     .replace(WIKILINK, (_, target, label) => {
       const found = resolve(unescapeHTML(target.trim()));
       return `<a href="#" class="wikilink${found ? '' : ' is-missing'}" data-target="${target.trim()}"${found ? '' : ' title="Esta nota ainda não existe. Clique para criar."'}>${label ?? target}</a>`;
