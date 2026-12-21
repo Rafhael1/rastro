@@ -3,6 +3,28 @@ import {
   shortDate, showToast, showWorkspace, statusLabels, taskClassification, today, updateDiary,
 } from './app.js';
 import { mentionsPerson, prepareOneOnOne } from './intelligence.js';
+import { fold, hasOrigin } from './subjects.js';
+import { loadSubjects } from './src/desktop';
+
+/** Fichas de pessoas da memória (`Subject` com `kind: 'person'`), carregadas ao abrir a tela. */
+let cards = [];
+
+/** A ficha cujo nome ou outro nome é o nome dado, sem diferenciar acentos nem caixa. */
+function cardFor(name) {
+  return cards.find((card) => [card.name, ...card.aliases].some((alias) => fold(alias) === fold(name)));
+}
+
+function personCard(card) {
+  const recent = card.timeline.filter((entry) => hasOrigin(entry, days)).slice(-3).reverse();
+  return `<div class="person-card">
+      <div class="person-card-heading">
+        <div>${card.role ? `<strong>${escapeHTML(card.role)}</strong>` : ''}${card.status === 'archived' ? '<small>Arquivada</small>' : ''}</div>
+        <button type="button" class="button button-quiet" data-open-timeline="${escapeHTML(card.id)}">Ver linha do tempo</button>
+      </div>
+      ${card.summary ? `<p class="timeline-summary">${escapeHTML(card.summary.text)} <small>Resumo de ${shortDate(card.summary.asOf)}</small></p>` : ''}
+      ${recent.length ? `<ul class="person-card-entries">${recent.map((entry) => `<li><time datetime="${entry.on}">${shortDate(entry.on)}</time> ${escapeHTML(entry.text)}</li>`).join('')}</ul>` : ''}
+    </div>`;
+}
 
 function normalize(text = '') {
   return text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('pt-BR');
@@ -48,7 +70,9 @@ function group(title, entries, render, empty) {
 function renderPeople() {
   const entries = Object.keys(days).sort().reverse().flatMap((date) =>
     days[date].tasks.filter((task) => task.person && task.status !== 'moved').map((task) => ({ date, task })));
-  const people = classificationOptions(entries.map(({ task }) => task), 'person');
+  const fromTasks = classificationOptions(entries.map(({ task }) => task), 'person');
+  const people = [...fromTasks, ...cards.filter((card) => !fromTasks.some((name) => cardFor(name) === card)).map(({ name }) => name)]
+    .sort((a, b) => a.localeCompare(b, 'pt-BR'));
   const filter = $('person-filter');
   const selected = filter.value;
   filter.replaceChildren(...people.map((name) => new Option(name, classificationKey(name))));
@@ -58,16 +82,18 @@ function renderPeople() {
   filter.disabled = !people.length;
   if (!people.length) {
     $('open-person-note').hidden = true;
-    $('person-summary').innerHTML = '<p class="empty-tasks">Indique a pessoa relacionada em uma tarefa para acompanhar o que você deve a ela e o que aguarda dela.</p>';
+    $('person-summary').innerHTML = '<p class="empty-tasks">Indique a pessoa relacionada em uma tarefa ou confirme uma pessoa no fechamento do dia para acompanhar o que você deve a ela e o que aguarda dela.</p>';
     return;
   }
   const person = people.find((name) => classificationKey(name) === filter.value);
   const personNote = person && findNote(person);
   $('open-person-note').hidden = !personNote;
   if (personNote) $('open-person-note').dataset.openNote = personNote.name;
-  const own = entries.filter(({ task }) => classificationKey(task.person) === filter.value);
+  const card = cardFor(person);
+  const own = entries.filter(({ task }) => classificationKey(task.person) === filter.value || (card && cardFor(task.person) === card));
   const since = shiftDate(today, -30);
   $('person-summary').innerHTML = [
+    card ? personCard(card) : '',
     group('Eu devo', own.filter(({ task }) => task.status === 'open' || task.status === 'blocked'), taskLink, 'Nada em aberto.'),
     group('Aguardando', own.filter(({ task }) => task.status === 'waiting'), taskLink, `Nada aguardando ${escapeHTML(person)}.`),
     group('Concluídas nos últimos 30 dias', own.filter(({ task }) => task.status === 'done' && (task.completedOn ?? '') >= since), taskLink, 'Nenhuma conclusão recente.'),
@@ -102,11 +128,16 @@ function renderView() {
   renderDecisions();
 }
 
-$('go-people').addEventListener('click', () => {
+$('go-people').addEventListener('click', async () => {
   showWorkspace('people');
+  cards = (await loadSubjects()).filter(({ kind }) => kind === 'person');
   renderView();
   setNavigation(false);
   $('people-title').focus();
+});
+$('person-summary').addEventListener('click', (event) => {
+  const open = event.target.closest('[data-open-timeline]');
+  if (open) document.dispatchEvent(new CustomEvent('rastro:open-timeline', { detail: open.dataset.openTimeline }));
 });
 $('person-filter').addEventListener('change', renderPeople);
 $('decision-filter').addEventListener('input', renderDecisions);

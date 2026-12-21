@@ -7,8 +7,8 @@
  */
 import { $, days } from './app.js';
 import { excerptsOf, hashExcerpt, nearest, normalizeExcerpt, noteChunks, relatedExcerpts, similarity, taskText, unit } from './semantic.js';
-import { subjectText } from './subjects.js';
-import { embeddingDestination, embeddingProfile, embedTexts } from './src/desktop';
+import { memoryContext, mentionedPeople, subjectText } from './subjects.js';
+import { embeddingDestination, embeddingProfile, embedTexts, loadSubjects } from './src/desktop';
 
 const BATCH = 64;
 
@@ -117,6 +117,18 @@ export async function nearestSubjects(excerpts, subjects, { limit, threshold, si
   const { vectors } = await vectorsFor(subjects.map((subject) => ({ date: subject.updatedOn, text: subjectText(subject), subject })), { signal });
   threshold ??= (await embeddingProfile()).threshold;
   return nearest(own.map(({ vector }) => vector), vectors, { limit, threshold }).map(({ subject, score }) => ({ subject, score }));
+}
+
+/**
+ * Memória das linhas do tempo para uma ação de IA: os assuntos e as pessoas ativos mais próximos dos
+ * textos dados, acima do limiar do modelo, e até três pessoas citadas pelo nome. Sem nada próximo,
+ * devolve uma lista vazia.
+ */
+export async function relevantMemory(texts, date, signal) {
+  const active = (await loadSubjects()).filter(({ status }) => status === 'active');
+  const near = (await nearestSubjects(texts.filter(Boolean).map((text) => ({ date, text })), active, { limit: 5, signal })).map(({ subject }) => subject);
+  const named = mentionedPeople(active, texts.join('\n')).filter((person) => !near.includes(person)).slice(0, 3);
+  return memoryContext([...near, ...named], days);
 }
 
 /**

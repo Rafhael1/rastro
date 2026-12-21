@@ -167,6 +167,12 @@
           <header class="date-header">
             <h1 id="timelines-title" tabindex="-1">Linhas do tempo</h1>
           </header>
+          <section class="panel tasks memory-review" aria-labelledby="memory-review-heading">
+            <div class="section-heading"><div><h2 id="memory-review-heading" tabindex="-1">Revisão da memória</h2><p>Atualiza resumos, junta registros duplicados, aponta bloqueios recorrentes e sugere arquivar o que parou. Nada muda sem a sua confirmação.</p></div>
+              <button type="button" class="button button-secondary" id="review-memory" aria-describedby="privacy-note">Revisar memória</button></div>
+            <p class="intel-message" id="memory-review-status" role="status"></p>
+            <ul class="decision-list" id="memory-review-list"></ul>
+          </section>
           <div class="day-grid people-grid">
             <section class="panel tasks" aria-labelledby="timeline-heading">
               <div class="section-heading"><div><h2 id="timeline-heading">Entradas</h2><p id="timeline-count" role="status"></p></div></div>
@@ -179,6 +185,7 @@
               <form id="timeline-form" class="project-filters timeline-form">
                 <div><label for="timeline-name">Nome</label><input id="timeline-name" required maxlength="120" pattern=".*\S.*"></div>
                 <div><label for="timeline-aliases">Outros nomes <span>(separados por vírgula)</span></label><input id="timeline-aliases" maxlength="600"></div>
+                <div id="timeline-role-field" hidden><label for="timeline-role">Papel <span>(opcional)</span></label><input id="timeline-role" maxlength="120" placeholder="Ex.: PM do Projeto X"></div>
                 <div class="dialog-actions"><button type="button" class="button button-quiet" id="timeline-archive">Arquivar</button><button type="submit" class="button button-secondary">Salvar</button></div>
               </form>
               <div class="project-filters"><div><label for="timeline-join">Juntar com outra linha do tempo</label><div class="select-field"><select id="timeline-join"></select></div></div></div>
@@ -418,6 +425,24 @@
               </div>
             </div>
             <p class="intel-message" id="index-status" role="status"></p>
+          </section>
+          <section class="panel settings-panel" aria-labelledby="feedback-title">
+            <div class="settings-row">
+              <div class="settings-heading">
+                <span class="settings-icon"><svg aria-hidden="true"><use href="#return"/></svg></span>
+                <div>
+                  <h2 id="feedback-title">Aprendizado da IA</h2>
+                  <p>Sugestões que você dispensou ou corrigiu ensinam a IA a não repeti-las. Fica só neste dispositivo.</p>
+                </div>
+              </div>
+              <div class="settings-control">
+                <p class="intel-message" id="feedback-summary"></p>
+                <div class="settings-actions">
+                  <button type="button" class="button button-secondary" id="clear-feedback" hidden>Limpar aprendizado</button>
+                </div>
+              </div>
+            </div>
+            <p class="intel-message" id="feedback-status" role="status"></p>
           </section>
         </div>
         <p class="privacy-note" id="privacy-note"><svg aria-hidden="true"><use href="#shield"/></svg><span>Dados no dispositivo. As ações de IA enviam trechos à OpenAI.</span></p>

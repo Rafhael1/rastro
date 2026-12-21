@@ -383,7 +383,18 @@ h2 { margin: 0; font-family: var(--serif); font-size: 20px; font-weight: 560; le
 .closing-date.closing-context input { flex: 1; min-width: 180px; }
 .people-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; }
 #person-summary .intel-subheading small { color: var(--muted); font-weight: 400; }
+.person-card { margin-top: 14px; padding: 12px; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--field); }
+.person-card-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.person-card-heading strong { color: var(--text); font-size: 13px; font-weight: 600; }
+.person-card-heading small { display: block; color: var(--muted); font-size: 11px; }
+.person-card .timeline-summary { margin-top: 8px; }
+.person-card-entries { margin: 10px 0 0; padding: 0; list-style: none; color: var(--muted); font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
+.person-card-entries li + li { margin-top: 4px; }
+.person-card-entries time { color: var(--dim); margin-right: 4px; }
 .decision-list { margin: 14px 0 0; padding: 0; list-style: none; }
+.memory-review { margin-bottom: 16px; }
+.memory-review .section-heading .button { white-space: nowrap; }
+.memory-review .intel-message:empty, .memory-review .decision-list:empty { display: none; }
 .decision-due { padding: 11px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); }
 .decision-due small { display: block; color: var(--muted); font-size: 11px; }
 .decision-due strong { display: block; margin-top: 3px; font-size: 13px; overflow-wrap: anywhere; }
@@ -479,6 +490,7 @@ dialog label span, .capture label span { color: var(--muted); font-weight: 400; 
 .closing-subjects-heading h3 { margin: 0; font-size: 14px; }
 .closing-subjects .intel-message:empty { display: none; }
 .closing-choice small[data-kind='subject'] { color: #a9c8dc; }
+.closing-choice small[data-kind='person'] { color: #e2b99c; }
 .closing-date { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 12px; margin: 9px 0 0 25px; }
 .closing-date label { margin: 0; color: var(--muted); }
 .closing-date input { width: auto; min-width: 0; max-width: 100%; }

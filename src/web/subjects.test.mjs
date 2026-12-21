@@ -61,7 +61,7 @@ test('remember proposals are checked against the excerpts and subjects that were
   const excerpts = [{ text: 'O Postgres travou no deploy.' }, { text: 'Entrevistei dois candidatos.' }];
   const known = [subject('a', { aliases: ['Postgres 16'] }), subject('b', { name: 'Contratação' })];
   const candidates = [known[0]];
-  const item = (changes) => ({ subject: '', name: '', entry: 'Avanço.', sources: ['E1'], summary: '', ...changes });
+  const item = (changes) => ({ subject: '', kind: 'subject', name: '', role: '', entry: 'Avanço.', sources: ['E1'], summary: '', ...changes });
   const { valid, discarded } = proposeFrom([
     item({ subject: 'S1' }),
     item({ subject: 'S1', entry: 'Repetido' }),       // mesmo assunto duas vezes
@@ -95,4 +95,38 @@ test('an entry keeps its origin while a cited excerpt is still in the day', asyn
   const cited = { sources: [{ date: '2026-11-25', quote: 'Começamos a migração do banco.' }] };
   assert.ok(hasOrigin(cited, days));
   assert.ok(!hasOrigin(cited, { '2026-11-25': { notes: 'Outro texto.', tasks: [] } }));
+});
+
+test('people keep their kind, and a role follows the side that changed it', () => {
+  const person = (changes = {}) => subject('a', { kind: 'person', name: 'Ana', role: 'PM', ...changes });
+  const [renamed] = mergeSubjects([person()], [person({ role: 'Diretora de produto' })], [person({ aliases: ['Aninha'] })]);
+  assert.equal(renamed.kind, 'person');
+  assert.equal(renamed.role, 'Diretora de produto');
+  assert.deepEqual(renamed.aliases, ['Aninha']);
+
+  const { role, ...withoutRole } = person();
+  const [cleared] = mergeSubjects([person()], [withoutRole], [person()]);
+  assert.equal(cleared.role, undefined);
+  assert.equal(cleared.kind, 'person');
+
+  const [topic] = mergeSubjects([subject('a')], [subject('a')], [subject('a', { name: 'Outro' })]);
+  assert.equal('kind' in topic, false);
+});
+
+test('people are proposed with a role only when it changes, and matched by name within their kind', async () => {
+  const { mentionedPeople, proposeFrom } = await import('../../subjects.js');
+  const ana = subject('a', { kind: 'person', name: 'Ana Souza', aliases: ['Ana'], role: 'PM' });
+  const topic = subject('b', { name: 'Bruno' });
+  const excerpts = [{ text: 'A Ana assumiu o release.' }];
+  const item = (changes) => ({ subject: '', kind: 'person', name: '', role: '', entry: 'Assumiu o release.', sources: ['E1'], summary: '', ...changes });
+  const { valid } = proposeFrom([
+    item({ subject: 'S1', role: 'pm' }),                 // mesmo papel: sem mudança
+    item({ name: 'bruno', role: 'Tech lead' }),          // "Bruno" é um assunto, não uma pessoa
+    item({ kind: 'subject', name: 'Release', role: 'Ignorado' }),
+  ], excerpts, [ana], [ana, topic]);
+  assert.deepEqual(valid.map(({ subject, name, kind, role }) => [subject?.name ?? name, kind, role]), [
+    ['Ana Souza', 'person', ''], ['bruno', 'person', 'Tech lead'], ['Release', undefined, ''],
+  ]);
+  assert.deepEqual(mentionedPeople([ana, topic], 'Falei com a ANA hoje.'), [ana]);
+  assert.deepEqual(mentionedPeople([ana], 'Analisei o banco.'), []);
 });

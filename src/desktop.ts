@@ -188,7 +188,7 @@ export function initializeStorage(diary: Diary, showStatus: (status: SaveStatus)
   };
 }
 
-type IntelligenceMode = 'resolve' | 'ask' | 'record' | 'plan' | 'unblock' | 'week' | 'draft' | 'remember';
+type IntelligenceMode = 'resolve' | 'ask' | 'record' | 'plan' | 'unblock' | 'week' | 'draft' | 'remember' | 'consolidate';
 
 export async function runIntelligence(mode: IntelligenceMode, context: Record<string, unknown>, signal?: AbortSignal) {
   signal?.throwIfAborted();
@@ -251,6 +251,9 @@ export type Subject = {
   name: string;
   aliases: string[];
   status: 'active' | 'archived';
+  /** Ausente nos assuntos. Uma pessoa tem `kind: 'person'` e, opcionalmente, um papel. */
+  kind?: 'person';
+  role?: string;
   createdOn: DateKey;
   updatedOn: DateKey;
   summary?: { text: string; asOf: DateKey; sources: SubjectSource[] };

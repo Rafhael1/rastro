@@ -3,6 +3,8 @@ import { mascotSVG } from './mascot-art.js';
 
 /** Linha do tempo parada há semanas que voltou nas anotações do dia aberto. */
 let returned = null;
+/** Se faz uma semana ou mais desde a última revisão da memória. */
+let reviewDue = false;
 
 /**
  * Leitura do Bico para o dia aberto. O próprio achado vira o título: um aviso vago e repetido
@@ -19,12 +21,17 @@ export function readBico() {
       text: `Abrir a linha do tempo, parada desde ${shortDate(returned.last)}`,
     });
   }
+  if (reviewDue) {
+    signals.push({ action: 'review', headline: 'Revisar a memória', text: 'Revisar resumos, duplicados e bloqueios recorrentes' });
+  }
   if (!signals.length) return { signals, state: 'rest', title: 'Bico', message: 'Pergunte sobre decisões, tarefas e anotações do diário.' };
   const [first] = signals;
   const others = signals.length - 1;
   const message = first.action === 'timeline'
     ? 'Um assunto parado há semanas apareceu nas anotações de hoje.'
-    : 'Encontrei tarefas e atualizações com evidência nas anotações.';
+    : first.action === 'review'
+      ? 'Faz uma semana que a memória não é revisada. Nada é enviado à IA até você pedir.'
+      : 'Encontrei tarefas e atualizações com evidência nas anotações.';
   return {
     signals, state: 'found', title: first.headline,
     message: others ? `${message} Tenho mais ${others === 1 ? '1 ponto' : `${others} pontos`} para você conferir.` : message,
@@ -62,7 +69,7 @@ function renderPanel() {
   $('bico-panel-title').textContent = reading.title;
   $('bico-panel-message').textContent = reading.message;
   $('bico-signals').innerHTML = reading.signals.map((signal, index) => `
-    <li><button type="button" data-signal="${index}">${icon(signal.action === 'timeline' ? 'history' : 'return')}<span>${escapeHTML(signal.text)}</span></button></li>`).join('');
+    <li><button type="button" data-signal="${index}">${icon(signal.action === 'updates' ? 'return' : 'history')}<span>${escapeHTML(signal.text)}</span></button></li>`).join('');
   $('bico-signals').hidden = !reading.signals.length;
   $('bico-quiet').hidden = reading.signals.length > 0;
 }
@@ -101,6 +108,9 @@ const actions = {
   },
   timeline({ id }) {
     document.dispatchEvent(new CustomEvent('rastro:open-timeline', { detail: id }));
+  },
+  review() {
+    document.dispatchEvent(new Event('rastro:open-review'));
   },
 };
 
@@ -160,6 +170,10 @@ $('bico-companion').addEventListener('keydown', (event) => {
 
 document.addEventListener('rastro:day', refresh);
 document.addEventListener('rastro:proposals', refresh);
+document.addEventListener('rastro:review-due', ({ detail }) => {
+  reviewDue = detail;
+  refresh();
+});
 document.addEventListener('rastro:subject-returned', ({ detail }) => {
   returned = detail;
   refresh();

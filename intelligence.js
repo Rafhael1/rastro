@@ -7,10 +7,11 @@ import {
 } from './app.js';
 import { mascotSVG } from './mascot-art.js';
 import { decisionText, noteChunks, taskText } from './semantic.js';
-import { nearestSubjects, relatedHistory, searchSources } from './vector-index.js';
+import { nearestSubjects, relatedHistory, relevantMemory, searchSources } from './vector-index.js';
 import './subjects-closing.js';
 import './timelines.js';
 import { hasOrigin } from './subjects.js';
+import { dismissedKeys, recordSignal, signalKey, withFeedback } from './feedback.js';
 import { deleteReport, loadReports, loadSubjects, runIntelligence as invokeIntelligence, saveReport } from './src/desktop';
 
 /** Executa um modo de IA e avisa o Bico enquanto ele "pensa". */
@@ -188,6 +189,9 @@ function setChatBusy(busy) {
   $('new-chat').disabled = busy;
   $('diary-conversation').setAttribute('aria-busy', String(busy));
 }
+
+/** `memory` só vai à IA quando há linha do tempo próxima: sem ela, o pedido é o mesmo de antes. */
+const withMemory = (memory) => memory.length ? { memory } : {};
 
 function sourcePayload(sources) {
   return sources.map(({ id, eventDate, section, text }) => ({ id, date: eventDate, section, text }));
@@ -434,7 +438,8 @@ async function generateWeekly(mode) {
   renderWeek();
   statusMessage(target, isDraft ? 'Preparando o rascunho…' : 'Analisando os registros da semana…', 'busy');
   try {
-    const result = await runIntelligence(mode, { start, end, audience: $('draft-audience').value, records: sourcePayload(sources) }, controller.signal);
+    const memory = await relevantMemory(sources.map(({ text }) => text), end, controller.signal);
+    const result = await runIntelligence(mode, { start, end, audience: $('draft-audience').value, records: sourcePayload(sources), ...withMemory(memory) }, controller.signal);
     if (controller.signal.aborted) return;
     const items = citedItems(result, sources);
     const output = { id: newId(), start, end, items, sources, audience: $('draft-audience').value };
@@ -576,8 +581,13 @@ export async function scanNotes({ quiet = false } = {}) {
     const updates = candidates.map(({ key, task }) => ({
       id: task.id, key, from: task.status, title: task.title, date, project: task.project, category: task.category, person: task.person, reviewOn: task.reviewOn, reason: task.blockerReason,
     }));
-    const history = await relatedHistory(days, date, candidates.filter(({ task }) => isPending(task)).map(({ task }) => task), notes, controller.signal);
-    const result = await runIntelligence('resolve', { date, calendar: calendarFrom(date), notes, tasks, history }, controller.signal);
+    const pending = candidates.filter(({ task }) => isPending(task)).map(({ task }) => task);
+    const [history, memory] = await Promise.all([
+      relatedHistory(days, date, pending, notes, controller.signal),
+      relevantMemory([...noteChunks(notes), ...pending.map(taskText)], date, controller.signal),
+    ]);
+    const result = await runIntelligence('resolve', { date, calendar: calendarFrom(date), notes, tasks, history, ...withMemory(memory), ...withFeedback('resolve') }, controller.signal);
+    const dismissed = dismissedKeys('resolve');
     if (controller.signal.aborted) return;
     const seen = new Set();
     const proposedTitles = new Set();
@@ -587,12 +597,15 @@ export async function scanNotes({ quiet = false } = {}) {
       if (!update || seen.has(match.taskId) || !evidence) continue;
       const task = currentTask(update);
       if (!task || !isPending(task) || !validResolution(task, { ...match, evidence }, notes)) continue;
+      const key = signalKey('resolve', 'update', update.id, match.status, evidence);
+      if (dismissed.has(key)) continue;
       seen.add(match.taskId);
       const next = match.nextTask.trim().slice(0, 100);
       const create = next && !hasTask(days, date, next) && !proposedTitles.has(titleKey(next));
       if (create) proposedTitles.add(titleKey(next));
       proposals.push({
         kind: 'update',
+        key,
         heading: 'Revisar atualização',
         reason: match.remainingAction ? 'Ação liberada · ' + match.remainingAction : '',
         evidence: { date, text: evidence },
@@ -611,11 +624,13 @@ export async function scanNotes({ quiet = false } = {}) {
       const hasDateEvidence = Boolean(item.dateEvidence.trim() && findEvidence(notes, item.dateEvidence));
       const targetDate = hasDateEvidence && validKey(item.date) ? item.date : date;
       const storageDate = (status === 'waiting' || status === 'blocked') ? date : targetDate;
-      if (hasTask(days, storageDate, title) || proposedTitles.has(titleKey(title))) continue;
+      const key = signalKey('resolve', 'create', title, evidence);
+      if (hasTask(days, storageDate, title) || proposedTitles.has(titleKey(title)) || dismissed.has(key)) continue;
       const reminder = Boolean(item.reminder) || ((status === 'waiting' || status === 'blocked') && targetDate > date);
       proposedTitles.add(titleKey(title));
       proposals.push({
         kind: 'create',
+        key,
         heading: 'Revisar nova tarefa',
         reason: '',
         evidence: { date, text: evidence },
@@ -644,7 +659,7 @@ const QUIET_DAYS = 14;
 /** Avisa o Bico quando as anotações do dia se aproximam de uma linha do tempo parada há semanas. */
 async function signalReturn(date, notes, signal) {
   const quietSince = shiftDate(date, -QUIET_DAYS);
-  const idle = (await loadSubjects()).filter((subject) => subject.status === 'active'
+  const idle = (await loadSubjects()).filter((subject) => subject.status === 'active' && subject.kind !== 'person'
     && (subject.timeline.at(-1)?.on ?? subject.updatedOn) < quietSince);
   const [closest] = await nearestSubjects(noteChunks(notes).map((text) => ({ date, text })), idle, { limit: 1, signal });
   if (signal.aborted) return;
@@ -766,6 +781,17 @@ function commitProposal({ update, create, evidence, sourceTask }) {
   return { ok: true, message };
 }
 
+/** Uma sugestão de análise em uma linha, como a IA recebe no retorno: ação, título, status, pessoa e data. */
+function describeProposal({ update, create }) {
+  const parts = [];
+  if (update) parts.push(statusLabels[update.to] + ': ' + update.title);
+  if (create) {
+    parts.push((update ? 'Acompanhamento' : 'Nova tarefa') + ' (' + statusLabels[create.status ?? 'open'] + '): ' + create.title.trim()
+      + (create.person?.trim() ? ' · ' + create.person.trim() : '') + (create.date ? ' · ' + create.date : ''));
+  }
+  return parts.join(' + ') || 'Nenhuma ação';
+}
+
 function finishProposal(plan, message) {
   proposals = proposals.filter((item) => item !== plan);
   renderProposals();
@@ -808,6 +834,13 @@ function applyActions(event) {
     return;
   }
   $('ai-action-dialog').close();
+  if (actionPlan.key) {
+    const suggested = describeProposal(actionPlan);
+    const final = describeProposal({ update: shouldUpdate ? { ...update, to: $('proposed-status').value } : null, create: shouldCreate ? {
+      title: $('proposed-title').value, status: $('proposed-task-status')?.value ?? create.status, person: $('proposed-person').value, date: $('proposed-date').value,
+    } : null });
+    if (final !== suggested) recordSignal({ on: today, mode: 'resolve', action: 'edited', key: actionPlan.key, suggested, final });
+  }
   if (evidence) finishProposal(actionPlan, result.message);
   else showToast(result.message);
 }
@@ -865,9 +898,10 @@ async function submitUnblock(event) {
   $('send-unblock').disabled = true;
   statusMessage(target, 'Buscando um próximo passo…', 'busy');
   try {
+    const memory = await relevantMemory([taskText(task), reply], reference, controller.signal);
     const result = await runIntelligence('unblock', {
       reference, calendar: calendarFrom(reference).slice(1),
-      task: { title: task.title, reason: task.blockerReason, deferrals: task.deferrals ?? 0 }, reply,
+      task: { title: task.title, reason: task.blockerReason, deferrals: task.deferrals ?? 0 }, reply, ...withMemory(memory),
     }, controller.signal);
     if (controller.signal.aborted) return;
     if (hasTask(days, reference, result.nextTask)) {
@@ -1017,7 +1051,11 @@ $('ai-scan-result').addEventListener('click', (event) => {
   }
   const dismiss = event.target.closest('[data-proposal-dismiss]');
   if (dismiss) {
-    proposals.splice(Number(dismiss.dataset.proposalDismiss), 1);
+    const [plan] = proposals.splice(Number(dismiss.dataset.proposalDismiss), 1);
+    recordSignal({
+      on: today, mode: 'resolve', action: 'dismissed', key: plan.key, suggested: describeProposal(plan) + ' · Trecho: ' + plan.evidence.text,
+      sources: [{ date: plan.evidence.date, quote: plan.evidence.text }],
+    });
     renderProposals();
     ($('ai-scan-result').querySelector('[data-proposal-accept]') ?? $('scan-notes')).focus();
   }
