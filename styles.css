@@ -371,6 +371,16 @@ h2 { margin: 0; font-family: var(--serif); font-size: 20px; font-weight: 560; le
 .task-row.moved .task-name { color: var(--muted); }
 .task-project, .task-subject { max-width: 100%; font-size: 12px; padding: 2px 7px; border: 1px solid; border-radius: 5px; }
 .task-project { color: var(--accent); background: var(--accent-surface); border-color: var(--accent-border); font-weight: 600; }
+.row-project { field-sizing: content; width: auto; max-width: 100%; min-height: 26px; padding: 2px 22px 2px 7px; border-radius: 5px; font: 600 12px var(--sans); color: var(--accent); background-color: var(--accent-surface); border: 1px solid var(--accent-border); cursor: pointer; background-position: right 6px center; }
+.row-project[data-empty="true"] { color: var(--muted); background-color: transparent; border-color: transparent; font-weight: 500; }
+.row-project[data-empty="true"]:hover, .row-project[data-empty="true"]:focus-visible { border-color: var(--field-border); }
+.project-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.project-chip { min-height: 30px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); font: 500 12px var(--sans); cursor: pointer; }
+.project-chip:hover { border-color: var(--field-hover-border); color: var(--text); }
+.project-chip[aria-pressed="true"] { color: var(--accent); background: var(--accent-surface); border-color: var(--accent-border); font-weight: 600; }
+.notes-filtered { margin: 0; padding: 10px 8px; list-style: none; min-height: 150px; }
+.notes-filtered button { display: block; width: 100%; padding: 4px 12px; border: 0; border-radius: 5px; background: none; color: var(--text); font: 16px/1.7 var(--serif); text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
+.notes-filtered button:hover, .notes-filtered button:focus-visible { background: var(--accent-surface); }
 .task-subject { color: #beb8ce; background: #292732; border-color: #3a3545; }
 .task-subject[data-tone='1'] { color: #a9c8dc; background: #252d38; border-color: #344457; }
 .task-subject[data-tone='2'] { color: #e0b097; background: #332822; border-color: #48362b; }
@@ -807,6 +817,7 @@ kbd + kbd { margin-inline-start: 2px; }
   .bico-ask input { font-size: 16px; }
 }
 @media (pointer: coarse) {
+  .row-project, .project-chip { min-height: 44px; }
   .bico-hint, .chat-shortcuts { display: none; }
 }
 
