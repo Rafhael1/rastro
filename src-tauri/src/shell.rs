@@ -1,7 +1,8 @@
 use tauri::{
+    image::Image,
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
-    App, AppHandle, Emitter, Manager, State,
+    App, AppHandle, Emitter, Manager, State, Wry,
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
@@ -17,12 +18,23 @@ pub fn show_window(app: &AppHandle, label: &str) {
     }
 }
 
+/// On macOS a template image, which the menu bar tints to match its appearance.
+#[cfg(target_os = "macos")]
+fn with_tray_icon(tray: TrayIconBuilder<Wry>, _: &App) -> tauri::Result<TrayIconBuilder<Wry>> {
+    Ok(tray.icon_templated(Image::from_bytes(include_bytes!("../icons/tray.png"))?))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn with_tray_icon(tray: TrayIconBuilder<Wry>, app: &App) -> tauri::Result<TrayIconBuilder<Wry>> {
+    Ok(tray.icon(app.default_window_icon().expect("tauri.conf.json lists the app icons").clone()))
+}
+
 /// Menu bar icon and the global quick capture shortcut.
 pub fn setup(app: &App) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Abrir Rastro", true, None::<&str>)?;
     let capture = MenuItem::with_id(app, "capture", "Captura rápida", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Sair do Rastro", true, None::<&str>)?;
-    let mut tray = TrayIconBuilder::with_id("rastro")
+    with_tray_icon(TrayIconBuilder::with_id("rastro"), app)?
         .menu(&Menu::with_items(app, &[&open, &capture, &quit])?)
         .tooltip("Rastro")
         .on_menu_event(|app, event| match event.id().as_ref() {
@@ -33,11 +45,8 @@ pub fn setup(app: &App) -> tauri::Result<()> {
                 let _ = app.emit_to("main", "rastro:quit", ());
             }
             _ => {}
-        });
-    if let Some(icon) = app.default_window_icon() {
-        tray = tray.icon(icon.clone());
-    }
-    tray.build(app)?;
+        })
+        .build(app)?;
 
     let registered = app
         .global_shortcut()
