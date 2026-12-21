@@ -38,7 +38,6 @@ const [{ startDiary }, , , { startSync }] = await Promise.all([
   import('./settings'),
 ]);
 
-document.querySelector('#privacy-note span')!.textContent = 'Dados neste navegador. As ações de IA enviam trechos à OpenAI.';
 document.querySelector('#import-file')!.firstChild!.textContent = 'Importar diário (JSON)';
 
 const notesModule = await import('../notes');

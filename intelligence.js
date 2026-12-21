@@ -545,7 +545,7 @@ function renderProposals() {
       + (proposal.error ? '<p class="intel-message" data-state="error">' + escapeHTML(proposal.error) + '</p>' : '')
       + '</div>'
       + '<div class="proposal-actions">'
-      + '<button type="button" class="button button-primary" data-proposal-accept="' + index + '">' + proposalAcceptLabel(proposal) + '</button>'
+      + '<button type="button" class="button button-new" data-proposal-accept="' + index + '">' + proposalAcceptLabel(proposal) + '</button>'
       + '<button type="button" class="button button-secondary" data-proposal-edit="' + index + '">Editar</button>'
       + '<button type="button" class="button button-quiet" data-proposal-dismiss="' + index + '" aria-label="Dispensar sugestão">Dispensar</button>'
       + '</div></article>';

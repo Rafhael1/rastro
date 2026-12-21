@@ -7,7 +7,7 @@ const styles = document.createElement('link');
 styles.rel = 'stylesheet';
 styles.href = '/styles.css';
 document.head.append(styles);
-document.querySelector('#privacy-note span').textContent = 'Dados e IA no dispositivo.';
+document.querySelector('#privacy-note span').textContent = 'A IA roda neste dispositivo.';
 
 let scanTimer;
 const cancelScan = () => clearTimeout(scanTimer);
