@@ -94,8 +94,10 @@
           <div class="day-column">
             <section class="panel journal" aria-labelledby="journal-heading">
               <div class="section-heading"><h2 id="journal-heading">Anotações</h2><button type="button" class="button editor-size" id="expand-notes" aria-controls="notes" aria-expanded="false">Ampliar</button></div>
+              <div class="project-bar" id="project-bar" role="group" aria-label="Filtrar o dia por projeto" hidden></div>
               <div class="editor">
-                <textarea id="notes" aria-label="Anotações do dia" placeholder="O que aconteceu hoje?" spellcheck="true"></textarea>
+                <ul class="notes-filtered" id="notes-filtered" aria-label="Anotações do projeto" hidden></ul>
+                <textarea id="notes" aria-label="Anotações do dia" placeholder="O que aconteceu hoje? Use #projeto para separar trabalho e projetos pessoais." spellcheck="true"></textarea>
                 <ul class="diary-suggest" id="diary-note-suggest" role="listbox" aria-label="Notas para ligar" hidden></ul>
                 <div class="editor-footer"><div class="editor-tools"><button type="button" class="icon-button" id="insert-bullet" aria-label="Inserir item de lista" title="Inserir item de lista"><svg aria-hidden="true"><use href="#list"/></svg>Lista</button><button type="button" class="icon-button" id="insert-time" aria-label="Inserir horário atual" title="Inserir horário atual"><svg aria-hidden="true"><use href="#clock"/></svg>Horário</button></div><div class="editor-meta"><span id="word-count"></span><button class="button button-new" type="button" id="scan-notes" aria-describedby="privacy-note"><svg aria-hidden="true"><use href="#spark"/></svg> <span id="scan-action">Analisar anotações</span></button></div></div>
               </div>
