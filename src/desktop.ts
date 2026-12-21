@@ -251,6 +251,9 @@ export type Subject = {
   name: string;
   aliases: string[];
   status: 'active' | 'archived';
+  /** Ausente nos assuntos. Uma pessoa tem `kind: 'person'` e, opcionalmente, um papel. */
+  kind?: 'person';
+  role?: string;
   createdOn: DateKey;
   updatedOn: DateKey;
   summary?: { text: string; asOf: DateKey; sources: SubjectSource[] };

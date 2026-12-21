@@ -659,7 +659,7 @@ const QUIET_DAYS = 14;
 /** Avisa o Bico quando as anotações do dia se aproximam de uma linha do tempo parada há semanas. */
 async function signalReturn(date, notes, signal) {
   const quietSince = shiftDate(date, -QUIET_DAYS);
-  const idle = (await loadSubjects()).filter((subject) => subject.status === 'active'
+  const idle = (await loadSubjects()).filter((subject) => subject.status === 'active' && subject.kind !== 'person'
     && (subject.timeline.at(-1)?.on ?? subject.updatedOn) < quietSince);
   const [closest] = await nearestSubjects(noteChunks(notes).map((text) => ({ date, text })), idle, { limit: 1, signal });
   if (signal.aborted) return;

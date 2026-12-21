@@ -20,7 +20,7 @@ A memória textual (resumos, entradas, fichas de pessoas) só é gravada depois 
 | --- | --- | --- | --- | --- |
 | 1 | Memória em todas as ações | só leitura | nenhuma | Implementada |
 | 2 | Aprende com o retorno | automática | armazenamento local `rastro.sinais` | Implementada |
-| 3 | Memória de pessoas | confirmada | `Subject.kind: 'subject' \| 'person'` e `role` | Planejada |
+| 3 | Memória de pessoas | confirmada | `Subject.kind?: 'person'` e `role` | Implementada |
 | 4 | Consolidação periódica | confirmada | modo `consolidate` | Planejada |
 
 ### Fase 1: memória em todas as ações
@@ -51,10 +51,13 @@ A memória entra no campo `memory`, que só vai à IA quando há linha do tempo 
 
 ### Fase 3: memória de pessoas
 
-- Reutilizar o contrato `Subject` com `kind: 'person'` e um campo `role` opcional. Assim a sincronização, a mesclagem, a tela de linhas do tempo e `hasOrigin` servem às pessoas sem um armazenamento paralelo.
-- O modo `remember` passa a propor entradas para as pessoas citadas nos trechos do dia, como papel, compromissos e preferências de trabalho, sempre com confirmação.
-- **Pessoas e decisões** (`people.js`) mostra o resumo e a linha do tempo da pessoa. `relevantMemory` passa a incluir as fichas de pessoas.
-- Atualizar `subjects.rs`, os tipos em `src/desktop.ts`, a mesclagem em `src/subjects-sync.ts` e os testes.
+Uma pessoa é um `Subject` com `kind: 'person'` e, opcionalmente, `role` (o papel de trabalho, até 120 caracteres). Sem `kind`, o registro é um assunto, como todos os anteriores. Como os assuntos ficam em JSON na coluna `subjects.data`, não há migração SQLite. `subjects.rs` aceita `role` só em pessoas. A mesclagem em três vias trata `kind` e `role` como os outros campos. A sincronização, `hasOrigin` e a tela de linhas do tempo servem às pessoas sem um armazenamento paralelo.
+
+- **Fechamento:** o modo `remember` recebe, além dos candidatos mais próximos, até seis pessoas citadas pelo nome ou por outro nome nos trechos do dia. Cada proposta tem `kind` e `role`. Uma pessoa recebe só fatos de trabalho (papel, responsabilidade, compromisso, entrega, decisão ou forma de trabalhar combinada). A instrução proíbe vida pessoal, saúde, opiniões e julgamentos. A proposta aparece como **Pessoa** ou **Nova pessoa**, com o campo **Papel** editável quando a IA propõe um papel novo ou quando a pessoa é nova. Um nome novo só vira entrada de um registro existente do mesmo tipo.
+- **Pessoas e decisões:** a lista une as pessoas das tarefas às fichas, comparando nome e outros nomes sem acentos nem caixa. A ficha mostra o papel, o resumo, as três entradas recentes com origem e **Ver linha do tempo**. As tarefas de uma pessoa incluem as que usam outro nome da ficha.
+- **Linhas do tempo:** as pessoas ativas ficam no grupo **Pessoas** do seletor, com o papel acima do resumo e o campo **Papel** em **Organizar**. Renomear, outros nomes, juntar, mover entradas e arquivar funcionam como nos assuntos.
+- **Memória nas ações:** `relevantMemory` envia, além dos registros mais próximos, até três pessoas citadas pelo nome nos textos da ação, com `kind` e `role`. O aviso "Esse assunto voltou" ignora pessoas.
+- **Compatibilidade:** uma versão anterior do desktop lê as pessoas como assuntos e, ao salvar, descarta `kind` e `role`. Pela sincronização, o campo removido prevalece. Atualize todos os dispositivos antes de confirmar pessoas.
 
 ### Fase 4: consolidação periódica
 

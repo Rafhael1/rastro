@@ -1,5 +1,6 @@
 //! Memória de assuntos: cada assunto tem nome, apelidos, um resumo e uma linha do tempo
-//! com fontes no diário. A sincronização envia o acervo inteiro em um cofre próprio.
+//! com fontes no diário. Uma pessoa é um assunto com `kind: "person"` e um papel opcional.
+//! A sincronização envia o acervo inteiro em um cofre próprio.
 
 use std::collections::HashSet;
 
@@ -17,6 +18,10 @@ pub struct Subject {
     name: String,
     aliases: Vec<String>,
     status: SubjectStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    kind: Option<SubjectKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    role: Option<String>,
     created_on: NaiveDate,
     updated_on: NaiveDate,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -29,6 +34,13 @@ pub struct Subject {
 enum SubjectStatus {
     Active,
     Archived,
+}
+
+/// Sem `kind`, o registro é um assunto, como todos os registros anteriores às pessoas.
+#[derive(Deserialize, Serialize, Debug, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum SubjectKind {
+    Person,
 }
 
 #[derive(Deserialize, Serialize, Debug, PartialEq)]
@@ -81,6 +93,9 @@ impl Subject {
             && self.aliases.len() <= 20
             && self.aliases.iter().all(|alias| valid_text(alias, 120))
             && self.updated_on >= self.created_on
+            && self.role.as_deref().is_none_or(|role| {
+                self.kind == Some(SubjectKind::Person) && valid_text(role, 120)
+            })
             && self.summary.as_ref().is_none_or(|summary| {
                 valid_text(&summary.text, 2000) && valid_sources(&summary.sources)
             })
@@ -215,5 +230,26 @@ mod tests {
             database.load_subjects().unwrap(),
             vec![subject('a', json!([]))]
         );
+    }
+
+    #[test]
+    fn keeps_people_and_accepts_a_role_only_for_them() {
+        let database = Database::open(Path::new(":memory:")).unwrap();
+        let mut person = subject('a', json!([entry('e')]));
+        person.kind = Some(SubjectKind::Person);
+        person.role = Some("PM do Projeto X".into());
+        database.save_subjects(vec![person]).unwrap();
+        let [saved] = <[Subject; 1]>::try_from(database.load_subjects().unwrap()).unwrap();
+        assert_eq!(saved.kind, Some(SubjectKind::Person));
+        assert_eq!(saved.role.as_deref(), Some("PM do Projeto X"));
+
+        let mut topic = subject('b', json!([]));
+        topic.role = Some("PM".into());
+        assert!(database.save_subjects(vec![topic]).is_err());
+        let mut blank = subject('c', json!([]));
+        blank.kind = Some(SubjectKind::Person);
+        blank.role = Some(" ".into());
+        assert!(database.save_subjects(vec![blank]).is_err());
+        assert_eq!(database.load_subjects().unwrap().len(), 1);
     }
 }

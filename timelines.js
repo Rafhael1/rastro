@@ -1,6 +1,6 @@
 /*
- * Tela **Linhas do tempo**: a memória de assuntos confirmada no fechamento. Cada entrada abre o dia
- * de origem; uma entrada cujos trechos sumiram do diário aparece como "origem removida".
+ * Tela **Linhas do tempo**: a memória de assuntos e pessoas confirmada no fechamento. Cada entrada abre
+ * o dia de origem; uma entrada cujos trechos sumiram do diário aparece como "origem removida".
  */
 import { $, days, escapeHTML, icon, navigate, setNavigation, shortDate, showWorkspace, today } from './app.js';
 import { hasOrigin, joinSubjects } from './subjects.js';
@@ -23,7 +23,11 @@ function render() {
   const option = (subject) => `<option value="${subject.id}" ${subject.id === selectedId ? 'selected' : ''}>${escapeHTML(subject.name)} · ${shortDate(lastActivity(subject))}</option>`;
   const active = ordered.filter(({ status }) => status === 'active');
   const archived = ordered.filter(({ status }) => status === 'archived');
-  $('timeline-filter').innerHTML = active.map(option).join('') + (archived.length ? `<optgroup label="Arquivadas">${archived.map(option).join('')}</optgroup>` : '');
+  const people = active.filter(({ kind }) => kind === 'person');
+  const topics = active.filter(({ kind }) => kind !== 'person');
+  const group = (label, items) => (items.length ? `<optgroup label="${label}">${items.map(option).join('')}</optgroup>` : '');
+  $('timeline-filter').innerHTML = (people.length ? group('Assuntos', topics) + group('Pessoas', people) : topics.map(option).join(''))
+    + (archived.length ? `<optgroup label="Arquivadas">${archived.map(option).join('')}</optgroup>` : '');
   $('timeline-count').textContent = subjects.length
     ? `${active.length} ${active.length === 1 ? 'ativa' : 'ativas'}${archived.length ? ` · ${archived.length} ${archived.length === 1 ? 'arquivada' : 'arquivadas'}` : ''}`
     : '';
@@ -36,9 +40,10 @@ function render() {
     return;
   }
   const others = ordered.filter(({ id }) => id !== subject.id);
-  $('timeline-summary').innerHTML = subject.summary
-    ? `<p class="timeline-summary">${escapeHTML(subject.summary.text)} <small>Resumo de ${shortDate(subject.summary.asOf)}</small></p>`
-    : '';
+  $('timeline-summary').innerHTML = (subject.role ? `<p class="timeline-summary"><strong>${escapeHTML(subject.role)}</strong></p>` : '')
+    + (subject.summary
+      ? `<p class="timeline-summary">${escapeHTML(subject.summary.text)} <small>Resumo de ${shortDate(subject.summary.asOf)}</small></p>`
+      : '');
   $('timeline-entries').innerHTML = [...subject.timeline].reverse().map((entry) => {
     const origin = hasOrigin(entry, days);
     return `<li class="decision-due" data-entry="${entry.id}">
@@ -55,6 +60,8 @@ function render() {
   }).join('') || '<li class="empty-tasks">Sem entradas.</li>';
   $('timeline-name').value = subject.name;
   $('timeline-aliases').value = subject.aliases.join(', ');
+  $('timeline-role-field').hidden = subject.kind !== 'person';
+  $('timeline-role').value = subject.role ?? '';
   $('timeline-join').innerHTML = `<option value="">Juntar com…</option>${others.map((other) => `<option value="${other.id}">${escapeHTML(other.name)}</option>`).join('')}`;
   $('timeline-join').disabled = !others.length;
   $('timeline-archive').textContent = subject.status === 'active' ? 'Arquivar' : 'Reativar';
@@ -101,7 +108,9 @@ $('timeline-form').addEventListener('submit', (event) => {
     setStatus('Já existe uma linha do tempo com esse nome. Use Juntar com…', 'error');
     return;
   }
-  void commit(replace({ ...subject, name, aliases, updatedOn: today > subject.updatedOn ? today : subject.updatedOn }), 'Linha do tempo salva.');
+  const { role: _, ...rest } = subject;
+  const role = subject.kind === 'person' ? $('timeline-role').value.trim() : '';
+  void commit(replace({ ...rest, name, aliases, ...(role ? { role } : {}), updatedOn: today > subject.updatedOn ? today : subject.updatedOn }), 'Linha do tempo salva.');
 });
 $('timeline-archive').addEventListener('click', () => {
   const subject = selected();
