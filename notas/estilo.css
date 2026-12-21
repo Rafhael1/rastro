@@ -101,7 +101,8 @@ kbd { color: var(--muted); font: inherit; font-size: 12px; }
 .legend input { accent-color: var(--course); height: 15px; width: 15px; }
 .legend svg { height: 15px; width: 24px; }
 .legend label:has(:not(:checked)) svg { opacity: .45; }
-.l-tissue { fill: color-mix(in srgb, var(--map-tissue) 18%, transparent); stroke: var(--map-tissue); stroke-opacity: .6; stroke-width: 1; }
+.l-glow-core { stop-color: var(--map-tissue); stop-opacity: .85; }
+.l-glow-edge { stop-color: var(--map-tissue); stop-opacity: 0; }
 .l-node { fill: var(--map-soma); stroke: color-mix(in srgb, var(--stream) 45%, transparent); stroke-width: 3; }
 .l-link { stroke: var(--stream); stroke-opacity: .8; }
 .l-similar { stroke: var(--stream); stroke-dasharray: .1 5; stroke-linecap: round; stroke-width: 2; }
