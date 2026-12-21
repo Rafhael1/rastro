@@ -114,7 +114,8 @@ const proposalKey = (proposal) => signalKey('remember', proposal.subject?.id ?? 
 function learn(chosen) {
   proposals.forEach((proposal, index) => {
     const suggested = proposalName(proposal) + ': ' + proposal.entry + (proposal.role ? ' · Papel: ' + proposal.role : '');
-    const signal = { on: today, mode: 'remember', key: proposalKey(proposal), suggested };
+    const sources = proposal.excerpts.map(({ date, text }) => ({ date, quote: text }));
+    const signal = { on: today, mode: 'remember', key: proposalKey(proposal), suggested, sources };
     if (!chosen.includes(index)) {
       recordSignal({ ...signal, action: 'dismissed' });
       return;

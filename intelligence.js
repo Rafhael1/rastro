@@ -1052,7 +1052,10 @@ $('ai-scan-result').addEventListener('click', (event) => {
   const dismiss = event.target.closest('[data-proposal-dismiss]');
   if (dismiss) {
     const [plan] = proposals.splice(Number(dismiss.dataset.proposalDismiss), 1);
-    recordSignal({ on: today, mode: 'resolve', action: 'dismissed', key: plan.key, suggested: describeProposal(plan) + ' · Trecho: ' + plan.evidence.text });
+    recordSignal({
+      on: today, mode: 'resolve', action: 'dismissed', key: plan.key, suggested: describeProposal(plan) + ' · Trecho: ' + plan.evidence.text,
+      sources: [{ date: plan.evidence.date, quote: plan.evidence.text }],
+    });
     renderProposals();
     ($('ai-scan-result').querySelector('[data-proposal-accept]') ?? $('scan-notes')).focus();
   }

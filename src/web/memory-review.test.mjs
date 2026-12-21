@@ -41,6 +41,17 @@ test('the request sends active records with origin and needs three blocked tasks
   assert.equal(reviewRequest([], days, { today: '2026-12-21', blockersSince: '2026-10-26' }).empty, true);
 });
 
+test('moved copies and blockers already handled are not sent', () => {
+  const since = { today: '2026-12-21', blockersSince: '2026-10-26' };
+  const moved = (char, date) => ({ ...blocked(char, date), title: 'Tarefa 1', status: 'moved' });
+  const one = { '2026-12-10': { notes: '', tasks: [moved('5', '2026-12-10')] }, '2026-12-11': { notes: '', tasks: [moved('6', '2026-12-10')] },
+    '2026-12-12': { notes: '', tasks: [{ ...blocked('1', '2026-12-10') }] } };
+  assert.equal(reviewRequest([], one, since).empty, true);
+  const three = { '2026-12-12': { notes: '', tasks: [blocked('1', '2026-12-12'), blocked('2', '2026-12-12'), blocked('3', '2026-12-12')] } };
+  assert.equal(reviewRequest([], three, since).context.tasks.length, 3);
+  assert.equal(reviewRequest([], three, { ...since, handled: new Set(['tarefa 1']) }).empty, true);
+});
+
 test('the answer is checked against what was sent', () => {
   const ana = subject('a', { kind: 'person' });
   const tasks = ['1', '2', '3', '4'].map((char) => ({ date: '2026-12-10', task: blocked(char, '2026-12-10') }));

@@ -4,9 +4,9 @@
  */
 import { $, days, escapeHTML, icon, navigate, newTask, setNavigation, shiftDate, shortDate, showToast, showWorkspace, today, updateDiary } from './app.js';
 import { hasTask } from './briefing.js';
-import { dismissedKeys, recordSignal, withFeedback } from './feedback.js';
+import { dismissedKeys, handledTasks, recordSignal, withFeedback } from './feedback.js';
 import { BLOCKER_DAYS, REVIEW_DAYS, STALE_DAYS, lastActivity as activitySince, proposalKey, reviewDue, reviewFrom, reviewRequest, staleSubjects } from './memory-review.js';
-import { hasOrigin, joinSubjects } from './subjects.js';
+import { fold, hasOrigin, joinSubjects } from './subjects.js';
 import { loadSubjects, runIntelligence, saveSubjects } from './src/desktop';
 
 /** Data da última revisão da memória neste dispositivo. */
@@ -207,7 +207,7 @@ async function runReview() {
     // Os assuntos parados são encontrados aqui mesmo, e nada sobre eles vai à IA.
     const stale = staleSubjects(subjects, shiftDate(today, -STALE_DAYS));
     const { sent, context, empty } = reviewRequest(subjects.filter((subject) => !stale.includes(subject)), days,
-      { today, blockersSince: shiftDate(today, -BLOCKER_DAYS) });
+      { today, blockersSince: shiftDate(today, -BLOCKER_DAYS), handled: handledTasks() });
     const { proposals, discarded } = empty ? { proposals: [], discarded: 0 }
       : reviewFrom(await runIntelligence('consolidate', { ...context, ...withFeedback('consolidate') }), sent);
     const dismissed = dismissedKeys('consolidate');
@@ -244,6 +244,8 @@ function createRootCause(proposal) {
   task.source = { date: today, text: `Causa recorrente: ${proposal.cause} · Tarefas: ${tasks.map(({ title }) => title).join('; ')}`.slice(0, 1000) };
   (days[today] ??= { notes: '', tasks: [] }).tasks.push(task);
   updateDiary();
+  // As tarefas da causa ficam marcadas como tratadas: a próxima revisão não as propõe de novo.
+  recordSignal({ on: today, mode: 'consolidate', action: 'accepted', key: proposalKey(proposal), suggested: describe(proposal), tasks: tasks.map(({ title }) => fold(title)) });
   showToast('Tarefa criada para hoje');
   return '';
 }

@@ -3,10 +3,14 @@
  * dispensou ou corrigiu. Os sinais são gravados sem confirmação por serem de baixo risco: não entram no
  * diário, não sincronizam e podem ser apagados em Configurações → Aprendizado da IA.
  *
- * Signal { on, mode: 'resolve' | 'remember', action: 'dismissed' | 'edited', key, suggested, final? }
- * `key` identifica a sugestão para não exibi-la de novo depois de dispensada.
+ * Signal { on, mode: 'resolve' | 'remember' | 'consolidate', action: 'dismissed' | 'edited' | 'accepted', key, suggested,
+ *   final?, sources?: [{ date, quote }], tasks? }
+ * `key` identifica a sugestão para não exibi-la de novo depois de dispensada. `sources` são os trechos do diário
+ * citados no sinal: quando um deles some do diário, o sinal deixa de ir à IA. `accepted` só marca as tarefas
+ * (`tasks`, títulos normalizados) de um bloqueio recorrente já tratado, e não vai à IA.
  */
-import { $ } from './app.js';
+import { $, days } from './app.js';
+import { excerptsOf } from './semantic.js';
 import { fold } from './subjects.js';
 
 const STORAGE = 'rastro.sinais';
@@ -40,9 +44,17 @@ export function dismissedKeys(mode) {
   return new Set(read().filter((signal) => signal.mode === mode && signal.action === 'dismissed').map(({ key }) => key));
 }
 
-/** Retorno recente de um modo, no formato enviado à IA. Vazio quando não há sinais. */
+/** Se o trecho ainda está no diário daquela data. */
+const present = ({ date, quote }) => Boolean(days[date]) && excerptsOf({ [date]: days[date] }).some(({ text }) => fold(text).includes(fold(quote)));
+
+/** Títulos normalizados das tarefas de bloqueios recorrentes já tratados na revisão da memória. */
+export function handledTasks() {
+  return new Set(read().filter(({ mode, action }) => mode === 'consolidate' && action === 'accepted').flatMap(({ tasks }) => tasks ?? []));
+}
+
+/** Retorno recente de um modo, no formato enviado à IA. Sinais com trechos apagados do diário não vão. Vazio quando não há sinais. */
 export function withFeedback(mode) {
-  const feedback = read().filter((signal) => signal.mode === mode).slice(-SENT)
+  const feedback = read().filter((signal) => signal.mode === mode && signal.action !== 'accepted' && (signal.sources ?? []).every(present)).slice(-SENT)
     .map(({ action, suggested, final }) => (final ? { action, suggested, final } : { action, suggested }));
   return feedback.length ? { feedback } : {};
 }
@@ -55,8 +67,8 @@ const clear = $('clear-feedback');
 function renderSummary() {
   const signals = read();
   const dismissed = signals.filter(({ action }) => action === 'dismissed').length;
-  const edited = signals.length - dismissed;
-  summary.textContent = !signals.length ? 'Nenhuma sugestão dispensada ou corrigida ainda.'
+  const edited = signals.filter(({ action }) => action === 'edited').length;
+  summary.textContent = !dismissed && !edited ? 'Nenhuma sugestão dispensada ou corrigida ainda.'
     : `${dismissed} ${dismissed === 1 ? 'sugestão dispensada' : 'sugestões dispensadas'} e ${edited} ${edited === 1 ? 'corrigida' : 'corrigidas'}.`;
   clear.hidden = !signals.length;
   clear.textContent = 'Limpar aprendizado';

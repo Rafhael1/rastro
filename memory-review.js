@@ -36,9 +36,13 @@ export function reviewDue(subjects, lastReview, since) {
   return reference <= since;
 }
 
-/** Tarefas bloqueadas desde `since` ou aguardando em dias desde `since`, das mais recentes para as mais antigas. */
-function blockerTasks(days, since) {
+/**
+ * Tarefas bloqueadas desde `since` ou aguardando em dias desde `since`, das mais recentes para as mais antigas.
+ * Ficam de fora as cópias deixadas ao levar a tarefa para outro dia e as de bloqueios já tratados (`handled`).
+ */
+function blockerTasks(days, since, handled) {
   return Object.entries(days).flatMap(([date, day]) => day.tasks
+    .filter((task) => task.status !== 'moved' && !handled.has(fold(task.title)))
     .filter((task) => (task.blockedOn ?? '') >= since || (task.status === 'waiting' && date >= since))
     .map((task) => ({ date, task })))
     .sort((a, b) => (b.task.blockedOn ?? b.date).localeCompare(a.task.blockedOn ?? a.date))
@@ -49,10 +53,10 @@ function blockerTasks(days, since) {
  * Monta o pedido do modo `consolidate`. Devolve `sent` (os itens por id, para validar a resposta)
  * e `context`. Sem registros e com menos de três tarefas, não há o que revisar com a IA.
  */
-export function reviewRequest(subjects, days, { today, blockersSince }) {
+export function reviewRequest(subjects, days, { today, blockersSince, handled = new Set() }) {
   let active = subjects.filter(({ status }) => status === 'active')
     .sort((a, b) => lastActivity(b).localeCompare(lastActivity(a))).slice(0, SUBJECTS);
-  const found = blockerTasks(days, blockersSince);
+  const found = blockerTasks(days, blockersSince, handled);
   const tasks = found.length >= 3 ? found : [];
   for (;;) {
     const entries = [];
