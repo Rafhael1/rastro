@@ -21,7 +21,7 @@ A memória textual (resumos, entradas, fichas de pessoas) só é gravada depois 
 | 1 | Memória em todas as ações | só leitura | nenhuma | Implementada |
 | 2 | Aprende com o retorno | automática | armazenamento local `rastro.sinais` | Implementada |
 | 3 | Memória de pessoas | confirmada | `Subject.kind?: 'person'` e `role` | Implementada |
-| 4 | Consolidação periódica | confirmada | modo `consolidate` | Planejada |
+| 4 | Consolidação periódica | confirmada | modo `consolidate` | Implementada |
 
 ### Fase 1: memória em todas as ações
 
@@ -61,9 +61,14 @@ Uma pessoa é um `Subject` com `kind: 'person'` e, opcionalmente, `role` (o pape
 
 ### Fase 4: consolidação periódica
 
-- Botão **Revisar memória** em **Buscar → Linhas do tempo**, por interação explícita.
-- O novo modo `consolidate` recebe as linhas do tempo ativas e o `history` das tarefas das últimas semanas. Ele propõe resumos atualizados, junção de assuntos duplicados (com `joinSubjects`), arquivamento de assuntos sem entradas há mais de 30 dias e bloqueios recorrentes (mesmo motivo ou pessoa três vezes ou mais).
-- Cada proposta é confirmada individualmente, com os trechos de origem visíveis.
+A lógica fica em [`memory-review.js`](../memory-review.js), sem dependência da interface e com testes em `src/web/memory-review.test.mjs`. A tela fica em `timelines.js`.
+
+- **Início:** o painel **Revisão da memória**, no topo de **Buscar → Linhas do tempo**, tem o botão **Revisar memória**. Quando a última revisão deste dispositivo (`rastro.memoria.revisao` no `localStorage`) tem sete dias ou mais, o Bico mostra **Revisar a memória**. Sem revisão anterior, o aviso vale a partir de uma semana depois do registro ativo mais antigo. O aviso só abre o painel: nada vai à IA até o clique.
+- **Assuntos parados (regra local):** assuntos ativos sem entradas há mais de 30 dias aparecem com **Arquivar**. Pessoas não entram nessa regra, e nada sobre os assuntos parados é enviado à IA.
+- **Modo `consolidate`:** recebe até 24 registros ativos, dos mais recentes, com o resumo atual, `newSinceSummary` e as quatro últimas entradas com origem (até 200 caracteres). Também recebe até 40 tarefas bloqueadas desde 56 dias atrás ou aguardando em dias desse período, só quando são três ou mais. O contexto é cortado em 45.000 caracteres, removendo os registros mais antigos.
+- **Propostas:** resumos novos citando entradas do próprio registro (as fontes do resumo são as das entradas citadas), junção de pares do mesmo tipo (com `joinSubjects`) e causas de bloqueio presentes em três tarefas ou mais. Respostas que citam ids não enviados, misturam tipos ou repetem um registro ou tarefa são descartadas.
+- **Confirmação:** cada proposta tem seu botão. Antes de aplicar, o Rastro confere se o registro, as fontes ou as tarefas ainda existem. A causa recorrente cria uma tarefa para hoje; a origem (`source`) cita a causa e os títulos das tarefas bloqueadas, e a pessoa e o projeto são copiados quando todas as tarefas os compartilham.
+- **Aprendizado:** **Dispensar** grava um sinal no modo `consolidate` (fase 2). Propostas com a mesma chave não voltam, e as dispensas recentes vão à IA em `feedback`. Resumos usam o texto na chave, então um texto novo pode aparecer.
 
 ## Verificação por fase
 

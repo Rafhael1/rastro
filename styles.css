@@ -392,6 +392,9 @@ h2 { margin: 0; font-family: var(--serif); font-size: 20px; font-weight: 560; le
 .person-card-entries li + li { margin-top: 4px; }
 .person-card-entries time { color: var(--dim); margin-right: 4px; }
 .decision-list { margin: 14px 0 0; padding: 0; list-style: none; }
+.memory-review { margin-bottom: 16px; }
+.memory-review .section-heading .button { white-space: nowrap; }
+.memory-review .intel-message:empty, .memory-review .decision-list:empty { display: none; }
 .decision-due { padding: 11px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); }
 .decision-due small { display: block; color: var(--muted); font-size: 11px; }
 .decision-due strong { display: block; margin-top: 3px; font-size: 13px; overflow-wrap: anywhere; }

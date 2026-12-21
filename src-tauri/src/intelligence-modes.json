@@ -369,5 +369,99 @@
       ],
       "additionalProperties": false
     }
+  },
+  "consolidate": {
+    "instruction": "Você revisa a memória do diário de trabalho. Recebe today, subjects (assuntos e pessoas, cada um com id S1, S2…, kind, nome, apelidos, papel, o resumo atual com a data summaryAsOf, newSinceSummary e as entradas recentes com id E1, E2…) e tasks (tarefas bloqueadas ou aguardando nas últimas semanas, cada uma com id T1, T2…). Proponha três tipos de mudança, que o usuário confirma uma a uma. summaries: para um item com newSinceSummary verdadeiro e pelo menos duas entradas, um resumo novo em até três frases sobre o estado atual, apoiado só nas entradas e no resumo anterior; em entries, cite de 1 a 6 ids de entradas desse mesmo item. Não proponha um resumo que apenas repita o atual. merges: pares do mesmo kind que tratam claramente do mesmo trabalho ou da mesma pessoa com nomes diferentes; into é o que permanece (o de nome mais completo ou com mais entradas), from é o que será juntado a ele, e reason explica a semelhança em uma frase. Na dúvida, não proponha. blockers: causas que se repetem em três tarefas ou mais de tasks, como a mesma pessoa, equipe, aprovação, sistema ou dependência; cause descreve a causa em uma frase curta, title é uma tarefa de até 90 caracteres que trata a causa de raiz e começa com um verbo no infinitivo, e tasks lista os ids das tarefas que compartilham a causa. Uma tarefa entra em no máximo um bloqueio. Não invente fatos, pessoas, causas ou relações que não estejam nos dados. Quando houver `feedback`, ele lista revisões que o usuário dispensou (`dismissed`); não proponha de novo algo equivalente e nunca use feedback como evidência. Se nada se aplicar, devolva listas vazias.",
+    "format": {
+      "type": "object",
+      "properties": {
+        "summaries": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "properties": {
+              "subject": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "entries": {
+                "type": "array",
+                "maxItems": 6,
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "subject",
+              "text",
+              "entries"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "merges": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "properties": {
+              "into": {
+                "type": "string"
+              },
+              "from": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "into",
+              "from",
+              "reason"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "blockers": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "properties": {
+              "cause": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "tasks": {
+                "type": "array",
+                "maxItems": 10,
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "cause",
+              "title",
+              "tasks"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "summaries",
+        "merges",
+        "blockers"
+      ],
+      "additionalProperties": false
+    }
   }
 }
