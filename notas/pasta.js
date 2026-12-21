@@ -21,3 +21,4 @@ function open(vault) {
 export const load = async () => open(await call('load_vault'));
 export const choose = async () => open(await call('choose_vault'));
 export const apply = (operation, root = location) => call('change_vault', { location: root, operation });
+export const readImage = async (path) => new Blob([await call('read_vault_image', { location, path })]);

@@ -10,6 +10,8 @@ const under = (path, base) => path === base || path.startsWith(base + '/');
 export function openVault(storage, { onStatus, onFailure, onConflict }) {
   let notes = [];
   let folders = new Set();
+  /** Caminhos das imagens da pasta. Elas não passam pela fila: são criadas uma vez e nunca regravadas. */
+  let images = [];
   /** Caminho e texto da última versão lida ou gravada de cada nota. */
   let disk = new Map();
   let queue = Promise.resolve();
@@ -66,6 +68,7 @@ export function openVault(storage, { onStatus, onFailure, onConflict }) {
     }
     notes = next;
     folders = new Set(vault.folders);
+    images = vault.images ?? [];
     return before !== JSON.stringify([notes.map(({ path, text }) => [path, text]).sort(), [...folders].sort()]);
   }
 
@@ -124,6 +127,8 @@ export function openVault(storage, { onStatus, onFailure, onConflict }) {
     get notes() { return notes; },
     set notes(value) { notes = value; },
     get folders() { return folders; },
+    get images() { return images; },
+    addImage(path) { images = [...images, path].sort(); },
     set folders(value) { folders = value; },
     persist,
     /** Espera a fila e devolve o erro que ainda impede de salvar. */

@@ -666,17 +666,20 @@ function renderNote() {
       <h1 class="title">${escapeHTML(heading)}</h1>
       <div class="prose">${renderMarkdown(note.dayNotes, index.resolve) || '<p class="empty">Sem anotações neste dia.</p>'}</div>
       <div id="connections">${connections(note)}</div></article>`;
+    showImages('');
     return;
   }
   const folder = folderOf(note.path);
   panel.innerHTML = `<article class="note">
     <div class="note-top"><span class="where">${escapeHTML(folder.replaceAll('/', ' / ') || 'Raiz do acervo')}</span>
+      ${writing ? '<button type="button" class="plain" data-insert-image>Inserir imagem</button>' : ''}
       <div class="segmented" role="group" aria-label="Modo da nota"><button type="button" data-mode="read" aria-pressed="${!writing}">Ler</button><button type="button" data-mode="write" aria-pressed="${writing}" title="Alternar com ${shortcut('E')}">Escrever</button></div></div>
     <h1 class="sr-title"><textarea class="title" rows="1" aria-label="Nome da nota" spellcheck="false">${escapeHTML(nameOf(note.path))}</textarea></h1>
     ${writing ? '<div class="source"><pre aria-hidden="true"></pre><textarea aria-label="Texto da nota em Markdown" spellcheck="true"></textarea></div>'
     : `<div class="prose">${renderMarkdown(note.text, index.resolve) || '<p class="empty">Esta nota está vazia. Mude para Escrever para começar.</p>'}</div>`}
     <div id="connections">${connections(note)}</div></article>`;
   if (writing) startEditor(note);
+  else showImages(folderOf(note.path));
   const title = panel.querySelector('textarea.title');
   title?.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') { event.preventDefault(); title.blur(); panel.querySelector('.source textarea')?.focus(); }
@@ -726,6 +729,92 @@ function startEditor(note) {
     insert(field, `\n${match[1]}${match[3] ? Number(match[3]) + 1 + '.' : match[2]}${match[4] ? ' [ ]' : ''} `);
   });
   field.addEventListener('blur', () => setTimeout(() => { $('#suggest').hidden = true; }, 150));
+  for (const type of ['paste', 'drop']) {
+    field.addEventListener(type, (event) => {
+      const files = [...(event.clipboardData ?? event.dataTransfer)?.files ?? []].filter((file) => file.type.startsWith('image/'));
+      if (!files.length) return;
+      event.preventDefault();
+      if (type === 'drop') field.setSelectionRange(field.value.length, field.value.length);
+      void addImages(note, files);
+    });
+  }
+}
+
+/* Imagens: arquivos ao lado da nota, citados como `![[nome.png]]`. Ficam só neste dispositivo. */
+const IMAGE_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/avif': 'avif', 'image/bmp': 'bmp', 'image/svg+xml': 'svg' };
+const MAX_IMAGE = 10 * 1024 * 1024;
+const imageURLs = new Map();
+
+/** Procura como o Obsidian: ao lado da nota, pelo caminho completo ou pelo nome em qualquer pasta. */
+function findImage(target, folder) {
+  const wanted = fold(target);
+  return vault.images.find((path) => fold(path) === fold(join(folder, target)))
+    ?? vault.images.find((path) => fold(path) === wanted)
+    ?? vault.images.find((path) => fold(path.split('/').at(-1)) === wanted);
+}
+
+function showImages(folder) {
+  for (const img of panel.querySelectorAll('img[data-image]')) {
+    const path = findImage(img.dataset.image, folder);
+    const missing = () => img.replaceWith(Object.assign(document.createElement('span'), {
+      className: 'embed-missing', textContent: `Imagem não encontrada neste dispositivo: ${img.dataset.image}`,
+    }));
+    if (!path) { missing(); continue; }
+    if (!imageURLs.has(path)) {
+      const type = Object.keys(IMAGE_TYPES).find((key) => IMAGE_TYPES[key] === path.split('.').at(-1).toLowerCase().replace('jpeg', 'jpg'));
+      imageURLs.set(path, storage.readImage(path).then((blob) => URL.createObjectURL(new Blob([blob], { type }))));
+    }
+    imageURLs.get(path).then((url) => { img.src = url; }, () => { imageURLs.delete(path); missing(); });
+  }
+}
+
+function imageName(file, folder) {
+  const extension = IMAGE_TYPES[file.type];
+  const now = new Date();
+  const pasted = !file.name || /^image\.\w+$/i.test(file.name);
+  const base = pasted ? `Imagem ${localDate(now)} ${now.toTimeString().slice(0, 8).replaceAll(':', '')}`
+    : cleanName(file.name.replace(/\.[^.]+$/, '')) || 'Imagem';
+  // O nome é único no acervo, para `![[nome]]` não depender da pasta.
+  const taken = new Set(vault.images.map((path) => fold(path.split('/').at(-1))));
+  let name = `${base}.${extension}`;
+  for (let n = 2; taken.has(fold(name)); n += 1) name = `${base} ${n}.${extension}`;
+  return join(folder, name);
+}
+
+async function addImages(note, files) {
+  const accepted = files.filter((file) => IMAGE_TYPES[file.type] && file.size <= MAX_IMAGE);
+  if (accepted.length < files.length) toast('Use imagens PNG, JPG, GIF, WebP, AVIF, BMP ou SVG de até 10 MB.');
+  if (!accepted.length) return;
+  // A pasta da nota precisa existir antes, para a imagem não disputar o lugar com a fila.
+  const failure = await vault.settle();
+  if (failure) { toast(failure.message); return; }
+  showStatus('saving');
+  const embeds = [];
+  try {
+    for (const file of accepted) {
+      const path = imageName(file, folderOf(note.path));
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let data = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) data += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      await storage.apply({ kind: 'image', path, data: btoa(data) });
+      vault.addImage(path);
+      embeds.push(`![[${path.split('/').at(-1)}]]`);
+    }
+  } catch (error) {
+    toast(error.message);
+  } finally {
+    showStatus('saved');
+  }
+  if (!embeds.length) return;
+  const field = panel.querySelector('.source textarea');
+  const text = embeds.join('\n');
+  if (field && openId === note.id) {
+    const before = field.value.slice(0, field.selectionStart);
+    insert(field, `${before && !before.endsWith('\n') ? '\n' : ''}${text}\n`);
+  } else {
+    note.text = `${note.text.replace(/\n*$/, '')}\n\n${text}\n`;
+    void vault.persist();
+  }
 }
 
 /** `execCommand` mantém o desfazer nativo do campo, que `value =` apagaria. */
@@ -817,6 +906,7 @@ panel.addEventListener('click', (event) => {
     void navigator.clipboard.writeText(target.href).then(() => toast('Endereço copiado. Cole no navegador para abrir.'));
     return;
   }
+  if (target.matches('[data-insert-image]')) { $('#image-file').click(); return; }
   if (editDay) openDiaryAt(editDay, taskId);
   else if (open) openNote(open);
   else if (link) linkNotes(openId, link);
@@ -914,6 +1004,12 @@ function accept() {
   else openNote(result.note.id);
 }
 $('#query').addEventListener('input', search);
+$('#image-file').addEventListener('change', (event) => {
+  const note = find(openId);
+  const files = [...event.target.files];
+  event.target.value = '';
+  if (note && !isDay(note)) void addImages(note, files);
+});
 $('#query').addEventListener('keydown', (event) => {
   if (event.key === 'ArrowDown') choose(chosen + 1);
   else if (event.key === 'ArrowUp') choose(chosen - 1);

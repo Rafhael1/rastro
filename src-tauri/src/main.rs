@@ -83,6 +83,7 @@ fn main() {
             vault::load_vault,
             vault::choose_vault,
             vault::change_vault,
+            vault::read_vault_image,
         ])
         .build(tauri::generate_context!())
         .expect("Não foi possível iniciar o Rastro")
