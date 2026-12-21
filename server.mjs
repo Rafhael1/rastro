@@ -26,6 +26,7 @@ const files = new Map([
   ['/feedback.js', ['feedback.js', 'text/javascript']],
   ['/memory-review.js', ['memory-review.js', 'text/javascript']],
   ['/vector-index.js', ['vector-index.js', 'text/javascript']],
+  ['/tags.js', ['tags.js', 'text/javascript']],
   ['/src/main.ts', ['browser-entry.js', 'text/javascript']],
   ['/src/desktop', ['browser-runtime.js', 'text/javascript']],
   ['/styles.css', ['styles.css', 'text/css']],

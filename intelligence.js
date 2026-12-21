@@ -2,7 +2,7 @@ import { hasTask, titleKey } from './briefing.js';
 import { findEvidence, terms, relevance, validResolution } from './diary-search.js';
 import {
   $, currentTask, openClosing, reviewTitle, activeDate, activeDay, appendNote, dateFromKey, dateKey, dateLabel, days, escapeHTML, firstDate, icon,
-  isPending, lastDate, navigate, newId, newTask, scheduleReview, setNavigation, setTaskStatus, shiftDate, shortDate,
+  isPending, lastDate, navigate, newId, newTask, notesProject, scheduleReview, setNavigation, setTaskStatus, shiftDate, shortDate,
   showToast, showWorkspace, statusLabels, today, updateDiary,
 } from './app.js';
 import { mascotSVG } from './mascot-art.js';
@@ -757,6 +757,8 @@ function commitProposal({ update, create, evidence, sourceTask }) {
     const task = newTask(title, '');
     if (person) task.person = person;
     if (evidence) task.source = evidence;
+    const project = evidence && notesProject(evidence.date, evidence.text);
+    if (project) task.project = project;
     if (status === 'blocked') setTaskStatus(task, 'blocked', targetDay, reason);
     else if (status === 'waiting') setTaskStatus(task, 'waiting', targetDay);
     if ((status === 'waiting' || status === 'blocked') && (date > targetDay || create.reminder)) {
