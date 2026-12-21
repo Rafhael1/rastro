@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod app_icon;
 mod diary;
 mod intelligence;
 mod openai_profile;
@@ -69,6 +70,7 @@ fn main() {
             reports::delete_report,
             subjects::load_subjects,
             subjects::save_subjects,
+            app_icon::set_app_icon,
             shell::quit_app,
             sync::get_sync_status,
             sync::enable_sync,

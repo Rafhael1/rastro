@@ -129,3 +129,13 @@ void invoke<boolean>('capture_shortcut_available').then((available) => {
   shortcutStatus.dataset.state = 'error';
   shortcutStatus.textContent = 'O atalho ⌘⇧Espaço está em uso por outro aplicativo. Use Captura rápida no ícone da barra de menus.';
 });
+
+const palettePicker = document.querySelector<HTMLSelectElement>('#color-palette')!;
+const paletteStatus = document.querySelector<HTMLElement>('#palette-status')!;
+function showPaletteIcon() {
+  invoke('set_app_icon', { palette: palettePicker.value }).catch((error) => {
+    paletteStatus.textContent = String(error);
+  });
+}
+showPaletteIcon();
+palettePicker.addEventListener('change', showPaletteIcon);
