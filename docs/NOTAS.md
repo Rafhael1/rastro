@@ -11,7 +11,7 @@ Tudo o que você escreve vira um arquivo `.md`, inclusive os dias do diário. O 
 | No mapa | Significado |
 | --- | --- |
 | Distância entre neurônios | Semelhança do texto e ligações entre as notas |
-| Brilho e dobras do tecido | Quantidade de notas sobre o assunto |
+| Brilho em volta das notas (Concentração de notas) | Onde as notas se acumulam: quanto mais notas e ligações, mais intenso |
 | Nome em versalete | Assunto (região), vindo da primeira `#etiqueta` da nota |
 | Neurônio com dendritos | Nota do acervo; cresce com o número de ligações |
 | Sinapse azul curva | Ligação escrita, `[[nota]]`; sinais percorrem as sinapses e, na nota em foco, saem dela continuamente |

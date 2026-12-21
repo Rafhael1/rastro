@@ -1,5 +1,5 @@
 /** Mapa do acervo em canvas, desenhado como uma rede neural: tecido, neurônios, sinapses e o percurso dos dias. */
-import { hash, isDay, nameOf, relief } from './vetores.js';
+import { hash, isDay, nameOf } from './vetores.js';
 
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 const shortDate = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short' });
@@ -15,7 +15,6 @@ export function createMap(canvas, { onOpen, onLink }) {
   let points = new Map();
   let targets = new Map();
   let shown = [];
-  let terrain = [];
   let until = '9999';
   let selected = null;
   let hovered = null;
@@ -84,7 +83,6 @@ export function createMap(canvas, { onOpen, onLink }) {
 
   function survey() {
     shown = notes.filter((note) => note.created <= until);
-    terrain = relief(shown.map((note) => ({ ...points.get(note.id), weight: isDay(note) ? 0.5 : 0.75 + Math.min(0.5, index.degree(note.id) * 0.06) })));
     draw();
   }
 
@@ -111,22 +109,12 @@ export function createMap(canvas, { onOpen, onLink }) {
     if (!index) return;
 
     if (layers.relief) {
-      // Tecido: cada camada de densidade acende um pouco mais, e as bordas lembram as dobras do córtex.
+      // Tecido: cada nota irradia um brilho suave, e onde há muitas notas os brilhos se somam.
       context.save();
       context.translate(size.width / 2, size.height / 2);
       context.scale(view.scale, view.scale);
       context.translate(-view.x, -view.y);
-      context.fillStyle = colors.tissue;
-      terrain.forEach(({ path }, i) => {
-        context.globalAlpha = i ? 0.07 : 0.05;
-        context.fill(path, 'evenodd');
-      });
-      context.strokeStyle = colors.tissue;
-      terrain.forEach(({ path }, i) => {
-        context.lineWidth = (i ? 1 : 1.6) / view.scale;
-        context.globalAlpha = i ? 0.22 : 0.4;
-        context.stroke(path);
-      });
+      for (const note of shown) halo(points.get(note.id), isDay(note) ? 90 : 125 + Math.min(45, index.degree(note.id) * 8), colors.tissue, 0.28);
       context.restore();
     }
 
