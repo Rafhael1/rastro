@@ -7,7 +7,7 @@ import {
 } from './app.js';
 import { mascotSVG } from './mascot-art.js';
 import { decisionText, noteChunks, taskText } from './semantic.js';
-import { nearestSubjects, relatedHistory, searchSources } from './vector-index.js';
+import { nearestSubjects, relatedHistory, relevantMemory, searchSources } from './vector-index.js';
 import './subjects-closing.js';
 import './timelines.js';
 import { hasOrigin } from './subjects.js';
@@ -188,6 +188,9 @@ function setChatBusy(busy) {
   $('new-chat').disabled = busy;
   $('diary-conversation').setAttribute('aria-busy', String(busy));
 }
+
+/** `memory` só vai à IA quando há linha do tempo próxima: sem ela, o pedido é o mesmo de antes. */
+const withMemory = (memory) => memory.length ? { memory } : {};
 
 function sourcePayload(sources) {
   return sources.map(({ id, eventDate, section, text }) => ({ id, date: eventDate, section, text }));
@@ -434,7 +437,8 @@ async function generateWeekly(mode) {
   renderWeek();
   statusMessage(target, isDraft ? 'Preparando o rascunho…' : 'Analisando os registros da semana…', 'busy');
   try {
-    const result = await runIntelligence(mode, { start, end, audience: $('draft-audience').value, records: sourcePayload(sources) }, controller.signal);
+    const memory = await relevantMemory(sources.map(({ text }) => text), end, controller.signal);
+    const result = await runIntelligence(mode, { start, end, audience: $('draft-audience').value, records: sourcePayload(sources), ...withMemory(memory) }, controller.signal);
     if (controller.signal.aborted) return;
     const items = citedItems(result, sources);
     const output = { id: newId(), start, end, items, sources, audience: $('draft-audience').value };
@@ -576,8 +580,12 @@ export async function scanNotes({ quiet = false } = {}) {
     const updates = candidates.map(({ key, task }) => ({
       id: task.id, key, from: task.status, title: task.title, date, project: task.project, category: task.category, person: task.person, reviewOn: task.reviewOn, reason: task.blockerReason,
     }));
-    const history = await relatedHistory(days, date, candidates.filter(({ task }) => isPending(task)).map(({ task }) => task), notes, controller.signal);
-    const result = await runIntelligence('resolve', { date, calendar: calendarFrom(date), notes, tasks, history }, controller.signal);
+    const pending = candidates.filter(({ task }) => isPending(task)).map(({ task }) => task);
+    const [history, memory] = await Promise.all([
+      relatedHistory(days, date, pending, notes, controller.signal),
+      relevantMemory([...noteChunks(notes), ...pending.map(taskText)], date, controller.signal),
+    ]);
+    const result = await runIntelligence('resolve', { date, calendar: calendarFrom(date), notes, tasks, history, ...withMemory(memory) }, controller.signal);
     if (controller.signal.aborted) return;
     const seen = new Set();
     const proposedTitles = new Set();
@@ -865,9 +873,10 @@ async function submitUnblock(event) {
   $('send-unblock').disabled = true;
   statusMessage(target, 'Buscando um próximo passo…', 'busy');
   try {
+    const memory = await relevantMemory([taskText(task), reply], reference, controller.signal);
     const result = await runIntelligence('unblock', {
       reference, calendar: calendarFrom(reference).slice(1),
-      task: { title: task.title, reason: task.blockerReason, deferrals: task.deferrals ?? 0 }, reply,
+      task: { title: task.title, reason: task.blockerReason, deferrals: task.deferrals ?? 0 }, reply, ...withMemory(memory),
     }, controller.signal);
     if (controller.signal.aborted) return;
     if (hasTask(days, reference, result.nextTask)) {

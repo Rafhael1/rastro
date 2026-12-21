@@ -127,3 +127,18 @@ export function joinSubjects(into, from, today) {
     timeline: [...into.timeline, ...from.timeline].sort((a, b) => a.on.localeCompare(b.on) || a.id.localeCompare(b.id)),
   };
 }
+
+const clip = (text) => text.length > 300 ? text.slice(0, 299) + '…' : text;
+
+/**
+ * Estado conhecido dos assuntos, enviado às ações de IA como contexto (`memory`), nunca como fonte.
+ * Só entram resumo e entradas cujo trecho de origem ainda existe no diário.
+ */
+export function memoryContext(subjects, days) {
+  return subjects.map((subject) => ({
+    name: subject.name,
+    aliases: subject.aliases,
+    summary: subject.summary && hasOrigin(subject.summary, days) ? clip(subject.summary.text) : '',
+    recent: subject.timeline.filter((entry) => hasOrigin(entry, days)).slice(-3).map(({ on, text }) => ({ on, text: clip(text) })),
+  })).filter(({ summary, recent }) => summary || recent.length);
+}
