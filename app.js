@@ -32,6 +32,10 @@ function shortDate(key) {
   return `${String(date.getDate()).padStart(2, '0')} ${monthFormat.format(date).replace('.', '')}`;
 }
 
+function weekdayLabel(key) {
+  return weekdayFormat.format(dateFromKey(key)).replace('.', '');
+}
+
 function dateLabel(key) {
   const label = dayFormat.format(dateFromKey(key));
   return label.charAt(0).toUpperCase() + label.slice(1);
@@ -138,6 +142,12 @@ function dayName(key) {
   return dateLabel(key).split(',')[0];
 }
 
+/** “Hoje · seg, 21 dez”; o ano aparece quando não é o atual. */
+function dayTitle(key) {
+  const date = `${weekdayLabel(key)}, ${shortDate(key)}${key.slice(0, 4) === today.slice(0, 4) ? '' : ` ${key.slice(0, 4)}`}`;
+  return key >= yesterday && key <= tomorrow ? `${dayName(key)} · ${date}` : date.charAt(0).toUpperCase() + date.slice(1);
+}
+
 function escapeHTML(value) {
   return value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 }
@@ -160,19 +170,28 @@ function renderTrail() {
     const tasks = day?.tasks.filter((task) => task.status !== 'moved') ?? [];
     const done = tasks.filter((task) => task.status === 'done').length;
     const hasNotes = Boolean(day?.notes.trim());
-    const summary = [hasNotes && 'com anotações', tasks.length && `${tasks.length} ${tasks.length === 1 ? 'tarefa' : 'tarefas'}`].filter(Boolean).join(', ') || 'sem registros';
+    const summary = [
+      hasNotes && 'Anotações',
+      tasks.length && `${tasks.length} ${tasks.length === 1 ? 'tarefa' : 'tarefas'}`,
+      done && `${done} ${done === 1 ? 'concluída' : 'concluídas'}`,
+    ].filter(Boolean).join(' · ') || 'Sem registros';
     const marks = [
       hasNotes ? '<i data-kind="note"></i>' : '',
       ...tasks.slice(0, 5).map((_, index) => `<i data-kind="${index < done ? 'done' : 'task'}"></i>`),
     ].join('');
     const outside = key < firstDate || key > lastDate;
     return `<li><button type="button" class="trail-day" data-date="${key}" ${outside ? 'disabled' : ''}
-      ${key === activeDate ? 'aria-current="date"' : ''} ${key === today ? 'data-today' : ''} aria-label="${dateLabel(key)}, ${summary}">
-      <span class="trail-weekday">${weekdayFormat.format(dateFromKey(key)).replace('.', '')}</span>
+      ${key === activeDate ? 'aria-current="date"' : ''} ${key === today ? 'data-today' : ''} title="${summary}" aria-label="${dateLabel(key)}, ${summary.toLocaleLowerCase('pt-BR').replaceAll(' ·', ',')}">
+      <span class="trail-weekday">${weekdayLabel(key)}</span>
       <span class="trail-number">${dateFromKey(key).getDate()}</span>
       <span class="trail-marks" aria-hidden="true">${marks}</span>
     </button></li>`;
   }).join('');
+}
+
+/** O texto espelhado no CSS define a altura do campo. */
+function fitNotes() {
+  $('notes-field').dataset.text = $('notes').value;
 }
 
 function renderWordCount() {
@@ -249,17 +268,12 @@ function taskNoteChips(task) {
   return matches.map((item) => `<button type="button" class="source-chip" data-open-note="${escapeHTML(item.name)}">${icon('notebook')} Nota: ${escapeHTML(item.name)}</button>`).join('');
 }
 
-function projectPicker(task, safeTitle, names) {
-  if (task.status === 'moved') return task.project ? `<span class="task-project"><span class="sr-only">Projeto </span>${escapeHTML(task.project)}</span>` : '';
-  const options = names.map((name) => `<option value="${escapeHTML(name)}" ${sameProject(name, task.project) ? 'selected' : ''}>${escapeHTML(name)}</option>`);
-  return `<select class="row-project" data-empty="${!task.project}" aria-label="Projeto de ${safeTitle}">
-    <option value="">${task.project ? 'Sem projeto' : '+ Projeto'}</option>${options.join('')}<option value=" novo">Novo projeto…</option></select>`;
-}
+/** Símbolo do status ao lado do título. O seletor da linha é o único controle e já nomeia o status. */
+const statusIcons = { waiting: 'clock', blocked: 'pause', done: 'check' };
 
 function renderTasks() {
   renderProjectBar();
   const tasks = activeDay().tasks.filter((task) => !dayProject || sameProject(task.project, dayProject));
-  const names = knownProjects();
   const done = tasks.filter((task) => task.status === 'done').length;
   const blocked = tasks.filter((task) => task.status === 'blocked').length;
   const waiting = tasks.filter((task) => task.status === 'waiting').length;
@@ -275,11 +289,11 @@ function renderTasks() {
     const safeTitle = escapeHTML(title);
     return `
       <li class="task-row ${escapeHTML(status)}" data-id="${escapeHTML(id)}">
-        ${status === 'moved' ? `<span class="task-marker" role="img" aria-label="Reprogramada">${icon('return')}</span>` : `<button type="button" class="task-check" data-action="toggle" aria-label="Conclusão de ${safeTitle}" aria-pressed="${status === 'done'}"><span>${status === 'done' ? icon('check') : ''}</span></button>`}
+        ${status === 'moved' ? `<span class="task-marker" role="img" aria-label="Reprogramada">${icon('return')}</span>` : `<span class="task-marker" aria-hidden="true">${statusIcons[status] ? icon(statusIcons[status]) : ''}</span>`}
         <div class="task-copy">
           <span class="task-name">${safeTitle}</span>
           <div class="task-meta">
-            ${projectPicker(task, safeTitle, names)}${taskClassification({ category: task.category })}
+            ${taskClassification({ project: dayProject ? '' : task.project, category: task.category })}
             ${person ? `<span>${status === 'waiting' ? 'Aguardando ' : ''}${escapeHTML(person)}</span>` : ''}
             ${isPending({ status }) && reviewOn ? `<span>${status === 'waiting' ? 'Cobrar' : 'Retomar'} em ${shortDate(reviewOn)}</span>` : ''}
             ${status === 'moved' ? `<span>Reprogramada para ${shortDate(movedTo)}</span>` : ''}
@@ -356,7 +370,7 @@ function renderProjectBar() {
   bar.innerHTML = names.length ? [['', 'Tudo'], ...names.map((name) => [name, `#${tagText(name)}`])].map(([value, label]) =>
     `<button type="button" class="project-chip" data-project="${escapeHTML(value)}" aria-pressed="${sameProject(value, dayProject) && Boolean(value) === Boolean(dayProject)}">${escapeHTML(label)}</button>`).join('') : '';
   const filtered = $('notes-filtered');
-  $('notes').hidden = Boolean(dayProject);
+  $('notes-field').hidden = Boolean(dayProject);
   filtered.hidden = !dayProject;
   filtered.innerHTML = dayProject ? linesOfProject(notes, dayProject).map(({ text, start }) =>
     `<li><button type="button" data-start="${start}">${escapeHTML(text)}</button></li>`).join('')
@@ -439,7 +453,7 @@ function reviewPrompt(entry, others) {
       ${task.status === 'blocked' && task.blockerReason && task.blockerReason !== task.source?.text ? `<p class="review-blocker">${escapeHTML(task.blockerReason)}</p>` : ''}
       <button class="source-link" type="button" data-review-source>${icon('book')} Ver anotação de ${shortDate(task.source?.date ?? key)}</button>
       <div class="prompt-actions">
-        <button class="button button-primary" type="button" data-review="done">${icon('check')} ${task.status === 'waiting' ? 'Recebi e concluí' : 'Concluir'}</button>
+        <button class="button button-new" type="button" data-review="done">${icon('check')} ${task.status === 'waiting' ? 'Recebi e concluí' : 'Concluir'}</button>
         ${task.status === 'waiting' ? '<button class="button button-secondary" type="button" data-review="open">Recebi, agora depende de mim</button>' : ''}
         ${task.status === 'blocked' ? '<button class="button button-secondary" type="button" data-review="open">Desbloquear</button>' : ''}
         ${key < activeDate ? `<button class="button button-secondary" type="button" data-review="carry">${icon('return')} Trazer para este dia</button>` : ''}
@@ -618,6 +632,7 @@ export function renderClosingAction() {
 function renderNotes() {
   const day = activeDay();
   if ($('notes').value !== day.notes) $('notes').value = day.notes;
+  fitNotes();
   noteAttachments.show(day, () => {
     persist();
     renderRecent();
@@ -627,9 +642,7 @@ function renderNotes() {
 }
 
 function renderDay() {
-  $('day-title').textContent = activeDate >= yesterday && activeDate <= tomorrow ? dayName(activeDate) : 'Diário';
-  $('date-label').textContent = dateFromKey(activeDate).toLocaleDateString('pt-BR', { dateStyle: 'full' });
-  $('date-short').textContent = shortDate(activeDate);
+  $('day-title').textContent = dayTitle(activeDate);
   renderNotes();
   $('previous-day').disabled = activeDate === firstDate;
   $('next-day').disabled = activeDate === lastDate;
@@ -899,6 +912,7 @@ $('notes').addEventListener('blur', () => {
 
 $('notes').addEventListener('input', () => {
   activeDay().notes = $('notes').value;
+  fitNotes();
   persist();
   renderWordCount();
   renderRecent();
@@ -1058,21 +1072,6 @@ $('remove-task').addEventListener('click', () => {
   showToast('Tarefa excluída');
 });
 $('task-list').addEventListener('change', (event) => {
-  const picker = event.target.closest('.row-project');
-  if (picker) {
-    const task = activeDay().tasks.find((item) => item.id === picker.closest('[data-id]').dataset.id);
-    if (picker.value === ' novo') {
-      picker.value = task.project ?? '';
-      editTask(task, 'task-project');
-      return;
-    }
-    if (picker.value) task.project = picker.value;
-    else delete task.project;
-    updateDiary();
-    $('task-list').querySelector(`[data-id="${CSS.escape(task.id)}"] .row-project`)?.focus();
-    showToast(task.project ? `Projeto · ${task.project}` : 'Projeto removido');
-    return;
-  }
   const select = event.target.closest('.row-status');
   if (!select) return;
   const task = activeDay().tasks.find((item) => item.id === select.closest('[data-id]').dataset.id);
@@ -1084,29 +1083,24 @@ $('task-list').addEventListener('change', (event) => {
   setTaskStatus(task, select.value, activeDate);
   updateDiary();
   $('task-list').querySelector(`[data-id="${CSS.escape(task.id)}"] .row-status`).focus();
-  showToast(`Status atualizado · ${statusLabels[task.status]}`);
+  const listed = activeDay().tasks.filter(({ status }) => status !== 'moved');
+  if (task.status === 'done' && listed.length > 1 && listed.every(({ status }) => status === 'done')) {
+    showToast('Todas as tarefas do dia concluídas!', 'celebrate');
+  } else {
+    showToast(`Status atualizado · ${statusLabels[task.status]}`);
+  }
 });
 
 $('task-list').addEventListener('click', (event) => {
   const action = event.target.closest('[data-action]');
   if (!action) return;
   const task = activeDay().tasks.find((item) => item.id === action.closest('[data-id]').dataset.id);
-  if (action.dataset.action !== 'toggle') {
-    if (action.dataset.action === 'attachments') {
-      editTask(task, 'task-title');
-      $('task-attachments').querySelector('.attachment-name').focus();
-      return;
-    }
-    editTask(task, action.dataset.action === 'reason' ? 'blocked-reason' : 'task-title');
+  if (action.dataset.action === 'attachments') {
+    editTask(task, 'task-title');
+    $('task-attachments').querySelector('.attachment-name').focus();
     return;
   }
-  setTaskStatus(task, task.status === 'done' ? 'open' : 'done', activeDate);
-  updateDiary();
-  const listed = activeDay().tasks.filter(({ status }) => status !== 'moved');
-  if (task.status === 'done' && listed.length > 1 && listed.every(({ status }) => status === 'done')) {
-    showToast('Todas as tarefas do dia concluídas!', 'celebrate');
-  }
-  $('task-list').querySelector(`[data-id="${CSS.escape(task.id)}"] .task-check`).focus();
+  editTask(task, action.dataset.action === 'reason' ? 'blocked-reason' : 'task-title');
 });
 
 

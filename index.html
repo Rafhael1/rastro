@@ -18,8 +18,8 @@
     <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
     <symbol id="pen" viewBox="0 0 24 24"><path d="m15 5 4 4M4 20l4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20Z"/></symbol>
-    <symbol id="list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></symbol>
     <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="pause" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></symbol>
     <symbol id="spark" viewBox="0 0 24 24"><path d="M12 2c.8 6.2 3.8 9.2 10 10-6.2.8-9.2 3.8-10 10-.8-6.2-3.8-9.2-10-10 6.2-.8 9.2-3.8 10-10Z"/></symbol>
     <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
     <symbol id="return" viewBox="0 0 24 24"><path d="M19 6v6a3 3 0 0 1-3 3H5m5-5-5 5 5 5"/></symbol>
@@ -69,18 +69,14 @@
       <main class="main-content">
         <section id="notes-view" aria-label="Notas" hidden></section>
         <div id="diary-view">
-        <header class="date-header">
-          <div>
-            <h1 id="day-title">Hoje</h1>
-            <p id="date-label"></p>
-          </div>
-        </header>
+        <div class="day-header">
+        <h1 class="day-heading"><button type="button" id="open-calendar" title="Escolher uma data"><span id="day-title">Hoje</span><span class="sr-only">. Escolher uma data</span><svg aria-hidden="true"><use href="#calendar"/></svg></button></h1>
         <nav class="day-trail" aria-label="Navegar entre dias">
           <button type="button" class="icon-button" id="previous-day" aria-label="Dia anterior" title="Dia anterior"><svg aria-hidden="true"><use href="#left"/></svg></button>
           <ol id="day-trail"></ol>
           <button type="button" class="icon-button" id="next-day" aria-label="Dia seguinte" title="Dia seguinte"><svg aria-hidden="true"><use href="#right"/></svg></button>
-          <button type="button" class="date-button" id="open-calendar" aria-label="Escolher uma data" title="Escolher uma data"><svg aria-hidden="true"><use href="#calendar"/></svg><span id="date-short"></span></button>
         </nav>
+        </div>
             <details class="panel assistant-panel" id="review-panel" open hidden>
               <summary class="disclosure" id="assistant-heading">
                 <svg aria-hidden="true"><use href="#return"/></svg>
@@ -92,22 +88,18 @@
             </details>
         <div class="day-grid diary-grid">
           <div class="day-column">
-            <section class="panel journal" aria-labelledby="journal-heading">
-              <div class="section-heading"><h2 id="journal-heading">Anotações</h2><button type="button" class="button editor-size" id="expand-notes" aria-controls="notes" aria-expanded="false">Ampliar</button></div>
+            <section class="panel journal" id="notes-attachments" aria-labelledby="journal-heading">
+              <div class="section-heading"><h2 id="journal-heading">Anotações</h2></div>
               <div class="project-bar" id="project-bar" role="group" aria-label="Filtrar o dia por projeto" hidden></div>
               <div class="editor">
                 <ul class="notes-filtered" id="notes-filtered" aria-label="Anotações do projeto" hidden></ul>
-                <textarea id="notes" aria-label="Anotações do dia" placeholder="O que aconteceu hoje? Use #projeto para separar trabalho e projetos pessoais." spellcheck="true"></textarea>
+                <div class="notes-field" id="notes-field"><textarea id="notes" aria-label="Anotações do dia" placeholder="O que aconteceu hoje? Use #projeto para separar trabalho e projetos pessoais." spellcheck="true"></textarea></div>
                 <ul class="diary-suggest" id="diary-note-suggest" role="listbox" aria-label="Notas para ligar" hidden></ul>
-                <div class="editor-footer"><div class="editor-tools"><button type="button" class="icon-button" id="insert-bullet" aria-label="Inserir item de lista" title="Inserir item de lista"><svg aria-hidden="true"><use href="#list"/></svg>Lista</button><button type="button" class="icon-button" id="insert-time" aria-label="Inserir horário atual" title="Inserir horário atual"><svg aria-hidden="true"><use href="#clock"/></svg>Horário</button></div><div class="editor-meta"><span id="word-count"></span><button class="button button-new" type="button" id="scan-notes" aria-describedby="privacy-note"><svg aria-hidden="true"><use href="#spark"/></svg> <span id="scan-action">Analisar anotações</span></button></div></div>
+                <div class="editor-footer"><div class="editor-tools"><button type="button" class="icon-button" id="insert-bullet" aria-label="Inserir item de lista" title="Inserir item de lista">+ Item</button><button type="button" class="icon-button" id="insert-time" aria-label="Inserir hora agora" title="Inserir a hora atual">+ Hora agora</button><button type="button" class="icon-button attach-files" aria-label="Anexar arquivos às anotações" title="Anexar arquivos às anotações"><svg aria-hidden="true"><use href="#paperclip"/></svg>Anexar arquivos</button><input type="file" multiple hidden><button type="button" class="icon-button" id="expand-notes" aria-controls="notes" aria-expanded="false">Ampliar</button></div><div class="editor-meta"><span id="word-count"></span><button class="button button-new" type="button" id="scan-notes" aria-describedby="privacy-note"><svg aria-hidden="true"><use href="#spark"/></svg> <span id="scan-action">Analisar anotações</span></button></div></div>
               </div>
               <div class="diary-links" id="diary-note-links" aria-label="Notas ligadas a este dia" hidden></div>
-              <div class="journal-actions" id="notes-attachments">
-                <button class="button button-quiet attach-files" type="button" aria-label="Anexar arquivos às anotações"><svg aria-hidden="true"><use href="#paperclip"/></svg> Anexar arquivos</button>
-                <input type="file" multiple hidden>
-                <p class="attachment-status" role="status"></p>
-                <ul class="attachment-list" aria-label="Anexos das anotações" hidden></ul>
-              </div>
+              <p class="attachment-status" role="status"></p>
+              <ul class="attachment-list" aria-label="Anexos das anotações" hidden></ul>
             </section>
             <section class="panel ai-updates" id="ai-updates" aria-labelledby="ai-updates-heading" hidden>
               <div class="section-heading">
@@ -127,8 +119,8 @@
           <aside class="assistant-column" aria-label="Acompanhamento do dia">
             <section class="panel tomorrow-panel" aria-label="Fechamento do dia">
               <button class="button button-primary closing-button" type="button" id="open-closing"><svg aria-hidden="true"><use href="#check"/></svg> <span id="closing-action">Fechar o dia</span></button>
-              <ul class="closing-decisions" id="closing-decisions" hidden></ul>
               <div class="tomorrow-details"><span id="tomorrow-label"></span><button class="icon-button" type="button" id="go-tomorrow" aria-label="Ver o próximo dia" title="Ver o próximo dia"><svg aria-hidden="true"><use href="#arrow"/></svg></button></div>
+              <ul class="closing-decisions" id="closing-decisions" hidden></ul>
             </section>
           </aside>
         </div>
@@ -447,7 +439,7 @@
             <p class="intel-message" id="feedback-status" role="status"></p>
           </section>
         </div>
-        <p class="privacy-note" id="privacy-note"><svg aria-hidden="true"><use href="#shield"/></svg><span>Dados no dispositivo. As ações de IA enviam trechos à OpenAI.</span></p>
+        <p class="privacy-note" id="privacy-note"><svg aria-hidden="true"><use href="#shield"/></svg><span>As ações de IA enviam trechos à OpenAI.</span></p>
       </main>
     </div>
   </div>

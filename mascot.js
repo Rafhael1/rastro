@@ -39,6 +39,7 @@ export function readBico() {
 }
 
 let reading = { signals: [], state: 'rest', title: 'Abrindo o diário…', message: '' };
+const modKey = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 let thinking = 0;
 let moment = null;
 let momentTimer;
@@ -51,15 +52,15 @@ function currentState() {
 function renderTrigger() {
   const state = currentState();
   const count = reading.signals.length;
-  const label = !count && !thinking ? 'Bico' : `Bico: ${thinking ? 'pensando' : reading.title}${count ? `. ${count} ${count === 1 ? 'aviso' : 'avisos'}` : ''}`;
+  const label = !count && !thinking ? 'Perguntar ao diário' : `Bico: ${thinking ? 'pensando' : reading.title}${count ? `. ${count} ${count === 1 ? 'aviso' : 'avisos'}` : ''}`;
   const trigger = $('bico-trigger');
   trigger.setAttribute('aria-label', label);
-  trigger.title = label;
+  trigger.title = `${label} (${modKey}K)`;
   if (state !== shownState) {
     shownState = state;
     $('bico-avatar').innerHTML = mascotSVG({ state, size: 22 });
   }
-  $('bico-title').textContent = thinking ? 'Pensando…' : reading.title;
+  $('bico-title').textContent = thinking ? 'Pensando…' : count ? reading.title : 'Perguntar';
   $('bico-badge').hidden = !count;
   $('bico-badge').textContent = count > 9 ? '9+' : String(count);
 }
@@ -141,7 +142,7 @@ $('bico-ask').addEventListener('submit', (event) => {
   ask(question);
 });
 document.querySelectorAll('#bico-panel kbd[data-mod]').forEach((key) => {
-  if (/Mac|iPhone|iPad/.test(navigator.platform)) key.textContent = '⌘';
+  if (modKey === '⌘') key.textContent = '⌘';
 });
 document.addEventListener('keydown', (event) => {
   if (event.key.toLowerCase() !== 'k' || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;

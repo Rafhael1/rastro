@@ -85,7 +85,7 @@ export function createAttachmentEditor(root, preview) {
   const picker = root.querySelector('[type=file]');
   const attach = root.querySelector('.attach-files');
   const status = root.querySelector('[role=status]');
-  const list = root.querySelector('ul');
+  const list = root.querySelector('.attachment-list');
   let current;
 
   function render() {
