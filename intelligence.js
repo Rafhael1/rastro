@@ -11,6 +11,7 @@ import { nearestSubjects, relatedHistory, relevantMemory, searchSources } from '
 import './subjects-closing.js';
 import './timelines.js';
 import { hasOrigin } from './subjects.js';
+import { dismissedKeys, recordSignal, signalKey, withFeedback } from './feedback.js';
 import { deleteReport, loadReports, loadSubjects, runIntelligence as invokeIntelligence, saveReport } from './src/desktop';
 
 /** Executa um modo de IA e avisa o Bico enquanto ele "pensa". */
@@ -585,7 +586,8 @@ export async function scanNotes({ quiet = false } = {}) {
       relatedHistory(days, date, pending, notes, controller.signal),
       relevantMemory([...noteChunks(notes), ...pending.map(taskText)], date, controller.signal),
     ]);
-    const result = await runIntelligence('resolve', { date, calendar: calendarFrom(date), notes, tasks, history, ...withMemory(memory) }, controller.signal);
+    const result = await runIntelligence('resolve', { date, calendar: calendarFrom(date), notes, tasks, history, ...withMemory(memory), ...withFeedback('resolve') }, controller.signal);
+    const dismissed = dismissedKeys('resolve');
     if (controller.signal.aborted) return;
     const seen = new Set();
     const proposedTitles = new Set();
@@ -595,12 +597,15 @@ export async function scanNotes({ quiet = false } = {}) {
       if (!update || seen.has(match.taskId) || !evidence) continue;
       const task = currentTask(update);
       if (!task || !isPending(task) || !validResolution(task, { ...match, evidence }, notes)) continue;
+      const key = signalKey('resolve', 'update', update.id, match.status, evidence);
+      if (dismissed.has(key)) continue;
       seen.add(match.taskId);
       const next = match.nextTask.trim().slice(0, 100);
       const create = next && !hasTask(days, date, next) && !proposedTitles.has(titleKey(next));
       if (create) proposedTitles.add(titleKey(next));
       proposals.push({
         kind: 'update',
+        key,
         heading: 'Revisar atualização',
         reason: match.remainingAction ? 'Ação liberada · ' + match.remainingAction : '',
         evidence: { date, text: evidence },
@@ -619,11 +624,13 @@ export async function scanNotes({ quiet = false } = {}) {
       const hasDateEvidence = Boolean(item.dateEvidence.trim() && findEvidence(notes, item.dateEvidence));
       const targetDate = hasDateEvidence && validKey(item.date) ? item.date : date;
       const storageDate = (status === 'waiting' || status === 'blocked') ? date : targetDate;
-      if (hasTask(days, storageDate, title) || proposedTitles.has(titleKey(title))) continue;
+      const key = signalKey('resolve', 'create', title, evidence);
+      if (hasTask(days, storageDate, title) || proposedTitles.has(titleKey(title)) || dismissed.has(key)) continue;
       const reminder = Boolean(item.reminder) || ((status === 'waiting' || status === 'blocked') && targetDate > date);
       proposedTitles.add(titleKey(title));
       proposals.push({
         kind: 'create',
+        key,
         heading: 'Revisar nova tarefa',
         reason: '',
         evidence: { date, text: evidence },
@@ -774,6 +781,17 @@ function commitProposal({ update, create, evidence, sourceTask }) {
   return { ok: true, message };
 }
 
+/** Uma sugestão de análise em uma linha, como a IA recebe no retorno: ação, título, status, pessoa e data. */
+function describeProposal({ update, create }) {
+  const parts = [];
+  if (update) parts.push(statusLabels[update.to] + ': ' + update.title);
+  if (create) {
+    parts.push((update ? 'Acompanhamento' : 'Nova tarefa') + ' (' + statusLabels[create.status ?? 'open'] + '): ' + create.title.trim()
+      + (create.person?.trim() ? ' · ' + create.person.trim() : '') + (create.date ? ' · ' + create.date : ''));
+  }
+  return parts.join(' + ') || 'Nenhuma ação';
+}
+
 function finishProposal(plan, message) {
   proposals = proposals.filter((item) => item !== plan);
   renderProposals();
@@ -816,6 +834,13 @@ function applyActions(event) {
     return;
   }
   $('ai-action-dialog').close();
+  if (actionPlan.key) {
+    const suggested = describeProposal(actionPlan);
+    const final = describeProposal({ update: shouldUpdate ? { ...update, to: $('proposed-status').value } : null, create: shouldCreate ? {
+      title: $('proposed-title').value, status: $('proposed-task-status')?.value ?? create.status, person: $('proposed-person').value, date: $('proposed-date').value,
+    } : null });
+    if (final !== suggested) recordSignal({ on: today, mode: 'resolve', action: 'edited', key: actionPlan.key, suggested, final });
+  }
   if (evidence) finishProposal(actionPlan, result.message);
   else showToast(result.message);
 }
@@ -1026,7 +1051,8 @@ $('ai-scan-result').addEventListener('click', (event) => {
   }
   const dismiss = event.target.closest('[data-proposal-dismiss]');
   if (dismiss) {
-    proposals.splice(Number(dismiss.dataset.proposalDismiss), 1);
+    const [plan] = proposals.splice(Number(dismiss.dataset.proposalDismiss), 1);
+    recordSignal({ on: today, mode: 'resolve', action: 'dismissed', key: plan.key, suggested: describeProposal(plan) + ' · Trecho: ' + plan.evidence.text });
     renderProposals();
     ($('ai-scan-result').querySelector('[data-proposal-accept]') ?? $('scan-notes')).focus();
   }

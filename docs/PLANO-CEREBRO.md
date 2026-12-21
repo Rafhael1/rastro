@@ -19,7 +19,7 @@ A memória textual (resumos, entradas, fichas de pessoas) só é gravada depois 
 | Fase | Entrega | Escrita | Mudança de contrato | Situação |
 | --- | --- | --- | --- | --- |
 | 1 | Memória em todas as ações | só leitura | nenhuma | Implementada |
-| 2 | Aprende com o retorno | automática | armazenamento local `rastro.sinais` | Planejada |
+| 2 | Aprende com o retorno | automática | armazenamento local `rastro.sinais` | Implementada |
 | 3 | Memória de pessoas | confirmada | `Subject.kind: 'subject' \| 'person'` e `role` | Planejada |
 | 4 | Consolidação periódica | confirmada | modo `consolidate` | Planejada |
 
@@ -37,10 +37,17 @@ A memória entra no campo `memory`, que só vai à IA quando há linha do tempo 
 
 ### Fase 2: aprende com o retorno
 
-- Registrar automaticamente o aceite, a edição e a dispensa de cada sugestão. A assinatura combina o tipo, `titleKey`, o hash da evidência e o ID da tarefa.
-- Antes de exibir sugestões, descartar as idênticas a uma dispensada.
-- Enviar até dez dispensas ou edições recentes como `feedback` aos modos `resolve` e `remember`, como exemplos do que evitar e de como o usuário prefere escrever os títulos.
-- Em **Configurações**, mostrar quantos sinais estão guardados e oferecer **Limpar aprendizado**. Decidir nesta fase se os sinais sincronizam ou ficam só no dispositivo.
+[`feedback.js`](../feedback.js) guarda sinais no `localStorage`, chave `rastro.sinais`, só neste dispositivo e sem sincronização. São gravados sem confirmação, por serem de baixo risco, e o arquivo guarda os 200 mais recentes.
+
+| Fluxo | Dispensada | Corrigida |
+| --- | --- | --- |
+| Análise de anotações (`resolve`) | **Dispensar** em uma sugestão. **Dispensar todas** não conta. | **Editar** aplicado com status, título, pessoa ou data diferentes do sugerido. |
+| Linhas do tempo no fechamento (`remember`) | Proposta desmarcada ao confirmar o fechamento. **Fechar sem sugestões** não conta. | Proposta marcada com o nome ou o registro alterados. |
+
+- Cada sugestão tem uma chave: na análise, a tarefa, o status proposto e o trecho, ou o título e o trecho de uma tarefa nova; nas linhas do tempo, o assunto e o registro, sem acentos nem caixa. Uma sugestão com a chave de uma dispensada não volta a aparecer.
+- Os dez sinais mais recentes de cada modo vão à IA no campo `feedback` (`action`, `suggested` e, nas correções, `final`), só quando existem. A instrução pede que a IA não repita o que foi dispensado e siga o estilo das correções, sem usar o retorno como evidência.
+- Aceitar sem mudanças não gera sinal: o retorno útil é o que o usuário recusou ou corrigiu.
+- **Configurações → Aprendizado da IA** mostra quantas sugestões foram dispensadas e corrigidas e oferece **Limpar aprendizado**, com confirmação em dois cliques.
 
 ### Fase 3: memória de pessoas
 

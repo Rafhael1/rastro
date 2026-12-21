@@ -23,6 +23,7 @@ const files = new Map([
   ['/subjects.js', ['subjects.js', 'text/javascript']],
   ['/subjects-closing.js', ['subjects-closing.js', 'text/javascript']],
   ['/timelines.js', ['timelines.js', 'text/javascript']],
+  ['/feedback.js', ['feedback.js', 'text/javascript']],
   ['/vector-index.js', ['vector-index.js', 'text/javascript']],
   ['/src/main.ts', ['browser-entry.js', 'text/javascript']],
   ['/src/desktop', ['browser-runtime.js', 'text/javascript']],

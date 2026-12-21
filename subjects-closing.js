@@ -2,7 +2,8 @@
  * Seção **Linhas do tempo** do fechamento: a IA (modo `remember`) propõe entradas para a linha do tempo
  * dos assuntos e, quando nenhum serve, assuntos novos. Nada é gravado sem a confirmação do fechamento.
  */
-import { $, activeDate, activeDay, escapeHTML, newId, renderClosingAction, showToast } from './app.js';
+import { $, activeDate, activeDay, escapeHTML, newId, renderClosingAction, showToast, today } from './app.js';
+import { dismissedKeys, recordSignal, signalKey, withFeedback } from './feedback.js';
 import { excerptsOf } from './semantic.js';
 import { fold, proposeFrom, subjectText } from './subjects.js';
 import { nearestSubjects } from './vector-index.js';
@@ -73,11 +74,12 @@ async function suggest() {
         recent: subject.timeline.slice(-3).map(({ on, text }) => ({ on, text })),
       })),
     };
-    const result = await runIntelligence('remember', context, controller.signal);
+    const result = await runIntelligence('remember', { ...context, ...withFeedback('remember') }, controller.signal);
     if (job !== controller) return;
     const { valid, discarded } = proposeFrom(result.proposals, excerpts, candidates, known);
+    const dismissed = dismissedKeys('remember');
     request = { date, excerpts };
-    proposals = valid;
+    proposals = valid.filter((proposal) => !dismissed.has(proposalKey(proposal)));
     render();
     setStatus([
       valid.length ? '' : 'Nenhuma mudança para as linhas do tempo nos registros deste dia.',
@@ -91,10 +93,28 @@ async function suggest() {
   }
 }
 
+const proposalName = ({ subject, name }) => subject ? subject.name : name;
+const proposalKey = (proposal) => signalKey('remember', proposal.subject?.id ?? 'novo:' + proposal.name, proposal.entry);
+
+/** Aprende com o fechamento: propostas desmarcadas foram dispensadas, e as marcadas com texto alterado, corrigidas. */
+function learn(chosen) {
+  proposals.forEach((proposal, index) => {
+    const signal = { on: today, mode: 'remember', key: proposalKey(proposal), suggested: proposalName(proposal) + ': ' + proposal.entry };
+    if (!chosen.includes(index)) {
+      recordSignal({ ...signal, action: 'dismissed' });
+      return;
+    }
+    const final = (proposal.subject ? proposal.subject.name : $('subject-name-' + index).value.trim()) + ': ' + $('subject-entry-' + index).value.trim();
+    if (final !== signal.suggested) recordSignal({ ...signal, action: 'edited', final });
+  });
+}
+
 /** Grava as propostas marcadas. Confere de novo os trechos citados contra o dia salvo. */
 async function save() {
   const chosen = [...$('subject-proposals').querySelectorAll('input[name="subject-proposal"]:checked')].map((input) => Number(input.value));
-  if (!chosen.length || !request) return;
+  if (!request) return;
+  learn(chosen);
+  if (!chosen.length) return;
   const { date } = request;
   const current = new Set(excerptsOf({ [date]: activeDay() }).map(({ text }) => text));
   const subjects = await loadSubjects();
