@@ -97,7 +97,11 @@ function list(items, render) {
   return html;
 }
 
-export function renderMarkdown(source, resolve) {
+/** Marca dos trechos que mostram registros do diário (veja `blocos.js`). */
+export const BLOCK_FENCE = 'rastro';
+
+/** `renderBlock` recebe as linhas de cada trecho ```rastro. Sem ele, o trecho aparece como código. */
+export function renderMarkdown(source, resolve, renderBlock) {
   const { body, offset } = splitFrontmatter(source);
   const lines = body.split(/\r?\n/);
   const render = (text) => inline(text, resolve);
@@ -110,7 +114,8 @@ export function renderMarkdown(source, resolve) {
       const code = [];
       for (i += 1; i < lines.length && !lines[i].startsWith('```'); i += 1) code.push(lines[i]);
       i += 1;
-      html += `<pre tabindex="0"><code>${escapeHTML(code.join('\n'))}</code></pre>`;
+      html += renderBlock && line.slice(3).trim() === BLOCK_FENCE ? renderBlock(code)
+        : `<pre tabindex="0"><code>${escapeHTML(code.join('\n'))}</code></pre>`;
     } else if (heading) {
       const level = Math.min(heading[1].length + 1, 6);
       html += `<h${level}>${render(heading[2])}</h${level}>`;

@@ -1,10 +1,11 @@
 import { isTauri } from '@tauri-apps/api/core';
 import {
-  days as diaryDays, hasRecord as diaryHasRecord, isPending, navigate as navigateDiary,
-  shortDate, showWorkspace, statusLabels, today as diaryToday,
+  classificationOptions, days as diaryDays, editTask, hasRecord as diaryHasRecord, isPending, knownProjects, navigate as navigateDiary,
+  newTask, setTaskStatus, shortDate, showWorkspace, statusLabels, today as diaryToday, updateDiary,
 } from '../app.js';
 import { localDate } from './acervo.js';
 import { openVault } from './acervo-aberto.js';
+import { blockCompletions, knownName, renderBlock } from './blocos.js';
 import { createMap, dayLabel } from './mapa.js';
 import { escapeHTML, highlightSource, openTasks, plainText, renderMarkdown, toggleTask } from './markdown.js';
 import { buildIndex, fold, folderOf, isDateName, isDay, layout, nameOf, resolver } from './vetores.js';
@@ -597,7 +598,7 @@ function matchingDiaryTasks(noteName) {
   const matches = [];
   for (const date of Object.keys(diaryDays).sort().reverse()) {
     for (const task of diaryDays[date].tasks) {
-      if (task.status === 'moved') continue;
+      if (task.status === 'moved' || blockTaskIds.has(task.id)) continue;
       if (fold(task.person ?? '') === key || fold(task.project ?? '') === key) matches.push({ date, task });
     }
   }
@@ -647,7 +648,85 @@ function mention(text, name) {
   return masked.match(new RegExp(`(?<![\\p{L}\\d])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\d])`, 'iu'));
 }
 
+/* Blocos vivos */
+
+/** Tarefas que os blocos da nota em leitura já mostram, para **Conexões** não repeti-las. */
+let blockTaskIds = new Set();
+
+function liveBlocks() {
+  let position = 0;
+  return (lines) => {
+    const { html, tasks } = renderBlock(lines, position, { days: diaryDays, today: diaryToday, shortDate, statusLabels });
+    position += 1;
+    for (const id of tasks) blockTaskIds.add(id);
+    return html;
+  };
+}
+
+/** Guarda o foco e o texto digitado nos blocos e devolve a função que os repõe quando a mesma nota é refeita. */
+function rememberBlocks() {
+  const { shown } = panel.dataset;
+  const blockOf = (element) => element.closest('[data-block]').dataset.block;
+  const drafts = [...panel.querySelectorAll('.block-add input')].filter((input) => input.value).map((input) => [blockOf(input), input.value]);
+  const active = panel.contains(root.activeElement) && root.activeElement.closest('[data-block]') ? root.activeElement : null;
+  const id = active?.closest('[data-id]')?.dataset.id;
+  const place = active && { block: blockOf(active), field: id ? `[data-id="${CSS.escape(id)}"] ${active.localName}` : '.block-add input', caret: active.selectionStart };
+  return () => {
+    if (!shown || panel.dataset.shown !== shown) return;
+    for (const [block, value] of drafts) {
+      const input = panel.querySelector(`[data-block="${block}"] .block-add input`);
+      if (input) input.value = value;
+    }
+    const field = place && (panel.querySelector(`[data-block="${place.block}"] ${place.field}`) ?? panel.querySelector(`[data-block="${place.block}"] .block-add input`));
+    field?.focus({ preventScroll: true });
+    if (field?.localName === 'input' && place.caret != null) field.setSelectionRange(place.caret, place.caret);
+  };
+}
+
+const taskNames = (field) => classificationOptions(Object.values(diaryDays).flatMap((day) => day.tasks), field);
+
+/** Nomes do diário sugeridos para o valor de um filtro. */
+function diaryNames(field) {
+  if (field === 'project') return knownProjects();
+  return field === 'mention' ? [...knownProjects(), ...taskNames('person')] : taskNames(field);
+}
+
+function changeBlockTask(select) {
+  const { date, id } = select.closest('[data-id]').dataset;
+  const task = diaryDays[date]?.tasks.find((item) => item.id === id);
+  if (!task) { refresh(); toast('Esta tarefa não está mais nesse dia. A lista foi atualizada.'); return; }
+  const status = select.value;
+  if (status === 'waiting' && !task.person) {
+    // O formulário de Hoje pede a pessoa. Até lá, o status continua o mesmo.
+    select.value = task.status;
+    navigateDiary(date);
+    editTask(task, 'task-person', 'waiting');
+    return;
+  }
+  setTaskStatus(task, status, diaryToday);
+  updateDiary();
+  toast(`Status atualizado · ${statusLabels[status]}`);
+}
+
+function addBlockTask(form) {
+  const input = form.querySelector('input');
+  const title = input.value.trim();
+  if (!title) { input.focus(); return; }
+  const filters = JSON.parse(form.dataset.filters);
+  const named = (field) => knownName(field, filters[field], taskNames(field)) ?? filters[field];
+  const task = newTask(title, filters.category ? named('category') : '');
+  if (filters.project) task.project = named('project');
+  if (filters.person) task.person = named('person');
+  (diaryDays[diaryToday] ??= { notes: '', tasks: [] }).tasks.push(task);
+  input.value = '';
+  updateDiary();
+  toast('Tarefa adicionada a hoje.');
+}
+
 function renderNote() {
+  const restoreBlocks = rememberBlocks();
+  blockTaskIds = new Set();
+  panel.dataset.shown = '';
   if (showingTasks) { renderTasks(); return; }
   const note = find(openId);
   if (!note) {
@@ -676,10 +755,14 @@ function renderNote() {
       <div class="segmented" role="group" aria-label="Modo da nota"><button type="button" data-mode="read" aria-pressed="${!writing}">Ler</button><button type="button" data-mode="write" aria-pressed="${writing}" title="Alternar com ${shortcut('E')}">Escrever</button></div></div>
     <h1 class="sr-title"><textarea class="title" rows="1" aria-label="Nome da nota" spellcheck="false">${escapeHTML(nameOf(note.path))}</textarea></h1>
     ${writing ? '<div class="source"><pre aria-hidden="true"></pre><textarea aria-label="Texto da nota em Markdown" spellcheck="true"></textarea></div>'
-    : `<div class="prose">${renderMarkdown(note.text, index.resolve) || '<p class="empty">Esta nota está vazia. Mude para Escrever para começar.</p>'}</div>`}
+    : `<div class="prose">${renderMarkdown(note.text, index.resolve, liveBlocks()) || '<p class="empty">Esta nota está vazia. Mude para Escrever para começar.</p>'}</div>`}
     <div id="connections">${connections(note)}</div></article>`;
   if (writing) startEditor(note);
-  else showImages(folderOf(note.path));
+  else {
+    showImages(folderOf(note.path));
+    panel.dataset.shown = note.id;
+    restoreBlocks();
+  }
   const title = panel.querySelector('textarea.title');
   title?.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') { event.preventDefault(); title.blur(); panel.querySelector('.source textarea')?.focus(); }
@@ -706,7 +789,7 @@ function startEditor(note) {
   field.addEventListener('input', () => {
     note.text = field.value;
     paint();
-    suggestLinks(field, mirror);
+    suggest(field, mirror);
     clearTimeout(typing);
     showStatus('saving');
     // Em acervos grandes o mapa espera uma pausa maior, proporcional ao custo de recalcular.
@@ -823,16 +906,26 @@ function insert(field, text) {
   document.execCommand(text ? 'insertText' : 'delete', false, text);
 }
 
+/** Opções para o texto antes do cursor: `[[nota`, `/bloco` ou o filtro de um bloco. */
+function completions(before) {
+  const link = before.match(/\[\[([^\]\n[]*)$/);
+  if (!link) return blockCompletions(before, nameOf(find(openId).path), diaryNames);
+  return {
+    typed: link[1].length,
+    options: vault.notes.filter((note) => note.id !== openId && fold(titleOf(note)).includes(fold(link[1]))).slice(0, 7)
+      .map((note) => ({ label: titleOf(note), text: linkName(note) + ']]', closing: ']]' })),
+  };
+}
+
 let suggestion = null;
-function suggestLinks(field, mirror) {
+function suggest(field, mirror) {
   const list = $('#suggest');
-  const before = field.value.slice(0, field.selectionStart);
-  const match = before.match(/\[\[([^\]\n[]*)$/);
-  const options = match && vault.notes.filter((note) => note.id !== openId && fold(titleOf(note)).includes(fold(match[1]))).slice(0, 7);
-  list.hidden = !options?.length;
+  const found = completions(field.value.slice(0, field.selectionStart));
+  list.hidden = !found?.options.length;
   if (list.hidden) return;
-  suggestion = { field, options, at: 0, typed: match[1].length };
-  list.innerHTML = options.map((note, i) => `<li role="option" aria-selected="${!i}" data-at="${i}">${escapeHTML(titleOf(note))}</li>`).join('');
+  const { options, typed } = found;
+  suggestion = { field, mirror, options, at: 0, typed };
+  list.innerHTML = options.map(({ label }, i) => `<li role="option" aria-selected="${!i}" data-at="${i}">${escapeHTML(label)}</li>`).join('');
   // O espelho tem o mesmo texto e a mesma métrica do campo, então serve para localizar o cursor.
   const walker = document.createTreeWalker(mirror, NodeFilter.SHOW_TEXT);
   let left = field.selectionStart;
@@ -861,12 +954,17 @@ function suggestKey(event) {
 }
 
 function acceptSuggestion() {
-  const { field, options, at, typed } = suggestion;
+  const { field, mirror, options, at, typed } = suggestion;
+  const { text, closing, block, back = 0 } = options[at];
   const end = field.selectionStart;
-  const closed = field.value.startsWith(']]', end) ? 2 : 0;
+  const closed = closing && field.value.startsWith(closing, end) ? closing.length : 0;
   field.setSelectionRange(end - typed, end + closed);
-  insert(field, linkName(options[at]) + ']]');
+  insert(field, text);
   $('#suggest').hidden = true;
+  if (!block) return;
+  field.setSelectionRange(field.selectionStart - back, field.selectionStart - back);
+  if (back) suggest(field, mirror);
+  toast(`Bloco inserido. Ele mostra os registros em Ler (${shortcut('E')}).`);
 }
 $('#suggest').addEventListener('pointerdown', (event) => {
   event.preventDefault();
@@ -928,7 +1026,13 @@ panel.addEventListener('click', (event) => {
   }
 });
 
+panel.addEventListener('submit', (event) => {
+  event.preventDefault();
+  addBlockTask(event.target);
+});
+
 panel.addEventListener('change', (event) => {
+  if (event.target.matches('.block-task select')) { changeBlockTask(event.target); return; }
   const { line, note } = event.target.dataset;
   if (line === undefined) return;
   const owner = find(note ?? openId);

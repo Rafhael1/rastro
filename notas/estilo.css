@@ -162,6 +162,48 @@ input[type='checkbox'] { accent-color: var(--course); flex: none; }
 .tag:hover { background: var(--field); }
 .prose .empty { color: var(--muted); }
 
+/* Blocos vivos: as linhas repetem as tarefas de Hoje, já que `styles.css` não alcança esta árvore. */
+.block { background: var(--side); border: 1px solid var(--line); border-radius: 10px; container-type: inline-size; font: 450 14px/1.45 var(--sans); padding: 12px 14px; }
+.block-head { align-items: baseline; display: flex; flex-wrap: wrap; gap: 2px 8px; }
+.block-head strong { font-weight: 650; }
+.block-head :is(span, small), .block-empty { color: var(--muted); }
+.block-head small { font-size: 12px; font-variant-numeric: tabular-nums; margin-left: auto; }
+.prose .block ul { border-top: 1px solid var(--line); list-style: none; margin-top: 8px; padding: 0; }
+.block li { align-items: center; border-bottom: 1px solid var(--line); display: grid; gap: 4px 10px; grid-template-columns: auto minmax(0, 1fr) auto; min-height: 50px; padding: 5px 0; }
+.block li:last-child { border-bottom: 0; }
+.prose .block li + li { margin-top: 0; }
+.block li.block-decision { grid-template-columns: minmax(0, 1fr); }
+.block .go { border-radius: 4px; text-align: left; }
+.block .go:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.block .go b { display: block; font-weight: 550; }
+.block .go span { color: var(--muted); display: block; font-size: 12px; }
+.block .marker { border: 1.5px solid var(--field-border); border-radius: 50%; color: var(--dim); display: grid; height: 20px; place-items: center; width: 20px; }
+.block .marker svg { height: 12px; stroke-width: 2.2; width: 12px; }
+.block select, .block-add input { background: var(--active); border: 1px solid var(--field-border); border-radius: var(--control-radius, 8px); min-height: 34px; padding: 4px 6px; }
+.block select { cursor: pointer; font-size: 12px; }
+.block .done b { color: var(--dim); text-decoration: line-through; text-decoration-color: var(--field-border); }
+.block .done .marker { background: var(--green); border-color: var(--green); color: var(--background); }
+.block .done select { background: #243630; border-color: #48695b; color: #b4ddc9; }
+.block .blocked .marker { background: #332822; border-color: #b77d63; color: #ffc3a6; }
+.block .blocked select { background: #382923; border-color: #825644; color: #ffc3a6; }
+.block .waiting .marker { background: #252d38; border-color: #5d7c99; color: #a9c8dc; }
+.block .waiting select { background: #252d38; border-color: #344457; color: #a9c8dc; }
+.block-empty { margin-top: 8px; }
+.block-add { display: flex; gap: 8px; margin-top: 10px; }
+.block-add input { background: var(--field); flex: 1; min-width: 0; padding: 4px 10px; }
+.block-add .plain { border: 1px solid var(--line); min-height: 34px; }
+.block.is-invalid { border-style: dashed; }
+.block.is-invalid pre { background: none; padding: 8px 0 0; }
+@container (max-width: 325px) {
+  .block li { grid-template-columns: auto minmax(0, 1fr); padding-block: 8px; }
+  .block .marker { align-self: start; margin-top: 2px; }
+  .block select { grid-column: 2; justify-self: start; }
+}
+@media (pointer: coarse) {
+  .block select, .block .go, .block-add input, .block-add .plain { min-height: 44px; }
+  .block-add input { font-size: 16px; }
+}
+
 .source { display: grid; font: 450 16px/1.65 var(--sans); min-height: 320px; position: relative; }
 .source > * { font: inherit; grid-area: 1 / 1; letter-spacing: 0; overflow-wrap: break-word; padding: 0; tab-size: 4; white-space: pre-wrap; width: 100%; }
 .source pre { color: var(--ink); pointer-events: none; }
