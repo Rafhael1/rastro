@@ -5,9 +5,10 @@ import {
 } from '../app.js';
 import { localDate } from './acervo.js';
 import { openVault } from './acervo-aberto.js';
-import { blockCompletions, knownName, renderBlock } from './blocos.js';
+import { blockCompletions, knownName, noteFilters, renderBlock } from './blocos.js';
+import { addConversation, sentItem } from './conversas.js';
 import { createMap, dayLabel } from './mapa.js';
-import { escapeHTML, highlightSource, openTasks, plainText, renderMarkdown, toggleTask } from './markdown.js';
+import { escapeHTML, highlightSource, openTasks, plainText, renderMarkdown, taskLine, toggleTask } from './markdown.js';
 import { buildIndex, fold, folderOf, isDateName, isDay, layout, nameOf, resolver } from './vetores.js';
 
 import markup from './painel.html?raw';
@@ -131,9 +132,10 @@ function reindex() {
 
 /**
  * Aplica e grava uma mudança que pode ser desfeita pelo aviso. `operations` repete no disco as mudanças de lugar.
- * Desfazer só reverte o que esta mudança tocou: o que foi escrito depois dela permanece.
+ * Desfazer só reverte o que esta mudança tocou: o que foi escrito depois dela permanece. `undone` roda no fim,
+ * para mudanças que também passaram pelo diário.
  */
-function change(message, apply, operations = []) {
+function change(message, apply, operations = [], undone) {
   const before = new Map(vault.notes.map((note) => [note, { path: note.path, text: note.text }]));
   const beforeFolders = new Set(vault.folders);
   const wasOpen = openId;
@@ -162,6 +164,7 @@ function change(message, apply, operations = []) {
     if (!find(openId)) openId = wasOpen;
     void vault.persist(back);
     refresh();
+    undone?.();
   });
 }
 
@@ -708,19 +711,59 @@ function changeBlockTask(select) {
   toast(`Status atualizado · ${statusLabels[status]}`);
 }
 
-function addBlockTask(form) {
-  const input = form.querySelector('input');
-  const title = input.value.trim();
-  if (!title) { input.focus(); return; }
-  const filters = JSON.parse(form.dataset.filters);
+/** Cria uma tarefa no diário de hoje com o projeto, a pessoa e o assunto dos filtros, usando os nomes já conhecidos. */
+function addDiaryTask(title, filters) {
   const named = (field) => knownName(field, filters[field], taskNames(field)) ?? filters[field];
   const task = newTask(title, filters.category ? named('category') : '');
   if (filters.project) task.project = named('project');
   if (filters.person) task.person = named('person');
   (diaryDays[diaryToday] ??= { notes: '', tasks: [] }).tasks.push(task);
-  input.value = '';
   updateDiary();
+  return task;
+}
+
+function addBlockTask(form) {
+  const input = form.querySelector('input');
+  const title = input.value.trim();
+  if (!title) { input.focus(); return; }
+  input.value = '';
+  addDiaryTask(title, JSON.parse(form.dataset.filters));
   toast('Tarefa adicionada a hoje.');
+}
+
+const itemTitle = (text) => excerpt(text).slice(0, 100).trim();
+
+/** Botão de um `- [ ]` em aberto. Sem texto além de etiquetas e imagens, não há tarefa a criar. */
+function diaryAction(id, { line, text }) {
+  const title = itemTitle(text);
+  return title && `<button type="button" class="plain to-diary" data-note="${id}" data-to-diary="${line}" aria-label="Levar para Hoje: ${escapeHTML(title)}">Levar para Hoje</button>`;
+}
+
+/** Leva um `- [ ]` da nota para o diário de hoje. A linha passa a ligar ao dia, para não contar como pendência duas vezes. */
+function sendToDiary(id, line) {
+  const note = find(id);
+  const item = note && taskLine(note.text.split('\n')[line]);
+  const title = item && itemTitle(item.text);
+  if (!title) { refresh(); toast('Este item não está mais em aberto. A nota foi atualizada.'); return; }
+  const date = diaryToday;
+  const before = note.text;
+  let task;
+  let sent;
+  change('Tarefa adicionada a hoje.', () => {
+    note.text = sentItem(before, line, date, shortDate(date));
+    task = addDiaryTask(title, noteFilters(before) ?? {});
+    sent = JSON.stringify(task);
+  }, [], () => {
+    const tasks = diaryDays[date].tasks;
+    const at = tasks.findIndex((other) => other.id === task.id);
+    if (note.text !== before || (at !== -1 && JSON.stringify(tasks[at]) !== sent)) { toast('A tarefa continua em Hoje, porque algo mudou depois dela.'); return; }
+    if (at === -1) return;
+    tasks.splice(at, 1);
+    updateDiary();
+  });
+  // Quem usa o teclado segue para o próximo item, ou para o começo da nota.
+  const others = [...panel.querySelectorAll('.to-diary')];
+  (others.find((button) => button.dataset.note === id && Number(button.dataset.toDiary) > line) ?? others[0] ?? panel.querySelector('button'))?.focus({ preventScroll: true });
 }
 
 function renderNote() {
@@ -755,7 +798,7 @@ function renderNote() {
       <div class="segmented" role="group" aria-label="Modo da nota"><button type="button" data-mode="read" aria-pressed="${!writing}">Ler</button><button type="button" data-mode="write" aria-pressed="${writing}" title="Alternar com ${shortcut('E')}">Escrever</button></div></div>
     <h1 class="sr-title"><textarea class="title" rows="1" aria-label="Nome da nota" spellcheck="false">${escapeHTML(nameOf(note.path))}</textarea></h1>
     ${writing ? '<div class="source"><pre aria-hidden="true"></pre><textarea aria-label="Texto da nota em Markdown" spellcheck="true"></textarea></div>'
-    : `<div class="prose">${renderMarkdown(note.text, index.resolve, liveBlocks()) || '<p class="empty">Esta nota está vazia. Mude para Escrever para começar.</p>'}</div>`}
+    : `<div class="prose">${renderMarkdown(note.text, index.resolve, { renderBlock: liveBlocks(), taskAction: (item) => diaryAction(note.id, item) }) || '<p class="empty">Esta nota está vazia. Mude para Escrever para começar.</p>'}</div>`}
     <div id="connections">${connections(note)}</div></article>`;
   if (writing) startEditor(note);
   else {
@@ -990,14 +1033,14 @@ function linkNotes(from, to) {
 
 function renderTasks() {
   const groups = vault.notes.map((note) => ({ note, tasks: openTasks(note.text) })).filter(({ tasks }) => tasks.length).sort((a, b) => b.note.created.localeCompare(a.note.created));
-  panel.innerHTML = `<div class="note task-groups"><h1 class="title">Pendências</h1>${groups.length ? groups.map(({ note, tasks }) => `<section><h2><button type="button" data-open="${note.id}">${escapeHTML(titleOf(note))}</button></h2><ul>${tasks.map((task) => `<li><label><input type="checkbox" data-note="${note.id}" data-line="${task.line}"><span>${escapeHTML(excerpt(task.text))}</span></label></li>`).join('')}</ul></section>`).join('')
+  panel.innerHTML = `<div class="note task-groups"><h1 class="title">Pendências</h1>${groups.length ? groups.map(({ note, tasks }) => `<section><h2><button type="button" data-open="${note.id}">${escapeHTML(titleOf(note))}</button></h2><ul>${tasks.map((task) => `<li class="task-line"><label><input type="checkbox" data-note="${note.id}" data-line="${task.line}"><span>${escapeHTML(excerpt(task.text))}</span></label>${diaryAction(note.id, task)}</li>`).join('')}</ul></section>`).join('')
     : '<p>Nada pendente. Escreva “- [ ]” em qualquer nota para criar uma tarefa.</p>'}</div>`;
 }
 
 panel.addEventListener('click', (event) => {
   const target = event.target.closest('button, a');
   if (!target) return;
-  const { open, link, mention: from, mode, target: wiki, tag, editDay, taskId } = target.dataset;
+  const { open, link, mention: from, mode, target: wiki, tag, editDay, taskId, toDiary } = target.dataset;
   if (isTauri() && target.matches('a[target=_blank]')) {
     // A janela do app não navega para fora.
     event.preventDefault();
@@ -1006,6 +1049,7 @@ panel.addEventListener('click', (event) => {
   }
   if (target.matches('[data-insert-image]')) { $('#image-file').click(); return; }
   if (editDay) openDiaryAt(editDay, taskId);
+  else if (toDiary) sendToDiary(target.dataset.note, Number(toDiary));
   else if (open) openNote(open);
   else if (link) linkNotes(openId, link);
   else if (from) {
@@ -1322,6 +1366,26 @@ export function openOrCreateVaultNote(target = '') {
   const found = index.resolve(trimmed);
   if (found && !isDay(found)) openNote(found.id);
   else if (trimmed) createNote(trimmed.includes('/') ? trimmed : cleanName(trimmed));
+}
+
+/** Abre a nota da pessoa em Escrever, com o cursor na conversa de hoje. Cria a nota e a conversa quando faltam. */
+export function openConversation(person) {
+  showWorkspace('notes');
+  if (!app.dataset.open) return;
+  // A tela acabou de reaparecer: atualiza agora, para a atualização pendente não tirar o cursor do lugar.
+  if (diaryDirty) { diaryDirty = false; refresh(); }
+  const name = cleanName(person);
+  const found = index.resolve(name);
+  const existing = found && !isDay(found) ? found : null;
+  const { text, caret } = addConversation(existing?.text ?? '', person, diaryToday);
+  const note = existing ?? createNote(name, text);
+  if (!existing) toast('Nota criada. Combinados em “- [ ]” podem ir para Hoje no modo Ler.');
+  else if (text !== note.text) change(`Conversa de hoje adicionada a “${nameOf(note.path)}”.`, () => { note.text = text; });
+  writing = true;
+  openNote(note.id, { keepMode: true });
+  const field = panel.querySelector('.source textarea');
+  field.setSelectionRange(caret, caret);
+  field.focus();
 }
 
 export function openVaultNoteById(id) {

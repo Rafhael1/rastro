@@ -141,10 +141,16 @@ h1.title { margin-left: 0; padding: 2px 0; }
 .prose :is(ul, ol) { padding-left: 1.4em; }
 .prose li + li, .prose li > :is(ul, ol) { margin-top: .3em; }
 .prose li.task { list-style: none; margin-left: -1.4em; }
-.prose li.task label { cursor: pointer; display: flex; gap: 10px; }
 input[type='checkbox'] { accent-color: var(--course); flex: none; }
-.prose li.task input, .task-groups input { height: 17px; margin-top: .33em; width: 17px; }
 .prose li.task input:checked + span { color: var(--muted); text-decoration: line-through; }
+/* O botão segue o texto, que usa a linha inteira, e aparece ao apontar ou focar o item. Em telas de toque, fica sempre visível. */
+.task-line { padding-left: 27px; }
+.task-line label { cursor: pointer; }
+.task-line input { height: 17px; margin: 0 10px 0 -27px; vertical-align: -.12em; width: 17px; }
+.task-line .to-diary { border: 1px solid var(--line); font-family: var(--sans); font-size: 12px; margin-left: 6px; min-height: 26px; opacity: 0; padding: 0 10px; vertical-align: middle; }
+.task-line:hover .to-diary, .to-diary:focus-visible { opacity: 1; }
+.task-line:has(input:checked) .to-diary { display: none; }
+@media (pointer: coarse) { .task-line .to-diary { min-height: 44px; opacity: 1; } }
 .prose a { color: var(--course); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .prose a:hover { text-decoration-thickness: 2px; }
 .prose a.is-missing { color: var(--muted); text-decoration-style: dashed; }
@@ -227,8 +233,7 @@ input[type='checkbox'] { accent-color: var(--course); flex: none; }
 .task-groups section { margin-top: 22px; }
 .task-groups h2 button { font-size: 16px; font-weight: 650; }
 .task-groups h2 button:hover { text-decoration: underline; text-underline-offset: 3px; }
-.task-groups label { cursor: pointer; display: flex; gap: 10px; padding: 4px 0; }
-.task-groups input { margin-top: .2em; }
+.task-groups .task-line { padding-block: 4px; }
 
 /* Sobreposições */
 dialog { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); color: inherit; margin: 10vh auto auto; padding: 0; }

@@ -838,7 +838,7 @@ kbd + kbd { margin-inline-start: 2px; }
 #search-results { max-height: 50vh; overflow: auto; overflow-wrap: anywhere; }
 #search-results h3 { font-size: 14px; color: var(--muted); }
 #search-results .project-task-link { border-bottom: 1px solid var(--line); font-size: 14px; }
-.heading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
+.heading-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; margin-left: auto; }
 #open-project-note { margin-left: auto; }
 .diary-suggest { position: absolute; z-index: 5; min-width: 220px; max-width: min(320px, calc(100% - 16px)); margin: 0; padding: 4px; list-style: none; background: var(--panel); border: 1px solid var(--field-border); border-radius: var(--control-radius); box-shadow: 0 12px 28px #0008; }
 .diary-suggest li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 10px; border-radius: 5px; font-size: 13px; cursor: pointer; }
