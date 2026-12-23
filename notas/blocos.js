@@ -42,6 +42,16 @@ export function parseBlock(lines) {
   return { kind: type.kind, filters };
 }
 
+/** Filtros do primeiro bloco de tarefas válido da nota, ou `null`. Dizem a que projeto ou pessoa ela se refere. */
+export function noteFilters(text) {
+  for (const [, mark, code] of text.matchAll(/^```(.*)\n([\s\S]*?)^```/gm)) {
+    if (mark.trim() !== BLOCK_FENCE) continue;
+    const { kind, filters } = parseBlock(code.split('\n'));
+    if (kind === 'tasks') return filters;
+  }
+  return null;
+}
+
 const byNewest = (days) => Object.keys(days).sort().reverse();
 
 /** Pendências de todos os dias, do mais recente ao mais antigo, e depois as concluídas há pouco, da última à primeira. */

@@ -77,7 +77,7 @@ const ITEM = /^(\s*)([-*+]|\d+[.)])\s+(?:\[([ xX])\]\s+)?(.*)$/;
 const DIVIDER = /^\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*(?::?-{3,}:?)?\s*$/;
 const cells = (line) => line.trim().replace(/^\||\|$/g, '').split('|').map((cell) => cell.trim());
 
-function list(items, render) {
+function list(items, render, taskAction) {
   let html = '';
   let index = 0;
   const level = (indent) => {
@@ -86,7 +86,7 @@ function list(items, render) {
     while (index < items.length && items[index].indent >= indent) {
       const item = items[index];
       html += item.task === undefined ? `<li>${render(item.text)}`
-        : `<li class="task"><label><input type="checkbox" data-line="${item.line}"${item.task.trim() ? ' checked' : ''}><span>${render(item.text)}</span></label>`;
+        : `<li class="task"><div class="task-line"><label><input type="checkbox" data-line="${item.line}"${item.task.trim() ? ' checked' : ''}><span>${render(item.text)}</span></label>${item.task === ' ' && item.text.trim() ? taskAction(item) : ''}</div>`;
       index += 1;
       if (index < items.length && items[index].indent > item.indent) level(items[index].indent);
       html += '</li>';
@@ -100,8 +100,11 @@ function list(items, render) {
 /** Marca dos trechos que mostram registros do diário (veja `blocos.js`). */
 export const BLOCK_FENCE = 'rastro';
 
-/** `renderBlock` recebe as linhas de cada trecho ```rastro. Sem ele, o trecho aparece como código. */
-export function renderMarkdown(source, resolve, renderBlock) {
+/**
+ * `renderBlock` recebe as linhas de cada trecho ```rastro. Sem ele, o trecho aparece como código.
+ * `taskAction` devolve o HTML do botão de cada `- [ ]` com texto.
+ */
+export function renderMarkdown(source, resolve, { renderBlock, taskAction = () => '' } = {}) {
   const { body, offset } = splitFrontmatter(source);
   const lines = body.split(/\r?\n/);
   const render = (text) => inline(text, resolve);
@@ -137,7 +140,7 @@ export function renderMarkdown(source, resolve, renderBlock) {
         const [, indent, mark, task, text] = lines[i].match(ITEM);
         items.push({ indent: indent.replace(/\t/g, '  ').length, mark, task, text, line: i + offset });
       }
-      html += list(items, render);
+      html += list(items, render, taskAction);
     } else {
       const start = i;
       for (i += 1; i < lines.length && lines[i].trim() && !/^(?:#{1,6}\s|>|```)/.test(lines[i]) && !ITEM.test(lines[i]); i += 1);
@@ -156,9 +159,15 @@ export function highlightSource(source) {
     .replace(/(^|[\s(])(#[\p{L}][\p{L}\d_/-]*)/gmu, '$1<b class="s-link">$2</b>') + '\n';
 }
 
+/** O item `- [ ]` em aberto da linha, ou `null`. */
+export function taskLine(line = '') {
+  const [, indent, mark, task, text] = line.replace(/\r$/, '').match(ITEM) ?? [];
+  return task === ' ' ? { indent, mark, text } : null;
+}
+
 export const openTasks = (text) => text.split('\n').flatMap((line, index) => {
-  const match = line.match(ITEM);
-  return match && match[3] === ' ' ? [{ line: index, text: match[4] }] : [];
+  const item = taskLine(line);
+  return item ? [{ line: index, text: item.text }] : [];
 });
 
 export function toggleTask(text, line) {

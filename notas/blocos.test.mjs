@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { blockCompletions, blockDecisions, blockTasks, parseBlock, renderBlock } from './blocos.js';
+import { blockCompletions, blockDecisions, blockTasks, noteFilters, parseBlock, renderBlock } from './blocos.js';
 import { renderMarkdown } from './markdown.js';
 
 const today = '2026-12-23';
@@ -91,10 +91,23 @@ test('o HTML escapa textos do diário e do filtro e informa as tarefas mostradas
 test('só trechos rastro viram blocos, e sem o desenho deles continuam como código', () => {
   const source = '```rastro\ntarefas\n```\n\n```js\ntarefas\n```';
   const seen = [];
-  const html = renderMarkdown(source, () => null, (lines) => { seen.push(lines); return '<section>bloco</section>'; });
+  const html = renderMarkdown(source, () => null, { renderBlock: (lines) => { seen.push(lines); return '<section>bloco</section>'; } });
   assert.deepEqual(seen, [['tarefas']]);
   assert.equal(html, '<section>bloco</section><pre tabindex="0"><code>tarefas</code></pre>');
   assert.equal(renderMarkdown(source, () => null).match(/<pre/g).length, 2);
+});
+
+test('o botão de cada item aparece só nos que estão em aberto e têm texto', () => {
+  const source = '---\ntags: x\n---\n- [ ] Enviar\n  - [ ] Rever\n- [x] Pronto\n- [ ] \n- Texto';
+  const seen = [];
+  renderMarkdown(source, () => null, { taskAction: ({ line, text }) => { seen.push([line, text]); return ''; } });
+  assert.deepEqual(seen, [[3, 'Enviar'], [4, 'Rever']]);
+});
+
+test('os filtros da nota vêm do primeiro bloco de tarefas válido', () => {
+  const block = (...lines) => ['```rastro', ...lines, '```'].join('\n');
+  assert.deepEqual(noteFilters(`${block('decisões')}\n${block('tarefas', 'status: x')}\n${block('tarefas', 'pessoa: Ana', 'projeto: Portal')}\n${block('tarefas', 'pessoa: Rui')}`), { person: 'Ana', project: 'Portal' });
+  assert.equal(noteFilters('```js\ntarefas\n```\n- [ ] Enviar'), null);
 });
 
 test('a barra no início da linha sugere blocos e já preenche o projeto com o nome da nota', () => {

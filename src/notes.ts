@@ -9,6 +9,7 @@ function loadEditor() {
       find: mod.findVaultNote,
       openOrCreate: mod.openOrCreateVaultNote,
       openById: mod.openVaultNoteById,
+      openConversation: mod.openConversation,
       search: mod.searchVaultNotes,
     });
     return mod;
