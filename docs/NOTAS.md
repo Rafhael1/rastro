@@ -31,6 +31,29 @@ Com **Reduzir movimento** ativo no sistema, ou acima de 400 notas visíveis, os 
 - **Busca unificada (⌘K e Buscar):** encontra dias do diário e notas do acervo na mesma lista, identificados por tipo, ou cria uma nota nova.
 - **Pendências:** reúne os `- [ ]` de todo o acervo.
 
+## Blocos vivos
+
+Um bloco mostra, dentro de uma nota, registros que continuam no diário. A nota guarda só o filtro, e o diário segue como única fonte: o que você muda no bloco aparece em **Hoje**, e o que muda em **Hoje** aparece no bloco.
+
+````md
+```rastro
+tarefas
+projeto: Portal do cliente
+```
+````
+
+| Primeira linha | Filtros | O que aparece |
+| --- | --- | --- |
+| `tarefas` | `projeto:`, `pessoa:` e `assunto:`, combináveis. Sem filtro, todas. | Pendências de qualquer dia, do mais recente ao mais antigo, e depois as concluídas nos últimos 7 dias. Tarefas reprogramadas aparecem só no dia de destino. |
+| `decisões` | `citam:` com um projeto, uma pessoa ou um termo. Sem filtro, todas. | Decisões dos fechamentos que contêm o termo inteiro no texto ou no motivo, ou que vieram de uma linha com esse `#projeto`. Somente leitura. |
+
+- **Inserir:** no modo Escrever, digite `/` no início de uma linha e escolha o bloco. Se a nota tem o nome de um projeto, pessoa ou assunto do diário, o filtro já vem preenchido. Na linha do filtro, o editor sugere os nomes usados no diário.
+- **Usar:** no modo Ler, o seletor muda o status com a data de hoje, mesmo em tarefas de outros dias. Escolher **Aguardando** em uma tarefa sem pessoa abre o formulário dela em **Hoje**. **Nova tarefa para hoje** cria a tarefa no diário de hoje com o projeto, a pessoa e o assunto do filtro. Clicar no título abre o dia do registro.
+- **Comparação:** projetos seguem a regra de `#projeto` (`novo-onboarding` corresponde a “Novo onboarding”). Pessoas e assuntos ignoram acentos e caixa. Os outros nomes de uma ficha de pessoa não entram na comparação.
+- **Erros:** um tipo ou filtro desconhecido, ou um filtro sem valor, mostra o que corrigir e o texto do bloco.
+
+As tarefas de um bloco não se repetem em **Conexões → Tarefas** durante a leitura. O filtro e o desenho ficam em [`blocos.js`](../notas/blocos.js), e as mudanças passam pelas mesmas funções de [`app.js`](../app.js) que **Hoje** usa.
+
 ## Gravação
 
 - O Rust ([`vault.rs`](../src-tauri/src/vault.rs)) escolhe a pasta pelo seletor do sistema e aceita da interface só caminhos relativos, sem itens ocultos nem atalhos.
@@ -47,11 +70,12 @@ Com **Reduzir movimento** ativo no sistema, ou acima de 400 notas visíveis, os 
 - A sincronização de Notas é opcional e precisa ser ativada em cada dispositivo com **Configurações → Sincronizar Notas neste dispositivo**, usando a mesma chave `RSTR-…` do diário. O acervo inteiro viaja cifrado em um cofre próprio (sal `rastro-notas-v1`) e em um único registro de até 16 MiB ([`mesclar.js`](../notas/mesclar.js), [`notes-sync.ts`](../src/notes-sync.ts) e [`sync_notes.rs`](../src-tauri/src/sync_notes.rs)). Exclusões também são sincronizadas; edições simultâneas preservam a versão remota no caminho original e salvam a cópia local como `Nome (conflito N).md`. Trocar a pasta no desktop desativa a sincronização de Notas até ser reativada. As imagens ficam só no dispositivo em que foram adicionadas (arquivos na pasta no desktop, IndexedDB na versão web) e não entram na sincronização; nos outros dispositivos aparecem como aviso.
 - No Linux, editar uma nota renova a data de criação do arquivo, usada na linha do tempo. Dias do diário usam a data do nome.
 - O mapa compara todas as notas entre si. Acima de cerca de mil notas, o cálculo precisa sair da linha principal.
+- Fora do Rastro (no Obsidian ou em **Baixar .md**), um bloco vivo aparece como código com o filtro, sem as tarefas. Nos dias projetados do diário e no editor de **Hoje**, ele também fica como texto.
 - A POC web (`node server.mjs`) não inclui Notas.
 
 ## Desenvolvimento
 
-`npm run dev:pwa` abre a interface no navegador usando o armazenamento local em `rastro.notas` (vazio em um perfil novo). `npm run test:web` cobre a fila de gravação ([`acervo-aberto.test.mjs`](../notas/acervo-aberto.test.mjs)), a mesclagem de Notas ([`mesclar.test.mjs`](../notas/mesclar.test.mjs)) e o índice entre dias e notas ([`vetores.test.mjs`](../notas/vetores.test.mjs)).
+`npm run dev:pwa` abre a interface no navegador usando o armazenamento local em `rastro.notas` (vazio em um perfil novo). `npm run test:web` cobre a fila de gravação ([`acervo-aberto.test.mjs`](../notas/acervo-aberto.test.mjs)), a mesclagem de Notas ([`mesclar.test.mjs`](../notas/mesclar.test.mjs)), os blocos vivos ([`blocos.test.mjs`](../notas/blocos.test.mjs)) e o índice entre dias e notas ([`vetores.test.mjs`](../notas/vetores.test.mjs)).
 
 Para rodar o desktop sem tocar no seu diário, use outro identificador. A migração 008 impede versões anteriores do Rastro de abrir o banco:
 

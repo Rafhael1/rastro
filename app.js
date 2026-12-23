@@ -1409,7 +1409,7 @@ document.addEventListener('click', (event) => {
 });
 
 export {
-  $, activeDate, activeDay, appendNote, classificationKey, classificationOptions, connectNotes, dateFromKey, dateKey, dateLabel, days, escapeHTML,
-  findNote, firstDate, hasRecord, icon, isPending, lastDate, navigate, newId, newTask, notesProject, pendingReview, scheduleReview, setNavigation, setTaskStatus,
+  $, activeDate, activeDay, appendNote, classificationKey, classificationOptions, connectNotes, dateFromKey, dateKey, dateLabel, days, editTask, escapeHTML,
+  findNote, firstDate, hasRecord, icon, isPending, knownProjects, lastDate, navigate, newId, newTask, notesProject, pendingReview, scheduleReview, setNavigation, setTaskStatus,
   shiftDate, shortDate, showToast, showWorkspace, startDiary, statusLabels, taskClassification, today, updateDiary,
 };
