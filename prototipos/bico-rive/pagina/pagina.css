@@ -1,0 +1,36 @@
+.prototipo main { max-width: 1040px; margin: 0 auto; padding: 40px 24px 64px; display: grid; gap: 48px; }
+.rosto { display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 40px; align-items: center; }
+.palco canvas { display: block; width: 100%; aspect-ratio: 94 / 118; }
+.etiqueta { margin: 0 0 8px; color: var(--muted); }
+.conversa { display: grid; gap: 18px; justify-items: start; }
+.conversa h1 { min-height: 2.2em; }
+.escolhas { display: flex; flex-wrap: wrap; gap: 8px; }
+.escolhas button { min-height: 36px; padding: 7px 12px; color: var(--text); font: inherit; font-size: 13px; border: 1px solid var(--field-border); border-radius: var(--control-radius); background: transparent; cursor: pointer; }
+.escolhas button:hover { background: var(--hover-surface); }
+.escolhas button[aria-pressed='true'] { color: var(--accent-ink); border-color: var(--accent); background: var(--accent); }
+.escolhas button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tabela { display: grid; grid-template-columns: auto repeat(4, minmax(0, 1fr)); gap: 20px 24px; align-items: end; margin-top: 20px; }
+.tabela > span { color: var(--muted); font-size: 13px; }
+.celula { position: relative; }
+.celula canvas { display: block; }
+.moldura { position: relative; }
+.moldura canvas { position: absolute; }
+/* Nos tamanhos de avatar o app mostra só a cabeça, sem o rastro. */
+.moldura:is(.t28, .t36) { clip-path: inset(-30% -30% 0); }
+.t28 { width: 28px; height: 29.7px; } .t36 { width: 36px; height: 38.2px; } .t52 { width: 52px; height: 69.8px; } .t160 { width: 160px; height: 214.9px; }
+.celula .bico.t160 { width: 160px; height: auto; }
+.moldura.t28 canvas { width: 39.9px; height: 50.1px; left: -5.1px; top: -9.3px; }
+.moldura.t36 canvas { width: 51.3px; height: 64.4px; left: -6.5px; top: -12px; }
+.moldura.t52 canvas { width: 69.8px; height: 87.7px; left: -8.9px; top: -8.9px; }
+.moldura.t160 canvas { width: 214.9px; height: 269.7px; left: -27.4px; top: -27.4px; }
+#pesos { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin: 20px 0 0; }
+#pesos dt { color: var(--muted); font-size: 13px; }
+#pesos dd { margin: 2px 0 0; font-size: 20px; }
+#erro:empty { display: none; }
+#erro { padding: 12px 14px; border: 1px solid var(--field-border); border-radius: var(--control-radius); }
+@media (max-width: 760px) {
+  .rosto { grid-template-columns: minmax(0, 1fr); }
+  .palco { max-width: 260px; margin: 0 auto; }
+  .tabela { grid-template-columns: auto repeat(3, auto); justify-content: start; }
+  .tabela .so-largo { display: none; }
+}

@@ -601,7 +601,7 @@ export function openClosing(proposals) {
       <label class="closing-choice"><input type="checkbox" name="suggestion" value="${index}" checked>
         <span><small data-kind="${kind}">${closingKinds[kind]}</small><strong>${escapeHTML(update ? reviewTitle(update) : text)}</strong></span>
       </label>
-      ${previous ? `<p>Bico · Confira a decisão de ${shortDate(previous.key)} — ${escapeHTML(previous.text)}</p>` : ''}
+      ${previous ? `<p><span class="bico-voice">Bico · </span>Confira a decisão de ${shortDate(previous.key)} — ${escapeHTML(previous.text)}</p>` : ''}
       ${update ? `<p>${escapeHTML(text)}</p><label for="change-${index}">Novo status</label>
         <select id="change-${index}"><option value="done" ${update.to === 'done' ? 'selected' : ''}>Concluída</option><option value="open" ${update.to === 'open' ? 'selected' : ''}>Em aberto</option></select>` : ''}
       ${title ? `<div class="closing-date"><label for="title-${index}">Tarefa</label><input required maxlength="100" pattern=".*\\S.*" id="title-${index}" value="${escapeHTML(title.slice(0, 100))}"></div>` : ''}
@@ -688,10 +688,10 @@ function refreshToday() {
   renderDay();
 }
 
-/** Aviso curto falado pelo Bico. `mood` escolhe a expressão: `ok`, `celebrate` ou `alert`. */
+/** Aviso curto. O Bico fala em `ok`, `celebrate` e `unsure`; em `error`, a falha é do app e ele fica de fora. */
 function showToast(message, mood = 'ok') {
   clearTimeout(toastTimeout);
-  $('toast').innerHTML = `${mascotSVG({ state: mood, size: 18, head: true })}<span></span>`;
+  $('toast').innerHTML = `${mood === 'error' ? icon('warning') : mascotSVG({ state: mood, size: 28, head: true })}<span></span>`;
   $('toast').lastElementChild.textContent = message;
   $('toast').dataset.mood = mood;
   $('toast').hidden = false;

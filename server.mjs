@@ -16,6 +16,10 @@ const files = new Map([
   ['/briefing.js', ['briefing.js', 'text/javascript']],
   ['/mascot.js', ['mascot.js', 'text/javascript']],
   ['/mascot-art.js', ['mascot-art.js', 'text/javascript']],
+  ['/mascot-stage.js', ['mascot-stage.js', 'text/javascript']],
+  ['/bico.riv', ['bico.riv', 'application/octet-stream']],
+  ['/node_modules/@rive-app/canvas-lite/rive.js', ['node_modules/@rive-app/canvas-lite/rive.js', 'text/javascript']],
+  ['/node_modules/@rive-app/canvas-lite/rive.wasm', ['node_modules/@rive-app/canvas-lite/rive.wasm', 'application/wasm']],
   ['/diary-search.js', ['diary-search.js', 'text/javascript']],
   ['/people.js', ['people.js', 'text/javascript']],
   ['/intelligence.js', ['intelligence.js', 'text/javascript']],
@@ -160,7 +164,7 @@ createServer(async (request, response) => {
     json(response, 403, { error: 'Use o endereço local do Rastro.' });
     return;
   }
-  response.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' blob:; frame-src blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  response.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' blob:; frame-src blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   response.setHeader('X-Content-Type-Options', 'nosniff');
   try {
     const path = request.url.split('?')[0];
@@ -182,7 +186,7 @@ createServer(async (request, response) => {
       return;
     }
     const content = await readFile(new URL(file[0], import.meta.url));
-    response.writeHead(200, { 'content-type': file[1] + '; charset=utf-8', 'cache-control': 'no-cache' });
+    response.writeHead(200, { 'content-type': file[1].startsWith('text/') ? file[1] + '; charset=utf-8' : file[1], 'cache-control': 'no-cache' });
     response.end(content);
   } catch {
     if (!response.headersSent) json(response, 500, { error: 'Erro interno do Rastro.' });

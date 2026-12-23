@@ -55,7 +55,7 @@ function validKey(key, min = firstDate) {
 }
 
 function statusMessage(target, message, state = '') {
-  const thinking = state === 'busy' ? mascotSVG({ state: 'think', size: 14, head: true }) : '';
+  const thinking = state === 'busy' ? mascotSVG({ state: 'think', size: 18, head: true }) : '';
   target.innerHTML = '<p class="intel-message" data-state="' + state + '">' + thinking + escapeHTML(message) + '</p>';
 }
 
@@ -123,10 +123,10 @@ function sourceCatalog(start = firstDate, end = lastDate, forChat = false, subje
 
 const conversation = [];
 
-/** Troca a expressão do Bico numa resposta do chat conforme a etapa. */
+/** Troca a expressão do Bico numa resposta do chat conforme a etapa. Em `error`, a falha é do app e ele fica de fora. */
 function setReplyMood(says, state) {
   says.dataset.state = state;
-  says.firstElementChild.innerHTML = mascotSVG({ state, size: 22, head: true });
+  says.firstElementChild.innerHTML = state === 'error' ? icon('warning') : mascotSVG({ state, size: 28, head: true });
 }
 
 async function askDiary(event) {
@@ -171,11 +171,11 @@ async function askDiary(event) {
         return;
       }
     }
-    setReplyMood(says, 'sleep');
+    setReplyMood(says, 'unsure');
     statusMessage(reply, 'Não encontrei registros sobre isso no diário. Tente citar uma pessoa, um projeto ou um período.');
     reply.insertAdjacentHTML('beforeend', unindexed);
   } catch (error) {
-    setReplyMood(says, 'alert');
+    setReplyMood(says, 'error');
     statusMessage(reply, error.message, 'error');
     if (!input.value) input.value = question;
   } finally {
@@ -381,7 +381,7 @@ async function storeReport(output, kind, button) {
       };
     })();
   if (!data.items.length) {
-    showToast('Selecione ao menos um item para salvar');
+    showToast('Selecione ao menos um item para salvar', 'unsure');
     return;
   }
   const report = { id: output.id, kind, periodStart: output.start, periodEnd: output.end, createdOn: today, data };
@@ -394,7 +394,7 @@ async function storeReport(output, kind, button) {
     showToast(kind === 'week' ? 'Resumo salvo' : 'Rascunho salvo');
   } catch (error) {
     button.disabled = false;
-    showToast(error.message ?? 'Não foi possível salvar.', 'alert');
+    showToast(error.message ?? 'Não foi possível salvar.', 'error');
   }
 }
 
@@ -975,7 +975,7 @@ $('saved-reports').addEventListener('click', async (event) => {
       await navigator.clipboard.writeText(reportText(report));
       showToast('Texto copiado');
     } catch {
-      showToast('Não foi possível copiar o texto', 'alert');
+      showToast('Não foi possível copiar o texto', 'error');
     }
   }
   if (!remove) return;
@@ -993,7 +993,7 @@ $('saved-reports').addEventListener('click', async (event) => {
     showToast('Resumo excluído');
   } catch (error) {
     remove.disabled = false;
-    showToast(error.message ?? 'Não foi possível excluir.', 'alert');
+    showToast(error.message ?? 'Não foi possível excluir.', 'error');
   }
 });
 $('draft-result').addEventListener('click', async (event) => {
@@ -1026,7 +1026,7 @@ $('new-chat').addEventListener('click', () => {
   $('new-chat').hidden = true;
   $('diary-question').focus();
 });
-$('chat-intro-mascot').innerHTML = mascotSVG({ state: 'rest', size: 30 });
+$('chat-intro-mascot').innerHTML = mascotSVG({ state: 'rest', size: 36 });
 $('chat-intro').addEventListener('click', (event) => {
   const suggestion = event.target.closest('button');
   if (!suggestion) return;

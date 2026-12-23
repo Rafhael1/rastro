@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bico em Rive</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/pagina.css">
+</head>
+<body class="prototipo">
+  <main>
+    <section class="rosto" aria-labelledby="fala">
+      <div class="palco" id="palco"></div>
+      <div class="conversa">
+        <p class="etiqueta">Protótipo em Rive, fora do app</p>
+        <h1 id="fala" aria-live="polite"></h1>
+        <div class="escolhas" id="humores" role="group" aria-label="Humor do Bico"></div>
+        <div class="escolhas" id="paletas" role="group" aria-label="Paleta"></div>
+        <button class="button button-quiet" id="repetir" type="button">Repetir reação</button>
+      </div>
+    </section>
+
+    <section aria-labelledby="titulo-comparar">
+      <h2 id="titulo-comparar">Lado a lado com o SVG de hoje</h2>
+      <div class="tabela" id="comparar"></div>
+    </section>
+
+    <section aria-labelledby="titulo-peso">
+      <h2 id="titulo-peso">Peso</h2>
+      <dl id="pesos"></dl>
+    </section>
+    <p id="erro" role="alert"></p>
+  </main>
+  <script src="/rive.js"></script>
+  <script type="module" src="/pagina.mjs"></script>
+</body>
+</html>
