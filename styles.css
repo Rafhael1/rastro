@@ -627,7 +627,7 @@ dialog label span, .capture label span { color: var(--muted); font-weight: 400; 
 .action-item { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-top: 9px; }
 .action-item p { margin: 4px 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 dialog .action-choice, .capture .action-choice, .settings-panel .action-choice { display: flex; gap: 5px; align-items: center; margin: 0; }
-#sync-on .action-choice { margin-top: 14px; }
+#sync-on .action-choice, .settings-panel .action-choice[for='show-bico'] { margin-top: 14px; }
 dialog .reminder-choice, .capture .reminder-choice { margin-top: 10px; }
 .action-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
 #unblock-form .dialog-heading, #unblock-form .dialog-description, #unblock-form label { margin: 0; }
@@ -694,37 +694,39 @@ dialog .reminder-choice, .capture .reminder-choice { margin-top: 10px; }
 /* Bico, o mascote */
 .bico { display: block; flex: none; overflow: visible; stroke: none; }
 .bico.bico { height: auto; }
-.bico.w-14 { width: 14px; }
 .bico.w-18 { width: 18px; }
-.bico.w-22 { width: 22px; }
-.bico.w-30 { width: 30px; }
-.bico.w-40 { width: 40px; }
+.bico.w-28 { width: 28px; }
+.bico.w-36 { width: 36px; }
+.bico.w-52 { width: 52px; }
 .bico-shape { fill: var(--accent); }
+.bico-wing { fill: color-mix(in srgb, var(--accent) 76%, var(--accent-ink)); }
 .bico-gleam { fill: none; stroke: #fff; stroke-opacity: .45; stroke-width: 2.4; stroke-linecap: round; }
 .bico-slit { fill: none; stroke: var(--accent-ink); stroke-width: 1.8; stroke-linecap: round; opacity: .55; }
 .bico-hole { fill: var(--accent-ink); opacity: .7; }
 .bico-cheeks { fill: #ff8fa3; opacity: .5; }
 .bico-eyes, .bico-mouth { fill: var(--accent-ink); }
-.bico .line { fill: none; stroke: var(--accent-ink); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.bico .line { fill: none; stroke: var(--accent-ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .bico .shine { fill: var(--accent); }
 .bico-trail circle, .bico-confetti > *, .bico-spark { fill: var(--accent); }
 .bico-trail circle { opacity: .55; }
-.bico-zzz { fill: var(--muted); font: 700 11px var(--sans); }
-.bico.s-sleep .bico-shape { fill: color-mix(in srgb, var(--accent) 45%, var(--surface)); }
-.bico-motion, .bico-body, .bico-eyes, .bico-trail circle, .bico-confetti > *, .bico-spark, .bico-zzz text { transform-box: view-box; }
+.bico-motion, .bico-body, .bico-wing, .bico-eyes, .bico-trail circle, .bico-confetti > *, .bico-spark { transform-box: view-box; }
 .bico-motion { transform-origin: 32px 71px; }
 .bico-body { transform-origin: 32px 40px; }
+.bico-wing { transform-origin: 49px 31px; }
 .bico-eyes { transform-origin: 32px 25px; }
+.bico-spark { transform-origin: 59px 2.8px; }
 
+/* Só `think` repete sem fim, e apenas enquanto a IA trabalha. As outras reações acontecem uma vez e o repouso se aquieta. */
 @media (prefers-reduced-motion: no-preference) {
-  .bico:is(.s-rest, .s-found, .s-alert) .bico-eyes { animation: bico-blink 5.2s infinite; }
-  .bico.s-rest .bico-motion { animation: bico-sway 4.4s ease-in-out infinite alternate; }
-  .bico.s-sleep .bico-body { animation: bico-breathe 3.8s ease-in-out infinite; }
-  /* Achados e alertas reagem uma vez ao surgir; repetir sem parar ensina a ignorar o Bico. */
-  .bico.s-found .bico-body { animation: bico-hop 1.9s cubic-bezier(.3, 1.3, .5, 1) 2; }
-  .bico.s-alert .bico-motion { animation: bico-shiver 2.4s ease-in-out 2; }
+  .bico:is(.s-rest, .s-found, .s-unsure) .bico-eyes { animation: bico-blink 5.2s 12; }
+  .bico.s-rest .bico-motion { animation: bico-sway 4.4s ease-in-out 3; }
+  .bico.s-found .bico-body { animation: bico-hop 1s cubic-bezier(.3, 1.3, .5, 1) 2; }
+  .bico.s-found .bico-wing { animation: bico-raise .5s cubic-bezier(.3, 1.6, .5, 1); }
+  .bico.s-unsure .bico-motion { animation: bico-doubt 1.1s ease-in-out; }
   .bico.s-ok .bico-motion { animation: bico-nod .9s cubic-bezier(.2, .8, .2, 1); }
+  .bico.s-ok .bico-wing.is-right { animation: bico-raise .5s cubic-bezier(.3, 1.6, .5, 1); }
   .bico.s-celebrate .bico-body { animation: bico-hop .8s cubic-bezier(.3, 1.3, .5, 1) 3; }
+  .bico.s-celebrate .bico-wing { animation: bico-flap .4s ease-in-out 6; }
   .bico.s-celebrate .bico-confetti > * { animation: bico-fall 1.4s ease-out both; }
   .bico.s-think .bico-motion { animation: bico-write 1.2s ease-in-out infinite alternate; }
   .bico.s-think .bico-trail circle { animation: bico-ink 1.5s ease-in-out infinite both; }
@@ -732,30 +734,28 @@ dialog .reminder-choice, .capture .reminder-choice { margin-top: 10px; }
   .bico.s-think .bico-trail circle:nth-child(3) { animation-delay: .3s; }
   .bico.s-think .bico-trail circle:nth-child(4) { animation-delay: .45s; }
   .bico.s-think .bico-trail circle:nth-child(5) { animation-delay: .6s; }
-  .bico.is-head.s-think .bico-motion { animation-duration: .7s; }
-  .bico-spark { animation: bico-pulse 1.8s ease-in-out infinite; transform-origin: 58px 12.8px; }
-  .bico-zzz text { animation: bico-drift 3.2s ease-out infinite both; }
-  .bico-zzz text + text { animation-delay: 1.4s; }
+  .bico-spark { animation: bico-pulse 1.2s ease-in-out 3; }
+  .bico-trigger:hover .bico.s-rest .bico-wing { animation: bico-flap .3s ease-in-out 2; }
   .bico.is-poked .bico-body { animation: bico-poke .6s ease-out; }
 }
 @keyframes bico-blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
-@keyframes bico-sway { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
-@keyframes bico-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.03, .97); } }
+@keyframes bico-sway { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-3deg); } 75% { transform: rotate(3deg); } }
 @keyframes bico-hop { 0%, 60%, 100% { transform: translateY(0) scale(1, 1); } 12% { transform: translateY(0) scale(1.07, .92); } 30% { transform: translateY(-6px) scale(.94, 1.08); } 48% { transform: translateY(0) scale(1.04, .96); } }
-@keyframes bico-shiver { 0%, 80%, 100% { transform: rotate(0); } 85% { transform: rotate(4deg); } 90% { transform: rotate(-3deg); } 95% { transform: rotate(1.5deg); } }
+@keyframes bico-raise { from { transform: rotate(70deg); } to { transform: rotate(0); } }
+@keyframes bico-flap { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-26deg); } }
+@keyframes bico-doubt { 0%, 100% { transform: rotate(0); } 40% { transform: rotate(8deg); } 70% { transform: rotate(6deg); } }
 @keyframes bico-nod { 0% { transform: rotate(-10deg); } 50% { transform: rotate(5deg); } 100% { transform: rotate(0); } }
 @keyframes bico-write { from { transform: rotate(-9deg) translateX(-1px); } to { transform: rotate(7deg) translateX(1px); } }
 @keyframes bico-ink { 0%, 10% { opacity: 0; } 35%, 70% { opacity: .75; } 100% { opacity: 0; } }
 @keyframes bico-fall { from { translate: 0 0; opacity: 1; } to { translate: 0 18px; opacity: 0; } }
-@keyframes bico-pulse { 0%, 100% { transform: scale(.75); opacity: .55; } 50% { transform: scale(1.1); opacity: 1; } }
 @keyframes bico-poke { 0%, 100% { transform: translateY(0) scale(1, 1); } 15% { transform: translateY(0) scale(1.16, .82); } 38% { transform: translateY(-3px) scale(.9, 1.12); } 62% { transform: translateY(0) scale(1.05, .96); } }
-@keyframes bico-drift { 0% { transform: translate(-4px, 6px); opacity: 0; } 30% { opacity: 1; } 100% { transform: translate(4px, -8px); opacity: 0; } }
+@keyframes bico-pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(.7); opacity: .55; } }
 
 .bico-companion { position: relative; }
 .bico-trigger { position: relative; display: inline-flex; align-items: center; gap: 7px; min-height: 36px; max-width: 260px; padding: 3px 12px 3px 8px; color: var(--text); font: inherit; font-size: 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); cursor: pointer; }
 .bico-trigger:hover, .bico-trigger[aria-expanded='true'] { border-color: var(--field-hover-border); }
 .bico-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.bico-avatar { display: grid; place-items: center; width: 22px; margin-block: -4px; }
+.bico-avatar { display: grid; place-items: center; width: 28px; margin-block: -4px; }
 .bico-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bico-badge { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border: 1px solid var(--field-border); border-radius: 999px; color: var(--text); background: var(--panel); font-size: 11px; font-weight: 700; line-height: 16px; text-align: center; }
 .bico-panel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 6; width: min(340px, calc(100vw - 32px)); display: grid; gap: 10px; padding: 16px; border: 1px solid var(--line); border-radius: var(--panel-radius); background: var(--panel); box-shadow: 0 18px 40px #0008; }
@@ -764,13 +764,11 @@ dialog .reminder-choice, .capture .reminder-choice { margin-top: 10px; }
 .bico-panel header { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; }
 .bico-panel h2 { font-size: 17px; }
 .bico-panel header p { margin: 3px 0 0; color: var(--muted); font-size: 13px; line-height: 1.4; }
-.bico-panel .nav-label { margin: 4px 0 0; }
 .bico-signals { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .bico-signals button { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; width: 100%; padding: 8px 10px; color: var(--text); font: inherit; font-size: 13px; line-height: 1.4; text-align: left; border: 0; border-radius: var(--control-radius); background: var(--surface); cursor: pointer; }
 .bico-signals button:hover { background: var(--hover-surface); }
 .bico-signals button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .bico-signals svg { width: 15px; height: 15px; margin-top: 2px; color: var(--accent); }
-.bico-signals .tone-alert svg { color: #ffaf9e; }
 .bico-quiet { margin: 0; padding: 10px 12px; color: var(--muted); font-size: 13px; border-radius: var(--control-radius); background: var(--surface); }
 .bico-signals[hidden], .bico-quiet[hidden] { display: none; }
 .bico-ask { position: relative; display: grid; }
@@ -787,15 +785,16 @@ dialog .reminder-choice, .capture .reminder-choice { margin-top: 10px; }
 kbd { display: inline-block; min-width: 1.7em; padding: 1px 5px; color: var(--muted); font: 600 11px/1.5 var(--sans); text-align: center; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; background: var(--surface); }
 kbd + kbd { margin-inline-start: 2px; }
 
-.toast[data-mood='alert'] { border-color: #ffaf9e66; }
+.toast[data-mood='error'] { border-color: #ffaf9e66; }
+.toast[data-mood='error'] svg, .bico-says[data-state='error'] > span { color: #ffaf9e; }
 
 /* Conversa com o diário: a pergunta em balão, a resposta assinada pelo Bico. */
 .intel-message .bico { display: inline-block; margin-inline-end: 6px; vertical-align: -3px; }
 #diary-conversation:not(:empty) { display: grid; gap: 18px; padding: 4px 2px 6px; }
 .chat-turn { display: grid; gap: 10px; }
 .chat-question { justify-self: end; max-width: 86%; margin: 0; padding: 8px 12px; color: var(--text); font-size: 14px; line-height: 1.45; border: 1px solid var(--accent-border); border-radius: 14px 14px 4px 14px; background: var(--accent-surface); }
-.bico-says { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; align-items: start; }
-.bico-says > span { display: grid; place-items: center; width: 26px; height: 30px; }
+.bico-says { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; align-items: start; }
+.bico-says > span { display: grid; place-items: center; width: 28px; height: 30px; }
 .bico-says .intel-message { margin-top: 4px; font-size: 13px; }
 .bico-says .intel-message .bico { display: none; }
 .bico-says[data-state='think'] .intel-message { color: var(--accent); }
@@ -811,6 +810,13 @@ kbd + kbd { margin-inline-start: 2px; }
 .chat-intro { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: start; margin-bottom: 4px; }
 .chat-intro[hidden] { display: none; }
 .chat-intro p { margin: 2px 0 10px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+
+/* “Mostrar o Bico” desligado: some o personagem; perguntas, achados e avisos continuam. */
+:root[data-bico='off'] :is(.bico, .bico-voice, .bico-avatar, #bico-panel-mascot, #chat-intro-mascot, .bico-says > span) { display: none; }
+:root[data-bico='off'] :is(.bico-says, .chat-intro, .bico-panel header) { grid-template-columns: minmax(0, 1fr); }
+:root[data-bico='off'] .bico-title { display: block; }
+:root[data-bico='off'] .bico-trigger { padding-inline: 12px; }
+
 .chat-suggestions { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .chat-suggestions button { display: block; width: 100%; padding: 8px 12px; color: var(--text); font-size: 13px; line-height: 1.35; text-align: left; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--surface); cursor: pointer; }
 .chat-suggestions button:hover { border-color: var(--accent-border); background: var(--hover-surface); }

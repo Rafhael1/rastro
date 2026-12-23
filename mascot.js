@@ -38,6 +38,15 @@ export function readBico() {
   };
 }
 
+/* “Mostrar o Bico” é uma preferência deste dispositivo, como a paleta. Desligada, só o personagem some. */
+const visibility = $('show-bico');
+const visibilityKey = 'rastro.bico';
+try {
+  visibility.checked = localStorage.getItem(visibilityKey) !== 'off';
+} catch {
+  $('bico-status').textContent = 'Não foi possível carregar a preferência do Bico.';
+}
+
 let reading = { signals: [], state: 'rest', title: 'Abrindo o diário…', message: '' };
 const modKey = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 let thinking = 0;
@@ -52,13 +61,13 @@ function currentState() {
 function renderTrigger() {
   const state = currentState();
   const count = reading.signals.length;
-  const label = !count && !thinking ? 'Perguntar ao diário' : `Bico: ${thinking ? 'pensando' : reading.title}${count ? `. ${count} ${count === 1 ? 'aviso' : 'avisos'}` : ''}`;
+  const label = !count && !thinking ? 'Perguntar ao diário' : `${visibility.checked ? 'Bico: ' : ''}${thinking ? 'pensando' : reading.title}${count ? `. ${count} ${count === 1 ? 'aviso' : 'avisos'}` : ''}`;
   const trigger = $('bico-trigger');
   trigger.setAttribute('aria-label', label);
   trigger.title = `${label} (${modKey}K)`;
   if (state !== shownState) {
     shownState = state;
-    $('bico-avatar').innerHTML = mascotSVG({ state, size: 22 });
+    $('bico-avatar').innerHTML = mascotSVG({ state, size: 28, head: true });
   }
   $('bico-title').textContent = thinking ? 'Pensando…' : count ? reading.title : 'Perguntar';
   $('bico-badge').hidden = !count;
@@ -66,8 +75,8 @@ function renderTrigger() {
 }
 
 function renderPanel() {
-  $('bico-panel-mascot').innerHTML = mascotSVG({ state: reading.state, size: 40 });
-  $('bico-panel-title').textContent = reading.title;
+  $('bico-panel-mascot').innerHTML = mascotSVG({ state: reading.state, size: 52 });
+  $('bico-panel-title').textContent = reading.state === 'rest' && !visibility.checked ? 'Perguntar ao diário' : reading.title;
   $('bico-panel-message').textContent = reading.message;
   $('bico-signals').innerHTML = reading.signals.map((signal, index) => `
     <li><button type="button" data-signal="${index}">${icon(signal.action === 'updates' ? 'return' : 'history')}<span>${escapeHTML(signal.text)}</span></button></li>`).join('');
@@ -186,7 +195,7 @@ document.addEventListener('rastro:thinking', ({ detail }) => {
 /** Reações passageiras disparadas pelos avisos do app (por exemplo, comemorar o fechamento). */
 let lastCelebration = 0;
 document.addEventListener('rastro:moment', ({ detail }) => {
-  if (detail !== 'celebrate' && detail !== 'ok') return;
+  if (!['celebrate', 'ok', 'unsure'].includes(detail)) return;
   // Comemora pouco: no máximo uma vez a cada 20 segundos, para a festa continuar significando algo.
   if (detail === 'celebrate') {
     if (Date.now() - lastCelebration < 20_000) return;
@@ -194,9 +203,26 @@ document.addEventListener('rastro:moment', ({ detail }) => {
   }
   clearTimeout(momentTimer);
   moment = detail;
+  shownState = ''; // Refaz a reação mesmo quando o humor se repete.
   renderTrigger();
   momentTimer = setTimeout(() => {
     moment = null;
     renderTrigger();
   }, detail === 'celebrate' ? 3200 : 1800);
+});
+
+function applyVisibility() {
+  document.documentElement.dataset.bico = visibility.checked ? 'on' : 'off';
+  renderTrigger();
+}
+applyVisibility();
+visibility.addEventListener('change', () => {
+  try {
+    localStorage.setItem(visibilityKey, visibility.checked ? 'on' : 'off');
+    $('bico-status').textContent = '';
+  } catch {
+    visibility.checked = !visibility.checked;
+    $('bico-status').textContent = 'Não foi possível salvar a preferência. Tente novamente.';
+  }
+  applyVisibility();
 });

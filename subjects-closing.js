@@ -169,7 +169,7 @@ async function save() {
     }
   }
   await saveSubjects(subjects);
-  if (skipped) showToast(`${skipped === 1 ? 'Uma atualização não foi salva' : skipped + ' atualizações não foram salvas'}: o registro mudou.`, 'alert');
+  if (skipped) showToast(`${skipped === 1 ? 'Uma atualização não foi salva' : skipped + ' atualizações não foram salvas'}: o registro mudou.`, 'error');
 }
 
 $('suggest-subjects').addEventListener('click', () => void suggest());
@@ -182,6 +182,6 @@ $('subject-proposals').addEventListener('change', (event) => {
 document.addEventListener('rastro:closing-open', reset);
 document.addEventListener('rastro:closing-confirmed', (event) => {
   if (event.detail.skipped) return;
-  save().catch((error) => showToast(error instanceof Error ? error.message : 'Não foi possível salvar as linhas do tempo.', 'alert'));
+  save().catch((error) => showToast(error instanceof Error ? error.message : 'Não foi possível salvar as linhas do tempo.', 'error'));
 });
 $('closing-dialog').addEventListener('close', () => job?.abort());

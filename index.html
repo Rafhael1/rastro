@@ -20,6 +20,7 @@
     <symbol id="pen" viewBox="0 0 24 24"><path d="m15 5 4 4M4 20l4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20Z"/></symbol>
     <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
     <symbol id="pause" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></symbol>
+    <symbol id="warning" viewBox="0 0 24 24"><path d="M12 4 2.5 20h19L12 4ZM12 10v4.5M12 17.3h.01"/></symbol>
     <symbol id="spark" viewBox="0 0 24 24"><path d="M12 2c.8 6.2 3.8 9.2 10 10-6.2.8-9.2 3.8-10 10-.8-6.2-3.8-9.2-10-10 6.2-.8 9.2-3.8 10-10Z"/></symbol>
     <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
     <symbol id="return" viewBox="0 0 24 24"><path d="M19 6v6a3 3 0 0 1-3 3H5m5-5-5 5 5 5"/></symbol>
@@ -62,7 +63,7 @@
               <input id="bico-question" type="text" maxlength="800" autocomplete="off" enterkeyhint="send" placeholder="Pergunte ao diário">
               <button type="submit" class="bico-ask-send" aria-label="Perguntar ao diário" title="Perguntar ao diário"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
             </form>
-            <p class="bico-hint"><kbd data-mod>Ctrl</kbd><kbd>K</kbd> abre o Bico de qualquer tela</p>
+            <p class="bico-hint"><kbd data-mod>Ctrl</kbd><kbd>K</kbd> abre este painel de qualquer tela</p>
           </section>
         </div>
       </header>
@@ -222,7 +223,7 @@
                   <div class="chat-intro" id="chat-intro">
                     <span id="chat-intro-mascot"></span>
                     <div>
-                      <p>Oi, eu sou o Bico. Respondo com o que está escrito no seu diário e mostro de onde tirei cada coisa.</p>
+                      <p><span class="bico-voice">Oi, eu sou o Bico. </span>Respondo com o que está escrito no seu diário e mostro de onde tirei cada coisa.</p>
                       <ul class="chat-suggestions" aria-label="Sugestões de pergunta">
                         <li><button type="button">O que ficou pendente esta semana?</button></li>
                         <li><button type="button">Que decisões tomei recentemente?</button></li>
@@ -284,6 +285,8 @@
                   <div class="palette-preview" aria-hidden="true"><span></span><span></span><span></span></div>
                 </div>
                 <p class="intel-message" id="palette-status" role="status" data-state="error"></p>
+                <label class="action-choice" for="show-bico"><input type="checkbox" id="show-bico" checked> Mostrar o Bico, o mascote do Rastro</label>
+                <p class="intel-message" id="bico-status" role="status" data-state="error"></p>
               </div>
             </div>
           </section>
