@@ -1,5 +1,5 @@
 import {
-  $, classificationKey, classificationOptions, days, escapeHTML, findNote, icon, isPending, newTask, setNavigation, shiftDate,
+  $, classificationKey, classificationOptions, days, escapeHTML, findNote, icon, isPending, newTask, notesBridge, setNavigation, shiftDate,
   shortDate, showToast, showWorkspace, statusLabels, taskClassification, today, updateDiary,
 } from './app.js';
 import { mentionsPerson, prepareOneOnOne } from './intelligence.js';
@@ -79,6 +79,7 @@ function renderPeople() {
   if (people.some((name) => classificationKey(name) === selected)) filter.value = selected;
   $('people-count').textContent = `${people.length} ${people.length === 1 ? 'pessoa' : 'pessoas'}`;
   $('prepare-one-on-one').disabled = !people.length;
+  $('start-conversation').hidden = !notesBridge || !people.length;
   filter.disabled = !people.length;
   if (!people.length) {
     $('open-person-note').hidden = true;
@@ -141,6 +142,10 @@ $('person-summary').addEventListener('click', (event) => {
 });
 $('person-filter').addEventListener('change', renderPeople);
 $('decision-filter').addEventListener('input', renderDecisions);
+$('start-conversation').addEventListener('click', () => {
+  setNavigation(false);
+  notesBridge.openConversation($('person-filter').selectedOptions[0].text);
+});
 $('prepare-one-on-one').addEventListener('click', () => {
   prepareOneOnOne($('person-filter').selectedOptions[0].text);
 });
