@@ -56,7 +56,7 @@ const EXTRAS = {
 const TRAIL = '<g class="bico-trail"><circle cx="38" cy="79" r="2"/><circle cx="45" cy="82" r="2"/><circle cx="52.5" cy="82.5" r="2"/><circle cx="59.5" cy="80" r="2"/><circle cx="65.5" cy="75.5" r="2"/></g>';
 
 /** Larguras com classe em `styles.css` (`.bico.w-N`); a altura segue o `viewBox`. */
-export const mascotSizes = [18, 28, 36, 52];
+export const mascotSizes = [18, 28, 36, 52, 84];
 
 /**
  * SVG do Bico. Decorativo: o texto ao lado carrega a informação.

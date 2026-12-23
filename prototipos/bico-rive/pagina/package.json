@@ -1,0 +1,7 @@
+{
+  "name": "bico-rive-pagina",
+  "private": true,
+  "description": "Comparação entre o Bico em SVG e em Rive",
+  "scripts": { "start": "node servidor.mjs" },
+  "dependencies": { "@rive-app/canvas-lite": "2.61.0" }
+}

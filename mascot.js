@@ -1,5 +1,6 @@
 import { $, activeDate, escapeHTML, icon, shortDate, showWorkspace, setNavigation } from './app.js';
 import { mascotSVG } from './mascot-art.js';
+import { createStage } from './mascot-stage.js';
 
 /** Linha do tempo parada há semanas que voltou nas anotações do dia aberto. */
 let returned = null;
@@ -53,6 +54,8 @@ let thinking = 0;
 let moment = null;
 let momentTimer;
 let shownState = '';
+/** Bico grande da tela Hoje. Só existe depois que o diário abre: se o app falhar ao abrir, ele fica de fora. */
+let stage = null;
 
 function currentState() {
   return moment ?? (thinking ? 'think' : reading.state);
@@ -68,7 +71,9 @@ function renderTrigger() {
   if (state !== shownState) {
     shownState = state;
     $('bico-avatar').innerHTML = mascotSVG({ state, size: 28, head: true });
+    stage?.show(state);
   }
+  $('day-bico-line').textContent = thinking ? 'Pensando…' : reading.message;
   $('bico-title').textContent = thinking ? 'Pensando…' : count ? reading.title : 'Perguntar';
   $('bico-badge').hidden = !count;
   $('bico-badge').textContent = count > 9 ? '9+' : String(count);
@@ -140,7 +145,10 @@ function ask(question) {
 
 $('bico-trigger').addEventListener('click', () => {
   const opening = $('bico-panel').hidden;
-  if (opening) poke();
+  if (opening) {
+    poke();
+    stage?.show(currentState());
+  }
   setOpen(opening);
 });
 $('bico-ask').addEventListener('submit', (event) => {
@@ -179,6 +187,11 @@ $('bico-companion').addEventListener('keydown', (event) => {
 });
 
 document.addEventListener('rastro:day', refresh);
+document.addEventListener('rastro:day', () => {
+  stage = createStage($('day-bico'));
+  stage.show(currentState());
+  stage.setVisible(visibility.checked);
+}, { once: true });
 document.addEventListener('rastro:proposals', refresh);
 document.addEventListener('rastro:review-due', ({ detail }) => {
   reviewDue = detail;
@@ -211,8 +224,11 @@ document.addEventListener('rastro:moment', ({ detail }) => {
   }, detail === 'celebrate' ? 3200 : 1800);
 });
 
+$('color-palette').addEventListener('change', () => stage?.paint());
+
 function applyVisibility() {
   document.documentElement.dataset.bico = visibility.checked ? 'on' : 'off';
+  stage?.setVisible(visibility.checked);
   renderTrigger();
 }
 applyVisibility();

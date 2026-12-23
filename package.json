@@ -18,6 +18,7 @@
     "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.1",
     "@fontsource-variable/literata": "^5.3.1",
     "@noble/ciphers": "^2.5.0",
+    "@rive-app/canvas-lite": "^2.61.0",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-notification": "^2.8.1",
     "@tauri-apps/plugin-process": "^2.4.0",

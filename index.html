@@ -71,7 +71,13 @@
         <section id="notes-view" aria-label="Notas" hidden></section>
         <div id="diary-view">
         <div class="day-header">
-        <h1 class="day-heading"><button type="button" id="open-calendar" title="Escolher uma data"><span id="day-title">Hoje</span><span class="sr-only">. Escolher uma data</span><svg aria-hidden="true"><use href="#calendar"/></svg></button></h1>
+        <div class="day-lead">
+          <span class="day-bico" id="day-bico" aria-hidden="true"></span>
+          <div>
+            <h1 class="day-heading"><button type="button" id="open-calendar" title="Escolher uma data"><span id="day-title">Hoje</span><span class="sr-only">. Escolher uma data</span><svg aria-hidden="true"><use href="#calendar"/></svg></button></h1>
+            <p class="day-bico-line" id="day-bico-line"></p>
+          </div>
+        </div>
         <nav class="day-trail" aria-label="Navegar entre dias">
           <button type="button" class="icon-button" id="previous-day" aria-label="Dia anterior" title="Dia anterior"><svg aria-hidden="true"><use href="#left"/></svg></button>
           <ol id="day-trail"></ol>

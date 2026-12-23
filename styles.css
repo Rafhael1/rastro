@@ -235,6 +235,13 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 h1 { margin: 0; font-family: var(--serif); font-size: clamp(34px, 3.6vw, 48px); font-weight: 560; line-height: 1.08; letter-spacing: -.02em; }
 .date-header p { color: var(--muted); font-size: 15px; line-height: 1.5; margin: 6px 0 0; }
 .day-header { display: flex; align-items: center; justify-content: space-between; gap: 6px 16px; margin-bottom: 12px; }
+/* `flex: 1` parte de zero: a frase do Bico muda de tamanho sem empurrar a semana. */
+.day-lead { flex: 1; display: flex; align-items: center; gap: 18px; }
+.day-bico { position: relative; flex: none; width: 84px; aspect-ratio: 70 / 94; }
+.day-bico > .bico { width: 100%; }
+/* A cena do Rive tem 12 unidades de folga em volta do desenho de 70 × 94, para os pulos e as asas. */
+.day-bico canvas { position: absolute; top: calc(-100% * 12 / 94); left: calc(-100% * 12 / 70); width: calc(100% * 94 / 70); height: calc(100% * 118 / 94); pointer-events: none; }
+.day-bico-line { margin: 4px 0 0; max-width: 38ch; color: var(--muted); font-size: 14px; line-height: 1.4; text-wrap: pretty; }
 .day-heading { flex: none; max-width: 100%; white-space: nowrap; font-size: clamp(26px, 2.6vw, 32px); }
 .day-heading button { display: inline-flex; align-items: center; gap: 10px; max-width: 100%; margin-inline: -8px; padding: 2px 8px; border: 0; border-radius: var(--control-radius); background: transparent; font: inherit; letter-spacing: inherit; text-align: left; }
 .day-heading button:hover { background: var(--surface); }
@@ -530,7 +537,9 @@ dialog label span, .capture label span { color: var(--muted); font-weight: 400; 
   .main-content { padding-top: 13px; }
   .date-header { flex-wrap: wrap; margin-bottom: 16px; }
   .day-header { flex-direction: column; align-items: stretch; }
-  .day-heading { align-self: flex-start; }
+  .day-lead { flex: none; gap: 14px; }
+  .day-lead > div { min-width: 0; }
+  .day-bico { width: 64px; }
   .day-trail { flex-basis: auto; }
   .day-actions { width: 100%; flex-wrap: wrap; }
   .day-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
@@ -543,6 +552,10 @@ dialog label span, .capture label span { color: var(--muted); font-weight: 400; 
   .day-trail > .icon-button { min-width: 28px; padding: 2px; }
   #day-trail { gap: 0; }
   .trail-number { font-size: 18px; padding-inline: 4px; }
+}
+@media (max-width: 360px) {
+  .day-lead { gap: 10px; }
+  .day-bico { width: 56px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
@@ -698,6 +711,7 @@ dialog .reminder-choice, .capture .reminder-choice { margin-top: 10px; }
 .bico.w-28 { width: 28px; }
 .bico.w-36 { width: 36px; }
 .bico.w-52 { width: 52px; }
+.bico.w-84 { width: 84px; }
 .bico-shape { fill: var(--accent); }
 .bico-wing { fill: color-mix(in srgb, var(--accent) 76%, var(--accent-ink)); }
 .bico-gleam { fill: none; stroke: #fff; stroke-opacity: .45; stroke-width: 2.4; stroke-linecap: round; }
@@ -812,10 +826,13 @@ kbd + kbd { margin-inline-start: 2px; }
 .chat-intro p { margin: 2px 0 10px; color: var(--muted); font-size: 13px; line-height: 1.5; }
 
 /* “Mostrar o Bico” desligado: some o personagem; perguntas, achados e avisos continuam. */
-:root[data-bico='off'] :is(.bico, .bico-voice, .bico-avatar, #bico-panel-mascot, #chat-intro-mascot, .bico-says > span) { display: none; }
-:root[data-bico='off'] :is(.bico-says, .chat-intro, .bico-panel header) { grid-template-columns: minmax(0, 1fr); }
-:root[data-bico='off'] .bico-title { display: block; }
-:root[data-bico='off'] .bico-trigger { padding-inline: 12px; }
+:root[data-bico='off'] :is(.bico, .bico-voice, .day-bico, .day-bico-line, #chat-intro-mascot, .bico-says > span) { display: none; }
+:root[data-bico='off'] :is(.bico-says, .chat-intro) { grid-template-columns: minmax(0, 1fr); }
+/* Em Hoje, o Bico grande é o único: o botão da barra superior e o painel ficam só com o texto. */
+:is(:root[data-bico='off'], .workspace:has(#diary-view:not([hidden]))) :is(.bico-avatar, #bico-panel-mascot) { display: none; }
+:is(:root[data-bico='off'], .workspace:has(#diary-view:not([hidden]))) .bico-panel header { grid-template-columns: minmax(0, 1fr); }
+:is(:root[data-bico='off'], .workspace:has(#diary-view:not([hidden]))) .bico-title { display: block; }
+:is(:root[data-bico='off'], .workspace:has(#diary-view:not([hidden]))) .bico-trigger { padding-inline: 12px; }
 
 .chat-suggestions { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .chat-suggestions button { display: block; width: 100%; padding: 8px 12px; color: var(--text); font-size: 13px; line-height: 1.35; text-align: left; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--surface); cursor: pointer; }
