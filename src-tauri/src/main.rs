@@ -72,6 +72,7 @@ fn main() {
             subjects::save_subjects,
             app_icon::set_app_icon,
             shell::quit_app,
+            shell::save_file,
             sync::get_sync_status,
             sync::enable_sync,
             sync::join_sync,

@@ -2,7 +2,7 @@
 
 No desktop, **Notas**, na barra lateral, abre na área principal do Rastro e lê e grava arquivos `.md` em uma pasta escolhida por você. Pode ser uma pasta vazia ou um vault do Obsidian. Os arquivos são a fonte primária: o SQLite guarda só o caminho da pasta (tabela `vault`, migração 008). Na versão web publicada, **Notas** usa o mesmo editor, árvore e mapa com armazenamento local no IndexedDB (`rastro.notas`, em [`banco.js`](../notas/banco.js) e [`navegador.js`](../notas/navegador.js)), importação de arquivos ou pastas `.md` e opção **Baixar .md**.
 
-Os dias permanecem guardados apenas no armazenamento do diário (SQLite no desktop, `localStorage` na versão web) e entram em **Notas** como uma projeção somente leitura (`Diário/AAAA-MM-DD`), sem gravar arquivos `.md` duplicados. Arquivos `AAAA-MM-DD.md` que já existirem na pasta continuam como notas normais editáveis; quando coincidem com a data de um dia do diário, a leitura do dia mostra um atalho para abrir a nota do acervo.
+Os dias permanecem guardados apenas no armazenamento do diário (SQLite no desktop, IndexedDB `rastro.diario` na versão web) e entram em **Notas** como uma projeção somente leitura (`Diário/AAAA-MM-DD`), sem gravar arquivos `.md` duplicados. Arquivos `AAAA-MM-DD.md` que já existirem na pasta continuam como notas normais editáveis; quando coincidem com a data de um dia do diário, a leitura do dia mostra um atalho para abrir a nota do acervo.
 
 ## Ideia
 

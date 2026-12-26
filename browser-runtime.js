@@ -1,7 +1,8 @@
 import { newTask, shiftDate, today } from '/app.js';
-import { validAttachments } from '/attachments.js';
+import { createWebStorage } from '/web-storage.js';
 
-const storageKey = 'rastro.diario.v1';
+export { saveFile } from '/backup.js';
+export { loadSubjects, saveSubjects } from '/web-storage.js';
 
 function sampleDays() {
   const previous = shiftDate(today, -1);
@@ -30,36 +31,12 @@ function sampleDays() {
   };
 }
 
-export function initializeStorage(diary, showStatus) {
-  async function flush() {
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(diary));
-      showStatus('saved');
-    } catch (error) {
-      showStatus(error.name === 'QuotaExceededError' ? 'full' : 'error');
-      throw error;
-    }
-  }
+let storage;
 
-  return {
-    async load() {
-      showStatus('loading');
-      const saved = localStorage.getItem(storageKey);
-      Object.assign(diary, saved === null ? sampleDays() : JSON.parse(saved));
-      await flush();
-    },
-    async importFile(file) {
-      const entries = JSON.parse(await file.text());
-      if (!entries || Array.isArray(entries) || typeof entries !== 'object' || Object.entries(entries).some(([key, day]) =>
-        !/^\d{4}-\d{2}-\d{2}$/.test(key) || typeof day?.notes !== 'string' || !Array.isArray(day.tasks)
-        || !validAttachments(day.attachments) || day.tasks.some((task) => !task || !validAttachments(task.attachments)))) {
-        throw new Error('Diário inválido.');
-      }
-      Object.assign(diary, entries);
-      await flush();
-    },
-    flush,
-  };
+export function initializeStorage(diary, showStatus) {
+  storage = createWebStorage(diary, showStatus);
+  const { flush, canImport, importFile } = storage;
+  return { load: () => storage.load(sampleDays), flush, canImport, importFile };
 }
 
 export async function runIntelligence(mode, context, signal) {
@@ -93,30 +70,6 @@ export async function embedTexts(texts, signal) {
   return result.vectors;
 }
 
-const reportsKey = 'rastro.relatorios.v1';
-
-function storedReports() {
-  return JSON.parse(localStorage.getItem(reportsKey) ?? '[]');
-}
-
-export async function loadReports() {
-  return storedReports().sort((a, b) => b.periodStart.localeCompare(a.periodStart) || b.createdOn.localeCompare(a.createdOn));
-}
-
-export async function saveReport(report) {
-  localStorage.setItem(reportsKey, JSON.stringify([...storedReports().filter(({ id }) => id !== report.id), report]));
-}
-
-export async function deleteReport(id) {
-  localStorage.setItem(reportsKey, JSON.stringify(storedReports().filter((report) => report.id !== id)));
-}
-
-const subjectsKey = 'rastro.assuntos.v1';
-
-export async function loadSubjects() {
-  return JSON.parse(localStorage.getItem(subjectsKey) ?? '[]');
-}
-
-export async function saveSubjects(subjects) {
-  localStorage.setItem(subjectsKey, JSON.stringify(subjects));
-}
+export const loadReports = () => storage.loadReports();
+export const saveReport = (report) => storage.saveReport(report);
+export const deleteReport = (id) => storage.deleteReport(id);

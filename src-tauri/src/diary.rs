@@ -10,6 +10,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::State;
 
+use crate::reports::{import_reports, Report};
+use crate::subjects::{replace_subjects, Subject};
+
 pub type Diary = BTreeMap<NaiveDate, Day>;
 
 #[derive(Deserialize, Serialize)]
@@ -114,6 +117,36 @@ struct ClosingItem {
     revisit_on: Option<NaiveDate>,
 }
 
+/// Backup file. A file with only the days, `{ "YYYY-MM-DD": day }`, is also accepted.
+#[derive(Deserialize)]
+struct Backup {
+    format: String,
+    version: u32,
+    days: Diary,
+    reports: Vec<Report>,
+    subjects: Vec<Subject>,
+}
+
+const INVALID_BACKUP: &str = "Este arquivo não é um backup válido do Rastro. Nada foi importado.";
+const IMPORT_FAILED: &str = "Não foi possível gravar a importação. Nada foi importado.";
+const NOT_EMPTY: &str =
+    "A importação precisa de um Rastro vazio: sem dias, resumos salvos ou linhas do tempo.";
+
+fn parse_backup(content: &str) -> Option<Backup> {
+    let file: Value = serde_json::from_str(content).ok()?;
+    if file.get("format").is_none() {
+        return Some(Backup {
+            format: String::new(),
+            version: 1,
+            days: serde_json::from_value(file).ok()?,
+            reports: Vec::new(),
+            subjects: Vec::new(),
+        });
+    }
+    let backup: Backup = serde_json::from_value(file).ok()?;
+    (backup.format == "rastro-backup" && backup.version == 1).then_some(backup)
+}
+
 pub struct Database(Mutex<Connection>);
 
 impl Database {
@@ -172,12 +205,39 @@ impl Database {
         Ok(Self(Mutex::new(connection)))
     }
 
-    pub(crate) fn write(
-        &self,
-        changes: Diary,
-        import: bool,
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        self.save(changes, BTreeMap::new(), import).map(|_| ())
+    #[cfg(test)]
+    pub(crate) fn write(&self, changes: Diary) -> Result<(), Box<dyn std::error::Error>> {
+        self.save(changes, BTreeMap::new()).map(|_| ())
+    }
+
+    /// Imports a whole backup, or nothing, into a database without records.
+    fn import(&self, content: &str) -> Result<(), String> {
+        let backup = parse_backup(content).ok_or(INVALID_BACKUP)?;
+        let mut connection = self.connection()?;
+        let transaction = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|_| IMPORT_FAILED)?;
+        // A day left blank after its content was removed does not count as a record.
+        let used: bool = transaction
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM days WHERE closing_confirmed OR attachments <> '[]')
+                     OR EXISTS(SELECT 1 FROM tasks) OR EXISTS(SELECT 1 FROM reports)
+                     OR EXISTS(SELECT 1 FROM subjects)",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|_| IMPORT_FAILED)?;
+        if used || has_notes(&transaction).map_err(|_| IMPORT_FAILED)? {
+            return Err(NOT_EMPTY.into());
+        }
+        let dates: Vec<String> = backup.days.keys().map(ToString::to_string).collect();
+        // The tables and these functions also reject repeated ids and invalid attachments.
+        write_days(&transaction, backup.days)
+            .and_then(|()| Ok(crate::sync::mark_dirty(&transaction, "day", &dates)?))
+            .and_then(|()| import_reports(&transaction, backup.reports))
+            .and_then(|()| replace_subjects(&transaction, &backup.subjects))
+            .map_err(|_| INVALID_BACKUP)?;
+        transaction.commit().map_err(|_| IMPORT_FAILED.into())
     }
 
     /// Saves days from the editor. A day listed in `bases` changed in a sync while the editor
@@ -187,17 +247,9 @@ impl Database {
         &self,
         mut changes: Diary,
         bases: BTreeMap<NaiveDate, Value>,
-        import: bool,
     ) -> Result<BTreeMap<String, Value>, Box<dyn std::error::Error>> {
         let mut connection = self.connection()?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        if import
-            && transaction.query_row("SELECT EXISTS(SELECT 1 FROM days)", [], |row| {
-                row.get::<_, bool>(0)
-            })?
-        {
-            return Err("A importação precisa de um diário vazio.".into());
-        }
         let mut merged = BTreeMap::new();
         for (date, base) in bases {
             let key = date.to_string();
@@ -284,6 +336,22 @@ pub(crate) fn write_days(
     Ok(())
 }
 
+/// Same rule as `isEmptyDay` in `backup.js`: white space alone is not a note.
+fn has_notes(connection: &Connection) -> rusqlite::Result<bool> {
+    let mut statement = connection.prepare("SELECT notes FROM days")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let notes: String = row.get(0)?;
+        if !notes
+            .trim_matches(|char: char| char.is_whitespace() || char == '\u{feff}')
+            .is_empty()
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 pub(crate) fn read_days(connection: &Connection) -> Result<Value, Box<dyn std::error::Error>> {
     read_where(connection, None)
 }
@@ -330,15 +398,13 @@ pub fn save_diary(
     bases: Option<BTreeMap<NaiveDate, Value>>,
 ) -> Result<BTreeMap<String, Value>, String> {
     database
-        .save(changes, bases.unwrap_or_default(), false)
+        .save(changes, bases.unwrap_or_default())
         .map_err(|_| "Não foi possível salvar o diário.".into())
 }
 
 #[tauri::command]
-pub fn import_diary(database: State<'_, Database>, entries: Diary) -> Result<(), String> {
-    database
-        .write(entries, true)
-        .map_err(|_| "Não foi possível importar. Confira o arquivo e use um diário vazio.".into())
+pub fn import_diary(database: State<'_, Database>, content: String) -> Result<(), String> {
+    database.import(&content)
 }
 
 #[cfg(test)]
@@ -360,10 +426,7 @@ mod tests {
             }]
         });
         database
-            .write(
-                serde_json::from_value(json!({(date): entry})).unwrap(),
-                true,
-            )
+            .write(serde_json::from_value(json!({(date): entry})).unwrap())
             .unwrap();
         let loaded = database.read().unwrap();
         assert_eq!(loaded[date]["attachments"], json!([&attachment]));
@@ -376,13 +439,13 @@ mod tests {
             "notes": "", "tasks": [], "attachments": [{"name": "a", "type": "", "data": "==="}]
         }});
         assert!(database
-            .write(serde_json::from_value(invalid).unwrap(), false)
+            .write(serde_json::from_value(invalid).unwrap())
             .is_err());
         assert_eq!(database.read().unwrap(), loaded);
 
         let cleared = json!({(date): {"notes": "", "tasks": []}});
         database
-            .write(serde_json::from_value(cleared).unwrap(), false)
+            .write(serde_json::from_value(cleared).unwrap())
             .unwrap();
         assert_eq!(database.read().unwrap()[date]["attachments"], json!([]));
         assert_eq!(database.read().unwrap()[date]["tasks"], json!([]));
@@ -408,7 +471,7 @@ mod tests {
 
         let closing = json!({"2026-12-01": {"notes": "Anotação", "tasks": [], "closing": []}});
         database
-            .write(serde_json::from_value(closing).unwrap(), false)
+            .write(serde_json::from_value(closing).unwrap())
             .unwrap();
         let saved = database.read().unwrap();
         assert_eq!(saved["2026-12-01"]["closing"], json!([]));
@@ -429,7 +492,7 @@ mod tests {
         });
         let diary = json!({"2026-12-11": {"notes": "", "tasks": [task]}});
         database
-            .write(serde_json::from_value(diary).unwrap(), false)
+            .write(serde_json::from_value(diary).unwrap())
             .unwrap();
         let saved = &database.read().unwrap()["2026-12-11"]["tasks"][0];
         assert_eq!(saved["status"], "waiting");
@@ -476,23 +539,21 @@ mod tests {
         let database = Database::open(Path::new(":memory:")).unwrap();
         let day = |notes: &str| json!({"2026-12-11": {"notes": notes, "tasks": []}});
         let diary = |notes: &str| serde_json::from_value::<Diary>(day(notes)).unwrap();
-        database.write(diary("Início"), false).unwrap();
+        database.write(diary("Início")).unwrap();
         // A sync stored another device's text while the editor kept its own edit.
-        database.write(diary("Início\nRemoto"), false).unwrap();
+        database.write(diary("Início\nRemoto")).unwrap();
         let bases = BTreeMap::from([(
             "2026-12-11".parse().unwrap(),
             day("Início")["2026-12-11"].clone(),
         )]);
-        let merged = database.save(diary("Início\nLocal"), bases, false).unwrap();
+        let merged = database.save(diary("Início\nLocal"), bases).unwrap();
         let saved = database.read().unwrap();
         assert_eq!(merged["2026-12-11"]["notes"], saved["2026-12-11"]["notes"]);
         let notes = saved["2026-12-11"]["notes"].as_str().unwrap();
         assert!(notes.contains("Remoto") && notes.contains("Local"));
 
         // Without a base, the editor's version replaces the stored day.
-        let plain = database
-            .save(diary("Só local"), BTreeMap::new(), false)
-            .unwrap();
+        let plain = database.save(diary("Só local"), BTreeMap::new()).unwrap();
         assert!(plain.is_empty());
         assert_eq!(database.read().unwrap()["2026-12-11"]["notes"], "Só local");
     }
@@ -516,7 +577,7 @@ mod tests {
             }
         });
         database
-            .write(serde_json::from_value(original).unwrap(), true)
+            .write(serde_json::from_value(original).unwrap())
             .unwrap();
         let saved = database.read().unwrap();
         assert_eq!(saved["2026-12-01"]["tasks"][0]["id"], second);
@@ -539,9 +600,122 @@ mod tests {
             "2026-12-02": {"notes": "", "tasks": [task(&first)]}
         });
         assert!(database
-            .write(serde_json::from_value(duplicate).unwrap(), false)
+            .write(serde_json::from_value(duplicate).unwrap())
             .is_err());
         assert_eq!(database.read().unwrap(), saved);
-        assert!(database.write(Diary::new(), true).is_err());
+    }
+
+    fn backup() -> Value {
+        let source = json!({"date": "2026-12-11", "quote": "Reunião"});
+        json!({
+            "format": "rastro-backup", "version": 1, "exportedOn": "2026-12-26",
+            "days": {"2026-12-11": {
+                "notes": "Reunião", "closing": [{"kind": "decision", "text": "Adiar", "context": "Falta verba"}],
+                "attachments": [{"name": "a.txt", "type": "text/plain", "data": "T2zDoQ=="}],
+                "tasks": [{"id": "a".repeat(32), "title": "Tarefa", "category": "", "status": "waiting", "person": "Ana"}]
+            }},
+            "reports": [{
+                "id": "b".repeat(32), "kind": "draft", "periodStart": "2026-12-01", "periodEnd": "2026-12-31",
+                "createdOn": "2026-12-26", "data": {"audience": "Revisão", "items": [{"text": "Fluxo", "sources": []}]}
+            }],
+            "subjects": [{
+                "id": "c".repeat(32), "name": "Migração", "aliases": [], "status": "active",
+                "createdOn": "2026-12-11", "updatedOn": "2026-12-11",
+                "timeline": [{"id": "d".repeat(32), "on": "2026-12-11", "text": "Começou", "sources": [source]}]
+            }]
+        })
+    }
+
+    fn counts(database: &Database) -> (usize, usize, usize) {
+        (
+            database.read().unwrap().as_object().unwrap().len(),
+            database.load_reports().unwrap().len(),
+            database.load_subjects().unwrap().len(),
+        )
+    }
+
+    #[test]
+    fn imports_a_full_backup_once_and_marks_it_for_sync() {
+        let database = Database::open(Path::new(":memory:")).unwrap();
+        // A day whose content was removed does not block the import.
+        let blank = json!({"2026-12-10": {"notes": " \n\u{a0}", "tasks": []}});
+        database
+            .write(serde_json::from_value(blank).unwrap())
+            .unwrap();
+        database
+            .connection()
+            .unwrap()
+            .execute(
+                "INSERT INTO sync_account (id, sync_key, cursor) VALUES (1, 'RSTR', 0)",
+                [],
+            )
+            .unwrap();
+        let file = backup();
+        database.import(&file.to_string()).unwrap();
+        assert_eq!(counts(&database), (2, 1, 1));
+        let day = &database.read().unwrap()["2026-12-11"];
+        assert_eq!(day["closing"], file["days"]["2026-12-11"]["closing"]);
+        assert_eq!(
+            day["attachments"],
+            file["days"]["2026-12-11"]["attachments"]
+        );
+        assert_eq!(day["tasks"][0]["person"], "Ana");
+        assert_eq!(
+            serde_json::to_value(database.load_reports().unwrap()).unwrap(),
+            file["reports"]
+        );
+        assert_eq!(
+            serde_json::to_value(database.load_subjects().unwrap()).unwrap(),
+            file["subjects"]
+        );
+        let dirty: i64 = database
+            .connection()
+            .unwrap()
+            .query_row(
+                "SELECT COUNT(*) FROM sync_state WHERE dirty = 1",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(dirty, 2);
+        assert_eq!(database.import(&file.to_string()).unwrap_err(), NOT_EMPTY);
+        assert_eq!(counts(&database), (2, 1, 1));
+    }
+
+    #[test]
+    fn imports_a_file_with_only_the_days() {
+        let database = Database::open(Path::new(":memory:")).unwrap();
+        database.import(&backup()["days"].to_string()).unwrap();
+        assert_eq!(counts(&database), (1, 0, 0));
+    }
+
+    #[test]
+    fn an_invalid_backup_changes_nothing() {
+        let database = Database::open(Path::new(":memory:")).unwrap();
+        let invalid = [
+            ("/version", json!(2)),
+            ("/format", json!("outro")),
+            ("/days/2026-12-11/tasks/0/id", json!("curto")),
+            ("/days/2026-12-11/attachments/0/data", json!("===")),
+            ("/days/2026-12-11/closing/0/kind", json!("outro")),
+            ("/reports/0/data/items", json!([])),
+            ("/subjects/0/timeline/0/sources", json!([])),
+        ];
+        for (path, value) in invalid {
+            let mut file = backup();
+            *file.pointer_mut(path).unwrap() = value;
+            assert_eq!(
+                database.import(&file.to_string()).unwrap_err(),
+                INVALID_BACKUP,
+                "{path}"
+            );
+        }
+        let mut repeated = backup();
+        let report = repeated["reports"][0].clone();
+        repeated["reports"].as_array_mut().unwrap().push(report);
+        for file in [repeated.to_string(), "{".into(), "[]".into(), "null".into()] {
+            assert_eq!(database.import(&file).unwrap_err(), INVALID_BACKUP);
+        }
+        assert_eq!(counts(&database), (0, 0, 0));
     }
 }

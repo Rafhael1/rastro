@@ -1048,7 +1048,7 @@ mod tests {
             serde_json::from_value::<Diary>(json!({"2026-12-11": {"notes": notes, "tasks": []}}))
                 .unwrap()
         };
-        database.write(day("Antes"), false).unwrap();
+        database.write(day("Antes")).unwrap();
         assert_eq!(database.status().unwrap().pending, 0);
 
         database
@@ -1060,7 +1060,7 @@ mod tests {
         database.mark_sent(&[(&outgoing[0], 3)]).unwrap();
         assert_eq!(database.status().unwrap().pending, 0);
 
-        database.write(day("Depois"), false).unwrap();
+        database.write(day("Depois")).unwrap();
         let outgoing = database.outgoing().unwrap();
         assert_eq!((outgoing.len(), outgoing[0].base_rev), (1, 3));
 
@@ -1112,11 +1112,11 @@ mod tests {
         };
         tauri::async_runtime::block_on(async {
             remote.create(&keys).await.unwrap();
-            first.write(day("Primeiro", 'a'), false).unwrap();
+            first.write(day("Primeiro", 'a')).unwrap();
             first.start_account(&key).unwrap();
             run(&first, &remote, &keys).await.unwrap();
 
-            second.write(day("Segundo", 'b'), false).unwrap();
+            second.write(day("Segundo", 'b')).unwrap();
             second.start_account(&key).unwrap();
             run(&second, &remote, &keys).await.unwrap();
             run(&first, &remote, &keys).await.unwrap();

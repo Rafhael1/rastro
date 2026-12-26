@@ -17,9 +17,14 @@ const EXCERPT_LIMIT: usize = 1000;
 
 const MISSING_KEY: &str = "Adicione uma chave da OpenAI em Configurações.";
 
+const MAX_OUTPUT_TOKENS: u32 = 2400;
+
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Mode {
     instruction: String,
+    /// Only modes with longer answers set it.
+    max_output_tokens: Option<u32>,
     format: Value,
 }
 
@@ -55,7 +60,7 @@ impl Intelligence {
             ),
             "input": input,
             "store": false,
-            "max_output_tokens": 2400,
+            "max_output_tokens": definition.max_output_tokens.unwrap_or(MAX_OUTPUT_TOKENS),
             "text": { "format": {
                 "type": "json_schema",
                 "name": mode,
@@ -284,5 +289,29 @@ mod tests {
         })).unwrap();
         assert_eq!(output["sources"], json!(["R1"]));
         assert!(extract_output(json!({"status": "incomplete"})).is_err());
+    }
+
+    #[test]
+    fn gives_the_period_review_a_longer_answer_and_limits_the_context_in_bytes() {
+        let service = Intelligence::new().unwrap();
+        let limit = |mode: &str| {
+            service
+                .request(mode, DEFAULT_MODEL, json!({"records": []}))
+                .unwrap()["max_output_tokens"]
+                .clone()
+        };
+        assert_eq!(limit("review"), 5000);
+        assert_eq!(limit("week"), 2400);
+
+        // 24,900 two-byte characters fit; 25,000 pass the 50,000 bytes with the JSON around them.
+        let request = |characters: usize| {
+            service.request(
+                "review",
+                DEFAULT_MODEL,
+                json!({"records": "ã".repeat(characters)}),
+            )
+        };
+        assert!(request(24_900).is_ok());
+        assert!(request(25_000).is_err());
     }
 }

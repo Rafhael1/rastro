@@ -3,6 +3,7 @@ import {
   classificationOptions, days as diaryDays, editTask, hasRecord as diaryHasRecord, isPending, knownProjects, navigate as navigateDiary,
   newTask, setTaskStatus, shortDate, showWorkspace, statusLabels, today as diaryToday, updateDiary,
 } from '../app.js';
+import { matchesWords, matchExcerpt, searchWords } from '../diary-search.js';
 import { localDate } from './acervo.js';
 import { openVault } from './acervo-aberto.js';
 import { blockCompletions, knownName, noteFilters, renderBlock } from './blocos.js';
@@ -1396,24 +1397,28 @@ export function openVaultNoteById(id) {
 export function searchVaultNotes(rawQuery = '') {
   if (!app.dataset.open) return [];
   const query = rawQuery.trim();
-  const tag = query.startsWith('#') ? fold(query.slice(1)) : null;
-  const words = fold(query).split(/\s+/).filter(Boolean);
-  if (!query) {
+  const tag = /^#\S+$/u.test(query) ? fold(query.slice(1)) : null;
+  const words = searchWords(query);
+  if (!words.length) {
     return [...vault.notes]
       .sort((a, b) => b.created.localeCompare(a.created))
       .slice(0, 6)
       .map((note) => ({ id: note.id, name: nameOf(note.path), folder: folderOf(note.path), excerpt: excerpt(note.text).slice(0, 100) }));
   }
+  // O recorte mostra o que o nome da nota ainda não mostra.
+  const shown = (note) => {
+    const missing = words.filter((word) => !fold(nameOf(note.path)).includes(word));
+    return missing.length ? missing : words;
+  };
   return vault.notes.map((note) => {
     if (tag) return { note, score: [...note.text.matchAll(/(?:^|\s)#([\p{L}\d_/-]+)/gu)].some((match) => fold(match[1]).startsWith(tag)) ? 1 : 0 };
     const name = fold(nameOf(note.path) + ' ' + folderOf(note.path));
-    const body = fold(note.text);
-    if (!words.every((word) => name.includes(word) || body.includes(word))) return { score: 0 };
+    if (!matchesWords(name + '\n' + note.text, words)) return { score: 0 };
     return { note, score: 1 + words.filter((word) => name.includes(word)).length * 3 };
   }).filter(({ score }) => score)
     .sort((a, b) => b.score - a.score || b.note.created.localeCompare(a.note.created))
     .slice(0, 10)
-    .map(({ note }) => ({ id: note.id, name: nameOf(note.path), folder: folderOf(note.path), excerpt: excerpt(note.text).slice(0, 110) }));
+    .map(({ note }) => ({ id: note.id, name: nameOf(note.path), folder: folderOf(note.path), excerpt: matchExcerpt(excerpt(note.text), shown(note), 110) }));
 }
 
 export async function flushNotes() {

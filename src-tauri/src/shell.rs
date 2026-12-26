@@ -2,8 +2,9 @@ use tauri::{
     image::Image,
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
-    App, AppHandle, Emitter, Manager, State, Wry,
+    App, AppHandle, Emitter, Manager, State, WebviewWindow, Wry,
 };
+use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 const CAPTURE_SHORTCUT: &str = "CommandOrControl+Shift+Space";
@@ -68,4 +69,23 @@ pub fn quit_app(app: AppHandle) {
 #[tauri::command]
 pub fn capture_shortcut_available(status: State<'_, ShortcutStatus>) -> bool {
     status.0
+}
+
+/// Asks where to save a text file. The interface suggests only the name. `false` when cancelled.
+#[tauri::command]
+pub async fn save_file(window: WebviewWindow, name: String, text: String) -> Result<bool, String> {
+    let Some(file) = window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .set_file_name(name)
+        .blocking_save_file()
+    else {
+        return Ok(false);
+    };
+    file.into_path()
+        .ok()
+        .and_then(|path| std::fs::write(path, text).ok())
+        .map(|()| true)
+        .ok_or_else(|| "Não foi possível salvar o arquivo neste local.".into())
 }

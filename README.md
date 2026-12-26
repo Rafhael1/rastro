@@ -23,7 +23,9 @@ As versões para macOS usam assinatura ad hoc e são distribuídas sem notariza�
 - **Durante o dia**, escreva nas anotações, acompanhe as tarefas e registre os impedimentos como bloqueios.
 - **Em Fechar o dia**, revise as decisões, tarefas e bloqueios encontrados nas anotações. Escolha o que guardar e defina quando revisar cada pendência.
 - **Em Precisa da sua atenção**, recupere o trecho que deu origem a uma pendência e decida se é hora de concluí-la, destravá-la ou reagendar a revisão.
-- **Em Buscar → Resumo e atualização**, acompanhe a linha do tempo da semana. Com a IA configurada, você também pode fazer perguntas ao diário, gerar um resumo ou preparar um rascunho de atualização.
+- **Em Buscar**, encontre anotações, tarefas e decisões sem se preocupar com acentos ou com a ordem das palavras.
+- **Em Buscar → Resumo e atualização**, acompanhe a linha do tempo da semana. Com a IA configurada, você também pode fazer perguntas ao diário, gerar um resumo, uma revisão do mês ou do trimestre com as fontes, ou preparar um rascunho de atualização.
+- **Em Histórico → Exportar diário**, baixe um backup (JSON) ou um período em Markdown. O backup pode ser importado em um Rastro vazio, no desktop ou no navegador. Ele não é cifrado e não inclui as Notas.
 
 ## IA e privacidade
 
@@ -33,7 +35,7 @@ O diário e o perfil da OpenAI ficam no arquivo `rastro.sqlite3` no diretório d
 
 Para usar o Rastro em mais de um computador ou navegador, abra **Configurações → Sincronização** e clique em **Ativar sincronização**. Copie a chave exibida e informe-a em **Usar uma chave existente** nos outros computadores. O diário é cifrado antes de sair do dispositivo, e o serviço não consegue lê-lo. Guarde a chave: sem ela, os dados da nuvem não podem ser recuperados. [Como funciona a sincronização](docs/PROJETO.md#sincronização)
 
-Se você já usava a POC no navegador, consulte [como importar o diário](docs/PROJETO.md#ambientes-e-dados) para o aplicativo desktop.
+Para levar o diário de um ambiente a outro sem sincronização, consulte [como funcionam o backup e a importação](docs/PROJETO.md#backup-e-exportação).
 
 ## Desenvolvimento
 
@@ -49,6 +51,8 @@ Use `npm run build` para empacotar o app localmente. Para verificar as alteraç�
 ```sh
 npm run check
 npm run build:web
+npm run build:pwa
+npm run test:web
 cargo test --locked --manifest-path src-tauri/Cargo.toml
 ```
 
