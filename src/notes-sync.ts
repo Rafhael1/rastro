@@ -27,14 +27,14 @@ export async function enableNotesSync() {
   localStorage.setItem(preference, (await load()).location);
 }
 
-async function read() {
+async function read(key: string) {
   if (isTauri()) return invoke<{ rev: number; value: Json }>('sync_notes');
-  return (await import('./web/sync-engine')).readCloudNotes();
+  return (await import('./web/sync-engine')).cloudNotes.read(key);
 }
 
-async function write(rev: number, value: Json) {
+async function write(key: string, rev: number, value: Json) {
   if (isTauri()) await invoke('sync_notes', { update: [rev, value] });
-  else await (await import('./web/sync-engine')).writeCloudNotes(rev, value);
+  else await (await import('./web/sync-engine')).cloudNotes.write(key, rev, value);
 }
 
 export async function syncNotes(key: string) {
@@ -47,14 +47,14 @@ export async function syncNotes(key: string) {
   }
   const scope = await hash(key + ':' + location);
   const base = await transact(scope);
-  const { rev, value } = await read();
+  const { rev, value } = await read(key);
   if (!value && base?.size) throw Error('O acervo remoto não está disponível. Confira a chave de sincronização.');
   const remote = value ? tree(value) : new Map();
   const local = tree(vault);
   const { result, conflicts } = await merge(base ?? new Map(), local, remote);
   const operations = changes(local, result);
   if (localStorage.getItem(preference) !== location) return false;
-  if (changes(remote, result).length) await write(rev, snapshot(result));
+  if (changes(remote, result).length) await write(key, rev, snapshot(result));
   const disk = await storage();
   try {
     for (const operation of operations) await disk.apply(operation, location);

@@ -216,6 +216,29 @@
                 <h3 class="intel-subheading">Registros da semana</h3>
                 <div id="week-timeline"></div>
               </section>
+              <section class="panel intel-panel" aria-labelledby="review-heading">
+                <div class="section-heading"><div><h2 id="review-heading" tabindex="-1">Revisão do período</h2><p>Entregas, impacto, decisões, aprendizados e próximos passos, com as fontes do diário.</p></div></div>
+                <div class="draft-controls">
+                  <label class="sr-only" for="review-period">Período da revisão</label>
+                  <div class="select-field"><select id="review-period">
+                    <option value="this-month">Este mês</option>
+                    <option value="previous-month">Mês anterior</option>
+                    <option value="this-quarter">Este trimestre</option>
+                    <option value="previous-quarter">Trimestre anterior</option>
+                    <option value="custom">Escolher datas</option>
+                  </select></div>
+                  <button class="button button-secondary" type="button" id="generate-review" aria-describedby="privacy-note">Gerar revisão</button>
+                </div>
+                <div class="period-dates" id="review-custom" role="group" aria-label="Datas da revisão" hidden>
+                  <div><label for="review-start">De</label><input type="date" id="review-start" min="0001-01-02" max="9999-12-30"></div>
+                  <div><label for="review-end">Até</label><input type="date" id="review-end" min="0001-01-02" max="9999-12-30"></div>
+                </div>
+                <div id="review-result" aria-live="polite"></div>
+                <div id="saved-reviews-section" hidden>
+                  <h3 class="intel-subheading">Revisões salvas</h3>
+                  <div id="saved-reviews"></div>
+                </div>
+              </section>
             </div>
             <div class="assistant-column">
               <section class="panel intel-panel" aria-labelledby="chat-heading">
@@ -535,7 +558,25 @@
     </nav>
     <div id="search-results" aria-live="polite"></div>
   </dialog>
-  <dialog id="history-dialog" aria-labelledby="history-title"><div class="dialog-heading"><h2 id="history-title">Histórico</h2><button type="button" class="icon-button close-dialog" aria-label="Fechar"><svg aria-hidden="true"><use href="#close"/></svg></button></div><div id="history-days"></div><label id="import-file" for="import-diary">Importar diário da POC<input type="file" id="import-diary" accept=".json,application/json"></label><p id="import-status" role="status"></p></dialog>
+  <dialog id="history-dialog" aria-labelledby="history-title"><div class="dialog-heading"><h2 id="history-title">Histórico</h2><button type="button" class="icon-button close-dialog" aria-label="Fechar"><svg aria-hidden="true"><use href="#close"/></svg></button></div>
+    <div id="import-file" hidden><label for="import-diary">Importar um backup do Rastro (JSON)</label><input type="file" id="import-diary" accept=".json,application/json"></div>
+    <p class="intel-message" id="import-status" role="status"></p>
+    <details class="diary-export" id="export-diary">
+      <summary class="disclosure"><span>Exportar diário</span><svg class="disclosure-chevron" aria-hidden="true"><use href="#right"/></svg></summary>
+      <form id="export-form">
+        <label for="export-format">Formato</label>
+        <div class="select-field"><select id="export-format" aria-describedby="export-note"><option value="backup">Backup (JSON)</option><option value="markdown">Leitura (Markdown)</option></select></div>
+        <div class="period-dates" id="export-period" role="group" aria-label="Período da exportação" hidden>
+          <div><label for="export-start">De</label><input type="date" id="export-start" min="0001-01-02" max="9999-12-30" required disabled></div>
+          <div><label for="export-end">Até</label><input type="date" id="export-end" min="0001-01-02" max="9999-12-30" required disabled></div>
+        </div>
+        <p class="intel-message" id="export-note"></p>
+        <p class="intel-message" id="export-status" role="status"></p>
+        <div class="dialog-actions"><button type="submit" class="button button-primary" id="export-submit">Exportar</button></div>
+      </form>
+    </details>
+    <div id="history-days"></div>
+  </dialog>
   <dialog id="calendar-dialog" aria-labelledby="calendar-title"><form id="calendar-form"><div class="dialog-heading"><h2 id="calendar-title">Escolher uma data</h2><button type="button" class="icon-button close-dialog" aria-label="Fechar"><svg aria-hidden="true"><use href="#close"/></svg></button></div><label for="calendar-date">Data do registro</label><input type="date" id="calendar-date" name="date" min="0001-01-02" max="9999-12-30" required><div class="dialog-actions"><button type="submit" class="button button-primary">Abrir registro</button></div></form></dialog>
   <div class="toast" id="toast" role="status" hidden></div>
 </body>

@@ -1,7 +1,9 @@
 import { hasTask, isPending, oppositeDecision, reviewsFor, titleKey } from './briefing.js';
-import { initializeStorage } from './src/desktop';
+import { initializeStorage, loadReports, loadSubjects, saveFile } from './src/desktop';
 import { createAttachmentEditor, createAttachmentPreview } from './attachments.js';
 import { mascotSVG } from './mascot-art.js';
+import { backupText, periodMarkdown } from './diary-export.js';
+import { matchesWords, matchRanges, searchWords } from './diary-search.js';
 import { lineProjects, lineTags, linesOfProject, projectForText, projectTag, resolveProject, tagText, toggleLineTag } from './tags.js';
 
 const $ = (id) => document.getElementById(id);
@@ -52,6 +54,8 @@ let waitingTask = null;
 let closingSuggestions = [];
 let closingDate;
 let toastTimeout;
+let toastAction = null;
+let toastReturn = null;
 const closingKinds = { decision: 'Decisão', task: 'Tarefa', blocker: 'Bloqueio', waiting: 'Aguardando', update: 'Atualizar tarefa' };
 
 function newId() {
@@ -688,16 +692,61 @@ function refreshToday() {
   renderDay();
 }
 
-/** Aviso curto. O Bico fala em `ok`, `celebrate` e `unsure`; em `error`, a falha é do app e ele fica de fora. */
-function showToast(message, mood = 'ok') {
+/**
+ * Aviso curto. O Bico fala em `ok`, `celebrate` e `unsure`; em `error`, a falha é do app e ele fica de fora.
+ * Com `action`, o aviso ganha um botão e dura mais; o tempo só corre sem foco nem ponteiro sobre ele.
+ */
+function showToast(message, mood = 'ok', action = null) {
   clearTimeout(toastTimeout);
-  $('toast').innerHTML = `${mood === 'error' ? icon('warning') : mascotSVG({ state: mood, size: 28, head: true })}<span></span>`;
-  $('toast').lastElementChild.textContent = message;
-  $('toast').dataset.mood = mood;
-  $('toast').hidden = false;
-  toastTimeout = setTimeout(() => { $('toast').hidden = true; }, mood === 'celebrate' ? 3600 : 2800);
+  const toast = $('toast');
+  toast.innerHTML = `${mood === 'error' ? icon('warning') : mascotSVG({ state: mood, size: 28, head: true })}<span id="toast-message"></span>`;
+  toast.lastElementChild.textContent = message;
+  toastAction = action;
+  if (action) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'button button-secondary';
+    button.textContent = action.label;
+    button.setAttribute('aria-describedby', 'toast-message');
+    toast.append(button);
+  }
+  toast.dataset.mood = mood;
+  toast.hidden = false;
+  if (!action || !toast.matches(':hover')) startToastTimer(action ? 10_000 : mood === 'celebrate' ? 3600 : 2800);
   document.dispatchEvent(new CustomEvent('rastro:moment', { detail: mood }));
 }
+
+function startToastTimer(duration) {
+  clearTimeout(toastTimeout);
+  toastTimeout = setTimeout(hideToast, duration);
+}
+
+function hideToast() {
+  clearTimeout(toastTimeout);
+  toastAction = null;
+  $('toast').hidden = true;
+}
+
+for (const type of ['pointerenter', 'focusin']) $('toast').addEventListener(type, (event) => {
+  if (!toastAction) return;
+  clearTimeout(toastTimeout);
+  if (type === 'focusin') toastReturn = event.relatedTarget;
+});
+for (const type of ['pointerleave', 'focusout']) $('toast').addEventListener(type, () => {
+  if (toastAction && !$('toast').matches(type === 'focusout' ? ':hover' : ':focus-within')) startToastTimer(10_000);
+});
+$('toast').addEventListener('click', (event) => {
+  if (!toastAction || !event.target.closest('button')) return;
+  const { run } = toastAction;
+  hideToast();
+  toastReturn?.focus();
+  run();
+});
+$('toast').addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || !toastAction) return;
+  hideToast();
+  toastReturn?.focus();
+});
 
 function renderStatusFields() {
   const status = $('task-status').value;
@@ -804,10 +853,28 @@ palettePicker.addEventListener('change', () => {
   }
 });
 
+/** Abre o dia sem o filtro de projeto, seleciona o trecho das anotações e rola até ele. */
+function openNoteText(date, text) {
+  dayProject = '';
+  navigate(date);
+  const field = $('notes');
+  field.focus({ preventScroll: true });
+  // A linha inteira tem preferência sobre o mesmo trecho dentro de outra linha.
+  const line = text ? `\n${field.value}\n`.indexOf(`\n${text}\n`) : -1;
+  const start = line !== -1 || !text ? line : field.value.indexOf(text);
+  if (start !== -1) {
+    field.setSelectionRange(start, start + text.length);
+    field.scrollTop = notesPosition(field, start).top - field.clientHeight / 3;
+  }
+  const top = start === -1 ? 0 : notesPosition(field, start).top - field.scrollTop;
+  window.scrollBy(0, field.getBoundingClientRect().top + top - window.innerHeight / 3);
+}
+
 let diarySuggestion = null;
 let diaryMirror = null;
 
-function positionDiarySuggest(field, list) {
+/** Posição, dentro do campo, do caractere `index` das anotações. */
+function notesPosition(field, index) {
   if (!diaryMirror) {
     diaryMirror = document.createElement('div');
     diaryMirror.setAttribute('aria-hidden', 'true');
@@ -817,13 +884,18 @@ function positionDiarySuggest(field, list) {
   const computed = getComputedStyle(field);
   for (const prop of ['font', 'lineHeight', 'padding', 'letterSpacing', 'wordSpacing', 'boxSizing']) diaryMirror.style[prop] = computed[prop];
   diaryMirror.style.width = field.clientWidth + 'px';
-  diaryMirror.textContent = field.value.slice(0, field.selectionStart);
+  diaryMirror.textContent = field.value.slice(0, index);
   const marker = document.createElement('span');
   marker.textContent = '\u200b';
   diaryMirror.append(marker);
+  return { left: marker.offsetLeft, top: marker.offsetTop };
+}
+
+function positionDiarySuggest(field, list) {
+  const marker = notesPosition(field, field.selectionStart);
   const maxLeft = Math.max(8, field.clientWidth - list.offsetWidth - 8);
-  const left = Math.max(8, Math.min(marker.offsetLeft, maxLeft));
-  const rawTop = marker.offsetTop - field.scrollTop + 28;
+  const left = Math.max(8, Math.min(marker.left, maxLeft));
+  const rawTop = marker.top - field.scrollTop + 28;
   const top = Math.max(8, Math.min(rawTop, field.clientHeight - 12));
   list.style.left = left + 'px';
   list.style.top = top + 'px';
@@ -1064,12 +1136,31 @@ $('task-form').addEventListener('submit', (event) => {
   if (existingTask) $('task-list').querySelector(`[data-id="${CSS.escape(existingTask.id)}"] .task-edit`).focus();
   showToast(existingTask ? 'Tarefa atualizada' : 'Tarefa adicionada');
 });
+/** Devolve a tarefa excluída ao dia de origem, junto das vizinhas que ela tinha em `order`. */
+function restoreTask(date, task, order) {
+  // Uma sincronização pode ter trocado o dia: usa sempre o registro atual.
+  const { tasks } = days[date] ??= { notes: '', tasks: [] };
+  if (!tasks.some(({ id }) => id === task.id)) {
+    const position = order.indexOf(task.id);
+    const previous = tasks.findLastIndex(({ id }) => order.slice(0, position).includes(id));
+    const next = tasks.findIndex(({ id }) => order.slice(position + 1).includes(id));
+    tasks.splice(previous !== -1 || next === -1 ? previous + 1 : next, 0, task);
+    updateDiary();
+  }
+  showToast(date === activeDate ? 'Tarefa restaurada' : `Tarefa restaurada em ${shortDate(date)}`);
+  if (date === activeDate) $('task-list').querySelector(`[data-id="${CSS.escape(task.id)}"] .task-edit`)?.focus();
+}
+
 $('remove-task').addEventListener('click', () => {
-  activeDay().tasks = activeDay().tasks.filter((task) => task.id !== editingTaskId);
+  const date = activeDate;
+  const order = activeDay().tasks.map(({ id }) => id);
+  const task = activeDay().tasks.find(({ id }) => id === editingTaskId);
+  activeDay().tasks = activeDay().tasks.filter((item) => item !== task);
   $('task-dialog').close();
   updateDiary();
   $('add-task').focus();
-  showToast('Tarefa excluída');
+  showToast('Tarefa excluída', 'ok', { label: 'Desfazer', run: () => restoreTask(date, task, order) });
+  $('toast').querySelector('button').focus();
 });
 $('task-list').addEventListener('change', (event) => {
   const select = event.target.closest('.row-status');
@@ -1193,14 +1284,7 @@ $('assistant-content').addEventListener('click', (event) => {
   if (!answer && !sourceLink) return;
   const { selected: { key, task } } = reviewDeck(pendingReview());
   if (sourceLink) {
-    navigate(task.source?.date ?? key);
-    const notes = $('notes');
-    const text = task.source?.text;
-    notes.focus();
-    if (text) {
-      const start = notes.value.indexOf(text);
-      if (start !== -1) notes.setSelectionRange(start, start + text.length);
-    }
+    openNoteText(task.source?.date ?? key, task.source?.text);
     return;
   }
   const action = answer.dataset.review;
@@ -1275,40 +1359,42 @@ document.addEventListener('rastro:synced', ({ detail }) => {
 $('previous-day').addEventListener('click', () => navigate(shiftDate(activeDate, -1)));
 $('next-day').addEventListener('click', () => navigate(shiftDate(activeDate, 1)));
 $('go-tomorrow').addEventListener('click', () => navigate(shiftDate(activeDate, 1)));
+function highlight(text, words) {
+  let at = 0;
+  return matchRanges(text, words).map(([start, end]) => {
+    const part = `${escapeHTML(text.slice(at, start))}<mark>${escapeHTML(text.slice(start, end))}</mark>`;
+    at = end;
+    return part;
+  }).join('') + escapeHTML(text.slice(at));
+}
+
+function noteResult(note, words) {
+  const kind = note.folder ? `Nota · ${note.folder}` : 'Nota';
+  return `<button class="project-task-link" type="button" data-open-note-id="${escapeHTML(note.id)}"><span class="task-copy"><span class="task-name">${highlight(note.name, words)}</span>${note.excerpt ? `<span class="task-meta"><span>${highlight(note.excerpt, words)}</span></span>` : ''}</span><time>${highlight(kind, words)}</time></button>`;
+}
+
 function searchDiary() {
   const raw = $('search-query').value;
-  const query = titleKey(raw);
-  const results = [];
-  if (notesBridge && raw.trim()) {
-    for (const note of notesBridge.search(raw)) {
-      const kind = note.folder ? `Nota · ${note.folder}` : 'Nota';
-      results.push(`<button class="project-task-link" type="button" data-open-note-id="${escapeHTML(note.id)}"><span class="task-copy"><span class="task-name">${escapeHTML(note.name)}</span>${note.excerpt ? `<span class="task-meta"><span>${escapeHTML(note.excerpt)}</span></span>` : ''}</span><time>${escapeHTML(kind)}</time></button>`);
-    }
-  }
+  const words = searchWords(raw);
+  const searching = words.length > 0;
+  const results = notesBridge && searching ? notesBridge.search(raw).map((note) => noteResult(note, words)) : [];
   for (const key of Object.keys(days).sort().reverse()) {
     const day = days[key];
-    const rows = day.tasks.filter((task) => task.status !== 'moved' && (query || isPending(task)))
+    const rows = day.tasks.filter((task) => task.status !== 'moved' && (searching || isPending(task)))
       .map((task) => ({ id: task.id, text: [statusLabels[task.status], task.title, task.project, task.category, task.person].filter(Boolean).join(' · ') }));
-    if (query) {
+    if (searching) {
       for (const text of new Set([...day.notes.split(/\n/u), ...(day.closing ?? []).map((item) => item.text)])) rows.push({ text });
     }
     for (const { id, text } of rows) {
-      if (!titleKey(text).includes(query)) continue;
+      if (!matchesWords(text, words)) continue;
       const label = notesBridge ? `${id ? 'Tarefa' : 'Diário'} · ${shortDate(key)}` : shortDate(key);
-      results.push(`<button class="project-task-link" type="button" data-date="${key}" ${id ? `data-task-id="${escapeHTML(id)}"` : ''}><span class="task-copy">${escapeHTML(text)}</span><time>${escapeHTML(label)}</time></button>`);
+      const target = id ? `data-task-id="${escapeHTML(id)}"` : `data-note-text="${escapeHTML(text)}"`;
+      results.push(`<button class="project-task-link" type="button" data-date="${key}" ${target}><span class="task-copy"><span>${highlight(text, words)}</span></span><time>${escapeHTML(label)}</time></button>`);
     }
   }
-  let recentNotes = '';
-  if (notesBridge && !raw.trim()) {
-    const recent = notesBridge.search('');
-    if (recent.length) {
-      recentNotes = '<h3>Notas recentes</h3>' + recent.map((note) => {
-        const kind = note.folder ? `Nota · ${note.folder}` : 'Nota';
-        return `<button class="project-task-link" type="button" data-open-note-id="${escapeHTML(note.id)}"><span class="task-copy"><span class="task-name">${escapeHTML(note.name)}</span>${note.excerpt ? `<span class="task-meta"><span>${escapeHTML(note.excerpt)}</span></span>` : ''}</span><time>${escapeHTML(kind)}</time></button>`;
-      }).join('');
-    }
-  }
-  $('search-results').innerHTML = (query ? '' : '<h3>Pendências de todos os dias</h3>') + (results.join('') || '<p>Nenhum resultado.</p>') + recentNotes;
+  const recent = notesBridge && !searching ? notesBridge.search('').map((note) => noteResult(note, words)) : [];
+  $('search-results').innerHTML = (searching ? '' : '<h3>Pendências de todos os dias</h3>') + (results.join('') || '<p>Nenhum resultado.</p>')
+    + (recent.length ? `<h3>Notas recentes</h3>${recent.join('')}` : '');
 }
 
 $('open-search').addEventListener('click', () => {
@@ -1318,10 +1404,73 @@ $('open-search').addEventListener('click', () => {
   $('search-dialog').showModal();
 });
 $('search-query').addEventListener('input', searchDiary);
-$('open-history').addEventListener('click', () => {
-  $('import-file').hidden = Object.values(days).some((day) => hasRecord(day));
+$('open-history').addEventListener('click', async () => {
+  const fromDrawer = !$('nav-scrim').hidden;
+  setNavigation(false);
+  // Ao fechar o diálogo, o foco volta a um controle visível.
+  if (fromDrawer) $('mobile-menu').focus();
+  $('import-file').hidden = true;
   $('import-status').textContent = '';
+  $('export-status').textContent = '';
+  $('export-start').value ||= `${today.slice(0, 8)}01`;
+  $('export-end').value ||= today;
+  renderExport();
   $('history-dialog').showModal();
+  $('import-file').hidden = !await storage.canImport();
+});
+
+const exportNotes = {
+  backup: 'Inclui todos os dias com os anexos, os resumos, rascunhos e revisões salvos e as linhas do tempo. As Notas e as chaves da OpenAI e da sincronização não entram. O arquivo não é cifrado: guarde-o em um lugar seguro.',
+  markdown: 'Inclui as anotações, as tarefas e as decisões do período. Os anexos aparecem só pelo nome. As Notas não entram.',
+};
+
+function renderExport() {
+  const format = $('export-format').value;
+  $('export-note').textContent = exportNotes[format];
+  $('export-period').hidden = format !== 'markdown';
+  for (const field of [$('export-start'), $('export-end')]) field.disabled = format !== 'markdown';
+}
+
+function exportStatus(message, state = '') {
+  $('export-status').textContent = message;
+  $('export-status').dataset.state = state;
+}
+
+async function exportDiary() {
+  const markdown = $('export-format').value === 'markdown';
+  const [start, end] = [$('export-start').value, $('export-end').value];
+  if (markdown && start > end) {
+    exportStatus('A data final deve ser igual ou posterior à inicial.', 'error');
+    $('export-end').focus();
+    return;
+  }
+  $('export-submit').disabled = true;
+  exportStatus('Preparando o arquivo…', 'busy');
+  try {
+    // O arquivo sai do diário aberto. Se a gravação falhar, o aviso já aparece no topo e exportar ainda protege o texto.
+    await storage.flush().catch(() => {});
+    const text = markdown ? periodMarkdown(days, start, end)
+      : backupText({ days, reports: await loadReports(), subjects: await loadSubjects(), exportedOn: today });
+    if (!text) {
+      exportStatus('Nenhum registro neste período.');
+      return;
+    }
+    const saved = await saveFile(markdown ? `rastro-${start}-a-${end}.md` : `rastro-backup-${today}.json`, text);
+    exportStatus(saved ? 'Arquivo exportado.' : 'Exportação cancelada.');
+  } catch (error) {
+    exportStatus(error.message ?? 'Não foi possível exportar.', 'error');
+  } finally {
+    $('export-submit').disabled = false;
+  }
+}
+
+$('export-format').addEventListener('change', () => {
+  exportStatus('');
+  renderExport();
+});
+$('export-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  void exportDiary();
 });
 $('retry-save').addEventListener('click', persist);
 $('import-diary').addEventListener('change', async (event) => {
@@ -1329,14 +1478,19 @@ $('import-diary').addEventListener('change', async (event) => {
   const file = picker.files[0];
   if (!file) return;
   picker.disabled = true;
+  $('import-status').dataset.state = 'busy';
+  $('import-status').textContent = 'Importando…';
   try {
     await storage.importFile(file);
-    document.dispatchEvent(new Event('rastro:change'));
-    renderDay();
+    // Linhas do tempo e Pessoas leem os dados ao abrir: voltar a Hoje evita uma tela desatualizada.
+    navigate(activeDate);
+    document.dispatchEvent(new CustomEvent('rastro:synced', { detail: { dates: Object.keys(days), reports: true } }));
     $('import-file').hidden = true;
-    $('import-status').textContent = 'Diário importado.';
-  } catch {
-    $('import-status').textContent = 'Não foi possível importar. Use um arquivo JSON válido e um diário vazio.';
+    $('import-status').dataset.state = '';
+    $('import-status').textContent = 'Backup importado.';
+  } catch (error) {
+    $('import-status').dataset.state = 'error';
+    $('import-status').textContent = error.message;
   } finally {
     picker.value = '';
     picker.disabled = false;
@@ -1398,7 +1552,13 @@ document.addEventListener('click', (event) => {
   if (link) {
     const dialog = link.closest('dialog');
     if (dialog) dialog.close();
+    if (link.dataset.noteText) {
+      openNoteText(link.dataset.date, link.dataset.noteText);
+      return;
+    }
     const focusTarget = $('nav-scrim').hidden ? $('open-calendar') : $('mobile-menu');
+    // O filtro de projeto pode esconder a tarefa procurada.
+    if (link.dataset.taskId) dayProject = '';
     navigate(link.dataset.date);
     const taskEdit = link.dataset.taskId && $('task-list').querySelector(`[data-id="${CSS.escape(link.dataset.taskId)}"] .task-edit`);
     const trailDay = link.classList.contains('trail-day') && $('day-trail').querySelector('[aria-current]');

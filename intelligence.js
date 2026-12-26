@@ -11,6 +11,7 @@ import { nearestSubjects, relatedHistory, relevantMemory, searchSources } from '
 import './subjects-closing.js';
 import './timelines.js';
 import { hasOrigin } from './subjects.js';
+import { reviewContext, reviewItems, reviewMarkdown, reviewPeriod, reviewSections, selectRecords, withItem, withoutItem } from './period-review.js';
 import { dismissedKeys, recordSignal, signalKey, withFeedback } from './feedback.js';
 import { deleteReport, loadReports, loadSubjects, runIntelligence as invokeIntelligence, saveReport } from './src/desktop';
 
@@ -24,6 +25,13 @@ async function runIntelligence(...args) {
   }
 }
 
+/**
+ * Uma revisão salva é um relatório `draft` com esta audiência. Um `kind` novo faria a sincronização parar nas
+ * versões do desktop já instaladas, que recusam tipos desconhecidos.
+ */
+const reviewAudience = 'Revisão do período';
+const isReview = ({ kind, data }) => kind === 'draft' && data.audience === reviewAudience;
+
 const sectionOrder = ['Acontecimentos', 'Entregas', 'Decisões', 'Bloqueios', 'Próximos passos'];
 let weekStart;
 let weekJob;
@@ -35,6 +43,8 @@ let unblockRequest;
 let reports;
 let weekOutput;
 let draftOutput;
+let reviewJob;
+let reviewOutput;
 
 function calendarFrom(key) {
   const dates = [];
@@ -234,7 +244,7 @@ function evidenceButtons(sources, ids, showId = false) {
     '<button type="button" class="source-chip" data-evidence-date="' + escapeHTML(source.date) + '" data-evidence-quote="' + escapeHTML(source.quote) + '"'
       + (source.taskId ? ' data-evidence-task="' + escapeHTML(source.taskId) + '"' : '')
       + ' title="' + escapeHTML(source.text) + '"'
-      + '>' + icon(source.taskId ? 'tasks' : 'book') + (showId ? escapeHTML(source.id) + ' · ' : '') + escapeHTML(shortDate(source.date)) + '</button>',
+      + '>' + icon(source.taskId ? 'check' : 'book') + (showId ? escapeHTML(source.id) + ' · ' : '') + escapeHTML(shortDate(source.date)) + '</button>',
   ).join('');
 }
 
@@ -351,11 +361,22 @@ function reportText(report) {
   return report.data.finalText ?? report.data.items.map(({ text }) => '• ' + text).join('\n');
 }
 
+function rangeLabel(start, end) {
+  const sameYear = start.slice(0, 4) === end.slice(0, 4);
+  return shortDate(start) + (sameYear ? '' : ' ' + start.slice(0, 4)) + ' – ' + shortDate(end) + ' ' + end.slice(0, 4);
+}
+
 function renderSavedReports() {
-  const saved = (reports ?? []).filter(({ periodStart }) => periodStart === weekStart);
-  $('saved-reports-section').hidden = !saved.length;
-  $('saved-reports').innerHTML = saved.map((report) => {
-    const title = report.kind === 'week' ? 'Resumo semanal' : 'Rascunho · ' + (report.data.audience ?? '');
+  const saved = reports ?? [];
+  renderReportList('saved-reports', saved.filter((report) => !isReview(report) && report.periodStart === weekStart));
+  renderReportList('saved-reviews', saved.filter(isReview));
+}
+
+function renderReportList(id, saved) {
+  $(id + '-section').hidden = !saved.length;
+  $(id).innerHTML = saved.map((report) => {
+    const title = isReview(report) ? rangeLabel(report.periodStart, report.periodEnd)
+      : report.kind === 'week' ? 'Resumo semanal' : 'Rascunho · ' + (report.data.audience ?? '');
     return '<details class="timeline-day saved-report"><summary class="disclosure"><span>' + escapeHTML(title) + '</span><small>Salvo em ' + shortDate(report.createdOn) + '</small>'
       + '<svg class="disclosure-chevron" aria-hidden="true"><use href="#right"/></svg></summary>'
       + '<ul>' + report.data.items.map((item) => {
@@ -364,7 +385,7 @@ function renderSavedReports() {
           + '<div class="source-list">' + evidenceButtons(sources, sources.map(({ id }) => id)) + '</div></li>';
       }).join('') + '</ul>'
       + (report.data.finalText ? '<p class="saved-report-text">' + escapeHTML(report.data.finalText) + '</p>' : '')
-      + '<div class="saved-report-actions"><button class="button button-secondary" type="button" data-copy-report="' + escapeHTML(report.id) + '">Copiar texto</button>'
+      + '<div class="saved-report-actions"><button class="button button-secondary" type="button" data-copy-report="' + escapeHTML(report.id) + '">' + (isReview(report) ? 'Copiar Markdown' : 'Copiar texto') + '</button>'
       + '<button class="button button-quiet" type="button" data-delete-report="' + escapeHTML(report.id) + '">Excluir</button></div></details>';
   }).join('');
 }
@@ -384,6 +405,10 @@ async function storeReport(output, kind, button) {
     showToast('Selecione ao menos um item para salvar', 'unsure');
     return;
   }
+  await persistReport(output, kind, data, button, kind === 'week' ? 'Resumo salvo' : 'Rascunho salvo');
+}
+
+async function persistReport(output, kind, data, button, message) {
   const report = { id: output.id, kind, periodStart: output.start, periodEnd: output.end, createdOn: today, data };
   button.disabled = true;
   try {
@@ -391,7 +416,7 @@ async function storeReport(output, kind, button) {
     reports = [report, ...(reports ?? []).filter(({ id }) => id !== report.id)];
     renderSavedReports();
     button.textContent = 'Salvo';
-    showToast(kind === 'week' ? 'Resumo salvo' : 'Rascunho salvo');
+    showToast(message);
   } catch (error) {
     button.disabled = false;
     showToast(error.message ?? 'Não foi possível salvar.', 'error');
@@ -461,6 +486,119 @@ async function generateWeekly(mode) {
       renderWeek();
     }
   }
+}
+
+function chosenPeriod() {
+  return reviewPeriod($('review-period').value, today, { start: $('review-start').value, end: $('review-end').value });
+}
+
+function clearReviewOutput() {
+  reviewJob?.abort();
+  reviewJob = undefined;
+  reviewOutput = undefined;
+  $('generate-review').disabled = false;
+  $('review-result').replaceChildren();
+}
+
+function changeReviewPeriod() {
+  const custom = $('review-period').value === 'custom';
+  if (custom && !$('review-start').value && !$('review-end').value) {
+    const { start, end } = reviewPeriod('this-month', today);
+    $('review-start').value = start;
+    $('review-end').value = end;
+  }
+  $('review-custom').hidden = !custom;
+  clearReviewOutput();
+}
+
+function omittedMessage(omitted) {
+  if (!omitted) return '';
+  return omitted === 1 ? ' 1 registro ficou fora pelo limite de tamanho do pedido.'
+    : ' ' + omitted + ' registros ficaram fora pelo limite de tamanho do pedido.';
+}
+
+function renderReview({ start, end, items, sources, omitted }) {
+  const missing = reviewSections.filter((section) => !items.some((item) => item.section === section));
+  $('review-result').innerHTML = '<p class="intel-message">' + escapeHTML(rangeLabel(start, end) + ' · ' + sources.length + (sources.length === 1 ? ' registro analisado.' : ' registros analisados.')
+      + omittedMessage(omitted) + (missing.length ? ' Sem registros que sustentem: ' + missing.join(', ') + '.' : '')) + '</p>'
+    + reviewSections.filter((section) => !missing.includes(section)).map((section) => '<h3 class="intel-subheading">' + section + '</h3><div class="draft-items">'
+      + items.map((item, index) => item.section !== section ? '' : '<div><label class="draft-choice"><input type="checkbox" checked value="' + index + '"><span>' + escapeHTML(item.text) + '</span></label>'
+        + '<div class="source-list">' + evidenceButtons(sources, item.sources) + '</div></div>').join('') + '</div>').join('')
+    + '<label class="draft-label" for="review-text">Texto da revisão, em Markdown</label><textarea id="review-text" rows="12"></textarea>'
+    + '<div class="saved-report-actions"><button class="button button-secondary" id="copy-review" type="button">Copiar Markdown</button>'
+    + '<button class="button button-secondary" id="save-review" type="button">Salvar revisão</button></div>';
+  $('review-text').value = reviewMarkdown(items);
+}
+
+async function generateReview() {
+  clearReviewOutput();
+  const target = $('review-result');
+  const period = chosenPeriod();
+  if (!period) {
+    statusMessage(target, 'Escolha uma data inicial até hoje e uma data final igual ou posterior a ela.', 'error');
+    $('review-start').focus();
+    return;
+  }
+  const { start, end } = period;
+  const controller = new AbortController();
+  reviewJob = controller;
+  $('generate-review').disabled = true;
+  statusMessage(target, 'Lendo os registros do período…', 'busy');
+  try {
+    // Os resumos semanais salvos indicam os registros que têm prioridade na seleção.
+    const saved = reports ?? await loadReports();
+    if (controller.signal.aborted) return;
+    const { records: sources, omitted } = selectRecords(sourceCatalog(start, end, true), saved, period);
+    if (!sources.length) {
+      statusMessage(target, 'Nenhum registro em ' + rangeLabel(start, end) + '.');
+      return;
+    }
+    const result = await runIntelligence('review', reviewContext(period, sources), controller.signal);
+    if (controller.signal.aborted) return;
+    const items = reviewItems(result, sources);
+    if (!items.length) {
+      statusMessage(target, 'Os registros deste período ainda não sustentam uma revisão. Anote entregas, decisões e resultados e gere novamente.' + omittedMessage(omitted));
+      return;
+    }
+    reviewOutput = { id: newId(), start, end, items, sources, omitted };
+    renderReview(reviewOutput);
+  } catch (error) {
+    if (!controller.signal.aborted) statusMessage(target, error.message, 'error');
+  } finally {
+    if (reviewJob === controller) {
+      reviewJob = undefined;
+      $('generate-review').disabled = false;
+    }
+  }
+}
+
+function reviewEdited() {
+  $('save-review').disabled = false;
+  $('save-review').textContent = 'Salvar revisão';
+}
+
+function toggleReviewItem(input) {
+  const item = reviewOutput.items[Number(input.value)];
+  const field = $('review-text');
+  // Uma linha editada continua no texto ao desmarcar: marcar de novo sem mexer nele não pode repetir o item.
+  const text = !input.checked ? withoutItem(field.value, item)
+    : input.dataset.kept === field.value ? field.value : withItem(field.value, item);
+  delete input.dataset.kept;
+  if (text === null) {
+    input.dataset.kept = field.value;
+    showToast('Este item foi editado. Apague-o também no texto da revisão.', 'unsure');
+  } else field.value = text;
+  reviewEdited();
+}
+
+async function storeReview(button) {
+  const items = [...$('review-result').querySelectorAll('input:checked')].map((input) => reviewOutput.items[Number(input.value)]);
+  const finalText = $('review-text').value.trim();
+  if (!items.length || !finalText) {
+    showToast(items.length ? 'Escreva o texto da revisão para salvar' : 'Selecione ao menos um item para salvar', 'unsure');
+    return;
+  }
+  await persistReport(reviewOutput, 'draft', { audience: reviewAudience, items: snapshotItems(items, reviewOutput.sources), finalText }, button, 'Revisão salva');
 }
 
 function scanCandidates(date, notes) {
@@ -966,7 +1104,7 @@ $('week-summary').addEventListener('click', (event) => {
   const button = event.target.closest('#save-week');
   if (button && weekOutput) void storeReport(weekOutput, 'week', button);
 });
-$('saved-reports').addEventListener('click', async (event) => {
+async function onSavedReport(event) {
   const copy = event.target.closest('[data-copy-report]');
   const remove = event.target.closest('[data-delete-report]');
   if (copy) {
@@ -984,26 +1122,22 @@ $('saved-reports').addEventListener('click', async (event) => {
     remove.textContent = 'Confirmar exclusão';
     return;
   }
+  const review = isReview(reports.find(({ id }) => id === remove.dataset.deleteReport));
   remove.disabled = true;
   try {
     await deleteReport(remove.dataset.deleteReport);
     reports = reports.filter(({ id }) => id !== remove.dataset.deleteReport);
     renderSavedReports();
-    $('week-heading').focus();
-    showToast('Resumo excluído');
+    $(review ? 'review-heading' : 'week-heading').focus();
+    showToast(review ? 'Revisão excluída' : 'Resumo excluído');
   } catch (error) {
     remove.disabled = false;
     showToast(error.message ?? 'Não foi possível excluir.', 'error');
   }
-});
-$('draft-result').addEventListener('click', async (event) => {
-  const save = event.target.closest('#save-draft');
-  if (save && draftOutput) {
-    void storeReport(draftOutput, 'draft', save);
-    return;
-  }
-  if (!event.target.closest('#copy-draft')) return;
-  const field = $('draft-text');
+}
+$('saved-reports').addEventListener('click', onSavedReport);
+$('saved-reviews').addEventListener('click', onSavedReport);
+async function copyField(field) {
   try {
     await navigator.clipboard.writeText(field.value);
     showToast('Texto copiado');
@@ -1012,6 +1146,30 @@ $('draft-result').addEventListener('click', async (event) => {
     field.select();
     showToast('Texto selecionado para copiar');
   }
+}
+
+$('review-period').addEventListener('change', changeReviewPeriod);
+for (const id of ['review-start', 'review-end']) $(id).addEventListener('change', clearReviewOutput);
+$('generate-review').addEventListener('click', generateReview);
+$('review-result').addEventListener('change', (event) => {
+  if (event.target.matches('input[type="checkbox"]')) toggleReviewItem(event.target);
+});
+$('review-result').addEventListener('input', (event) => {
+  if (event.target.id === 'review-text') reviewEdited();
+});
+$('review-result').addEventListener('click', (event) => {
+  const save = event.target.closest('#save-review');
+  if (save) void storeReview(save);
+  else if (event.target.closest('#copy-review')) void copyField($('review-text'));
+});
+$('draft-result').addEventListener('click', async (event) => {
+  const save = event.target.closest('#save-draft');
+  if (save && draftOutput) {
+    void storeReport(draftOutput, 'draft', save);
+    return;
+  }
+  if (!event.target.closest('#copy-draft')) return;
+  await copyField($('draft-text'));
 });
 $('diary-chat-form').addEventListener('submit', askDiary);
 $('diary-question').addEventListener('keydown', (event) => {

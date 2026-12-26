@@ -6,6 +6,58 @@ export function terms(text) {
     .map(word => word.length > 4 && word.endsWith('s') ? word.slice(0, -1) : word));
 }
 
+const foldChar = (char) => char.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/** Palavras digitadas na busca, sem acentos, caixa nem pontuação final. */
+export function searchWords(query) {
+  return [...new Set(foldChar(query).split(/\s+/u).map((word) => word.replace(/[.,;:!?]+$/u, '')).filter(Boolean))];
+}
+
+/** Todas as palavras aparecem no registro, em qualquer ordem. Parte de uma palavra basta. */
+export function matchesWords(text, words) {
+  const folded = foldChar(text);
+  return words.every((word) => folded.includes(word));
+}
+
+/** Trechos do texto original, sem sobreposição, que correspondem às palavras buscadas. */
+export function matchRanges(text, words) {
+  let folded = '';
+  const starts = [];
+  const ends = [];
+  let at = 0;
+  for (const char of text) {
+    const plain = foldChar(char);
+    at += char.length;
+    // Um acento separado da letra pertence à letra anterior.
+    if (!plain && ends.length) ends[ends.length - 1] = at;
+    for (let unit = 0; unit < plain.length; unit += 1) {
+      starts.push(at - char.length);
+      ends.push(at);
+    }
+    folded += plain;
+  }
+  const found = [];
+  for (const word of words) {
+    for (let index = folded.indexOf(word); index !== -1; index = folded.indexOf(word, index + word.length)) {
+      found.push([starts[index], ends[index + word.length - 1]]);
+    }
+  }
+  const ranges = [];
+  for (const [start, end] of found.sort((a, b) => a[0] - b[0])) {
+    const last = ranges.at(-1);
+    if (last && start <= last[1]) last[1] = Math.max(last[1], end);
+    else ranges.push([start, end]);
+  }
+  return ranges;
+}
+
+/** Recorte de até `size` caracteres em torno da primeira correspondência. */
+export function matchExcerpt(text, words, size) {
+  const [first] = matchRanges(text, words);
+  const from = first && first[1] > size ? Math.max(0, first[0] - 34) : 0;
+  return (from ? '…' : '') + text.slice(from, from + size);
+}
+
 function keywords(text) {
   return [...terms(text)].filter((word) => word.length >= 3);
 }

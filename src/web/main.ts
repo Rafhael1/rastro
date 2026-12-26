@@ -3,7 +3,7 @@ import '@fontsource-variable/literata/opsz.css';
 import '../../styles.css';
 
 /**
- * O diário vive inteiro no localStorage e cada aba guarda uma cópia em memória, então só uma aba
+ * Cada aba guarda em memória uma cópia do diário, então só uma aba
  * por navegador abre o Rastro. A trava dura enquanto a aba estiver aberta.
  */
 function holdTab(options: LockOptions) {

@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use chrono::NaiveDate;
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
@@ -67,7 +69,7 @@ fn valid_id(id: &str) -> bool {
 }
 
 impl Database {
-    fn load_reports(&self) -> Result<Vec<Report>, Box<dyn std::error::Error>> {
+    pub(crate) fn load_reports(&self) -> Result<Vec<Report>, Box<dyn std::error::Error>> {
         let connection = self.connection()?;
         let mut statement = connection.prepare(
             "SELECT json_object('id', id, 'kind', kind, 'periodStart', period_start,
@@ -100,6 +102,22 @@ impl Database {
         transaction.commit()?;
         Ok(())
     }
+}
+
+/// Saves the reports of a backup inside the caller's transaction, as other saves do.
+pub(crate) fn import_reports(
+    transaction: &Connection,
+    reports: Vec<Report>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let ids: Vec<String> = reports.iter().map(|report| report.id.clone()).collect();
+    if ids.iter().collect::<HashSet<_>>().len() != ids.len() {
+        return Err("Relatório repetido.".into());
+    }
+    for report in reports {
+        upsert_report(transaction, report)?;
+    }
+    crate::sync::mark_dirty(transaction, "report", &ids)?;
+    Ok(())
 }
 
 pub(crate) fn upsert_report(

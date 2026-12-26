@@ -5,7 +5,7 @@
 use std::collections::HashSet;
 
 use chrono::NaiveDate;
-use rusqlite::{params, TransactionBehavior};
+use rusqlite::{params, Connection, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -93,9 +93,10 @@ impl Subject {
             && self.aliases.len() <= 20
             && self.aliases.iter().all(|alias| valid_text(alias, 120))
             && self.updated_on >= self.created_on
-            && self.role.as_deref().is_none_or(|role| {
-                self.kind == Some(SubjectKind::Person) && valid_text(role, 120)
-            })
+            && self
+                .role
+                .as_deref()
+                .is_none_or(|role| self.kind == Some(SubjectKind::Person) && valid_text(role, 120))
             && self.summary.as_ref().is_none_or(|summary| {
                 valid_text(&summary.text, 2000) && valid_sources(&summary.sources)
             })
@@ -109,7 +110,7 @@ impl Subject {
 }
 
 impl Database {
-    fn load_subjects(&self) -> Result<Vec<Subject>, Box<dyn std::error::Error>> {
+    pub(crate) fn load_subjects(&self) -> Result<Vec<Subject>, Box<dyn std::error::Error>> {
         let connection = self.connection()?;
         let mut statement = connection.prepare("SELECT data FROM subjects ORDER BY id")?;
         let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
@@ -120,27 +121,35 @@ impl Database {
         Ok(subjects)
     }
 
-    /// Substitui o acervo inteiro, como a interface e a sincronização o enviam.
     fn save_subjects(&self, subjects: Vec<Subject>) -> Result<(), Box<dyn std::error::Error>> {
-        let mut ids = HashSet::new();
-        if !subjects
-            .iter()
-            .all(|subject| subject.valid() && ids.insert(subject.id.as_str()))
-        {
-            return Err("Linha do tempo inválida.".into());
-        }
         let mut connection = self.connection()?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        transaction.execute("DELETE FROM subjects", [])?;
-        for subject in &subjects {
-            transaction.execute(
-                "INSERT INTO subjects (id, data) VALUES (?1, ?2)",
-                params![subject.id, serde_json::to_string(subject)?],
-            )?;
-        }
+        replace_subjects(&transaction, &subjects)?;
         transaction.commit()?;
         Ok(())
     }
+}
+
+/// Substitui o acervo inteiro, como a interface, a sincronização e a importação o enviam.
+pub(crate) fn replace_subjects(
+    transaction: &Connection,
+    subjects: &[Subject],
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut ids = HashSet::new();
+    if !subjects
+        .iter()
+        .all(|subject| subject.valid() && ids.insert(subject.id.as_str()))
+    {
+        return Err("Linha do tempo inválida.".into());
+    }
+    transaction.execute("DELETE FROM subjects", [])?;
+    for subject in subjects {
+        transaction.execute(
+            "INSERT INTO subjects (id, data) VALUES (?1, ?2)",
+            params![subject.id, serde_json::to_string(subject)?],
+        )?;
+    }
+    Ok(())
 }
 
 #[tauri::command]

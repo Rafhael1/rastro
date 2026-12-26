@@ -1,3 +1,4 @@
+import { isEmptyDay } from '../backup.js';
 import { mayCloseNotes } from './notes';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -178,17 +179,27 @@ export function initializeStorage(diary: Diary, showStatus: (status: SaveStatus)
       await listen('rastro:quit', quit);
       showStatus('saved');
     },
+    /** Se um backup pode entrar: nenhum registro, resumo salvo ou linha do tempo. */
+    async canImport() {
+      return Object.values(diary).every(isEmptyDay) && !(await loadReports()).length && !(await loadSubjects()).length;
+    },
+    /** O Rust valida o arquivo e importa tudo ou nada. */
     async importFile(file: File) {
-      const entries: unknown = JSON.parse(await file.text());
+      const content = await file.text();
       await flush();
-      await invoke('import_diary', { entries });
+      try {
+        await invoke('import_diary', { content });
+      } catch (error) {
+        throw new Error(typeof error === 'string' ? error : 'Não foi possível importar o arquivo.', { cause: error });
+      }
       loadEntries(await invoke<Diary>('load_diary'));
+      document.dispatchEvent(new Event('rastro:saved'));
     },
     flush,
   };
 }
 
-type IntelligenceMode = 'resolve' | 'ask' | 'record' | 'plan' | 'unblock' | 'week' | 'draft' | 'remember' | 'consolidate';
+type IntelligenceMode = 'resolve' | 'ask' | 'record' | 'plan' | 'unblock' | 'week' | 'draft' | 'remember' | 'consolidate' | 'review';
 
 export async function runIntelligence(mode: IntelligenceMode, context: Record<string, unknown>, signal?: AbortSignal) {
   signal?.throwIfAborted();
@@ -216,6 +227,15 @@ export async function embedTexts(texts: string[], signal?: AbortSignal) {
     return vectors;
   } catch (error) {
     throw new Error(typeof error === 'string' ? error : 'Não foi possível indexar os trechos.', { cause: error });
+  }
+}
+
+/** Abre o diálogo do sistema para salvar um arquivo de texto. Devolve `false` se o usuário cancelar. */
+export async function saveFile(name: string, text: string) {
+  try {
+    return await invoke<boolean>('save_file', { name, text });
+  } catch (error) {
+    throw new Error(typeof error === 'string' ? error : 'Não foi possível salvar o arquivo.', { cause: error });
   }
 }
 
