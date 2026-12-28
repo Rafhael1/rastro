@@ -48,7 +48,7 @@ function paletteColors() {
 }
 
 /**
- * Monta o Bico em `host`. O SVG aparece enquanto a cena carrega, se ela falhar e com movimento reduzido;
+ * Monta o Bico em `host`. O SVG aparece até a cena mostrar o personagem, se ela falhar e com movimento reduzido;
  * neste último caso, ou com o Bico oculto, o motor nem é carregado.
  */
 export function createStage(host) {
@@ -58,13 +58,17 @@ export function createStage(host) {
   let visible = false;
   let started = false;
   let scene = null;
+  let waiting = false;
+  let revealed = false;
+  let clearSince = null;
+  canvas.style.visibility = 'hidden';
 
   function render() {
-    if (!scene || still.matches) {
-      host.innerHTML = mascotSVG({ state, size: 84 });
-      return;
-    }
-    if (!canvas.isConnected) host.replaceChildren(canvas);
+    if (!revealed || still.matches) host.innerHTML = mascotSVG({ state, size: 84 });
+    if (!scene || still.matches) return;
+    // O canvas precisa estar na página para ganhar tamanho; até ser revelado, fica oculto junto do SVG.
+    if (!revealed) host.append(canvas);
+    else if (!canvas.isConnected) host.replaceChildren(canvas);
     scene.viewModelInstance.enum('mood').value = state;
     scene.viewModelInstance.trigger('replay').trigger();
   }
@@ -72,6 +76,26 @@ export function createStage(host) {
   function paint() {
     if (!scene) return;
     for (const [name, [red, green, blue]] of Object.entries(paletteColors())) scene.viewModelInstance.color(name).rgb(red, green, blue);
+  }
+
+  /*
+   * O export do plano atual do Rive abre com uma vinheta de fundo preto, desenhada no próprio canvas.
+   * O SVG só sai quando o canto fica transparente (sem vinheta) e o centro pintado (personagem desenhado)
+   * por 300 ms seguidos: a vinheta entra em fade, e o primeiro quadro ainda passaria no teste.
+   */
+  function reveal(now) {
+    const context = canvas.getContext('2d');
+    const alpha = (x, y) => context.getImageData(x, y, 1, 1).data[3];
+    const clear = canvas.clientWidth > 0 && !alpha(2, 2) && alpha(canvas.width >> 1, canvas.height >> 1) > 0;
+    clearSince = clear ? clearSince ?? now : null;
+    if (!clear || now - clearSince < 300) {
+      requestAnimationFrame(reveal);
+      return;
+    }
+    revealed = true;
+    canvas.style.visibility = '';
+    host.replaceChildren(canvas);
+    render();
   }
 
   // Fora da tela Hoje ou oculto, o canvas mede zero e a animação para.
@@ -82,6 +106,9 @@ export function createStage(host) {
     }
     scene.resizeDrawingSurfaceToCanvas();
     scene.startRendering();
+    if (waiting) return;
+    waiting = true;
+    requestAnimationFrame(reveal);
   });
 
   function look({ clientX, clientY }) {

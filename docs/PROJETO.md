@@ -253,7 +253,7 @@ npm run dev
 
 O motor do Rive (JavaScript e WebAssembly, cerca de 510 KB compactados) e a cena `bico.riv` são servidos pelo próprio app, sem CDN. Na POC web, `server.mjs` lê o motor de `node_modules`, então rode `npm ci` antes; sem ele, o Bico aparece em SVG. O WebAssembly exige `'wasm-unsafe-eval'` no `script-src` da CSP, definido em `server.mjs`, em `src-tauri/tauri.conf.json` (`csp` e `devCsp`) e em `staticwebapp.config.json`.
 
-A fonte da cena é `prototipos/bico-rive/scene.rml`. Depois de editá-la, exporte com `rive . --publish=local` nessa pasta e copie `build/bico-rive.riv` para `bico.riv` na raiz. A exportação conta na cota mensal da conta Rive. No plano atual, o arquivo sai com a tela de abertura do Rive: um quadro preto de 2 a 3 segundos na primeira vez que o Bico aparece em cada abertura do app. Ela só sai com um plano pago e uma nova exportação.
+A fonte da cena é `prototipos/bico-rive/scene.rml`. Depois de editá-la, exporte com `rive . --publish=local` nessa pasta e copie `build/bico-rive.riv` para `bico.riv` na raiz. A exportação conta na cota mensal da conta Rive. No plano atual, o arquivo sai com a tela de abertura do Rive: 2 a 3 segundos de fundo preto no início da cena. O app cobre essa vinheta com o SVG do Bico e só troca para o canvas quando o canto está transparente e o personagem foi desenhado. Um plano pago e uma nova exportação tornam o contorno desnecessário.
 
 ### Atualizações no desktop
 

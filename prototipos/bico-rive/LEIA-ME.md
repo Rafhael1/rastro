@@ -13,6 +13,6 @@ Fonte da cena que o Rastro mostra na tela Hoje. O app carrega a cópia exportada
 
 ## Custos aceitos
 
-- No plano atual da conta, o arquivo sai com a tela de abertura do Rive: cada Bico começa com um quadro preto de 2 a 3 s.
+- No plano atual da conta, o arquivo sai com a tela de abertura do Rive: cada Bico começa com um quadro preto de 2 a 3 s. No app, o SVG do Bico cobre essa vinheta: `mascot-stage.js` só mostra o canvas depois que o canto fica transparente e o personagem aparece por 300 ms seguidos. Um plano pago exporta sem a vinheta e torna o contorno desnecessário.
 - O motor soma cerca de 500 KB compactados; o SVG tem 2 KB.
 - O motor exige `'wasm-unsafe-eval'` na política de segurança do app (`/?csp=app` mostra o bloqueio sem isso).

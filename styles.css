@@ -238,7 +238,7 @@ h1 { margin: 0; font-family: var(--serif); font-size: clamp(34px, 3.6vw, 48px); 
 /* `flex: 1` parte de zero: a frase do Bico muda de tamanho sem empurrar a semana. */
 .day-lead { flex: 1; display: flex; align-items: center; gap: 18px; }
 .day-bico { position: relative; flex: none; width: 84px; aspect-ratio: 70 / 94; }
-.day-bico > .bico { width: 100%; }
+.day-bico > .bico.bico { width: 100%; }
 /* A cena do Rive tem 12 unidades de folga em volta do desenho de 70 × 94, para os pulos e as asas. */
 .day-bico canvas { position: absolute; top: calc(-100% * 12 / 94); left: calc(-100% * 12 / 70); width: calc(100% * 94 / 70); height: calc(100% * 118 / 94); pointer-events: none; }
 .day-bico-line { margin: 4px 0 0; max-width: 38ch; color: var(--muted); font-size: 14px; line-height: 1.4; text-wrap: pretty; }
