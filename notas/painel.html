@@ -97,6 +97,18 @@
       <div class="actions"><button type="submit" value="close" class="plain">Fechar sem salvar</button><button type="submit" value="" class="primary">Voltar às notas</button></div>
     </form>
   </dialog>
+  <dialog id="rewrite" class="rewrite-dialog" aria-labelledby="rewrite-title">
+    <form method="dialog">
+      <h2 id="rewrite-title"></h2>
+      <p id="rewrite-status" role="status"></p>
+      <div class="rewrite-texts">
+        <section aria-labelledby="rewrite-before-title"><h3 id="rewrite-before-title">Original</h3><pre id="rewrite-before" tabindex="0" aria-labelledby="rewrite-before-title"></pre></section>
+        <section aria-labelledby="rewrite-after-title"><h3 id="rewrite-after-title">Proposta</h3><pre id="rewrite-after" tabindex="0" aria-labelledby="rewrite-after-title"></pre></section>
+      </div>
+      <div id="rewrite-changes" class="rewrite-changes" hidden><h3>Confira antes de substituir</h3><ul></ul></div>
+      <div class="actions"><button type="submit" value="" class="plain">Descartar</button><button type="button" class="plain" id="rewrite-retry">Tentar de novo</button><button type="button" class="primary" id="rewrite-apply">Substituir</button></div>
+    </form>
+  </dialog>
   <section class="welcome" id="welcome" aria-labelledby="welcome-title" hidden>
     <div>
       <h1 id="welcome-title">Escolha a pasta das suas notas</h1>

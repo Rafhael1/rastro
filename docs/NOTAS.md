@@ -26,6 +26,7 @@ Com **Reduzir movimento** ativo no sistema, ou acima de 400 notas visíveis, os 
 - **Hoje + Notas:** no editor de **Hoje**, `[[` autocompleta notas do acervo, a faixa **Ligações** lista chips para as notas citadas no dia, e tarefas cuja pessoa ou projeto tenham nota homônima exibem **Abrir nota** (também em **Pessoas e decisões** e **Projetos e assuntos**). Em **Notas**, abrir um dia mostra a leitura do registro e suas tarefas com o botão **Editar no Hoje**.
 - **Notas:** modos Ler e Escrever, autocompletar em `[[`, continuação de listas, tarefas, tabelas, código, citações, etiquetas e propriedades do Obsidian (ocultas na leitura).
 - **Imagens:** no modo Escrever, cole, arraste para o texto ou use **Inserir imagem** (PNG, JPG, GIF, WebP, AVIF, BMP ou SVG, até 10 MB cada). A imagem é salva como arquivo na pasta da nota, com um nome único no acervo, e entra no texto como `![[nome.png]]`. O modo Ler mostra `![[nome.png]]`, `![[nome.png|300]]` (largura) e `![texto](pasta/nome.png)`, procurando ao lado da nota, pelo caminho completo e pelo nome em qualquer pasta, como o Obsidian. Uma imagem que não está no dispositivo aparece como aviso. Excluir a nota não apaga as imagens.
+- **Reescrever:** no modo Escrever, melhora, encurta ou organiza em tópicos a seleção ou a nota inteira com IA. Veja [Reescrever com IA](#reescrever-com-ia).
 - **Mapa:** abrir notas e dias, arrastar uma nota até outra para ligá-las, filtrar camadas e voltar no tempo com **Refazer percurso** sobre o traçado cronológico dos dias do diário.
 - **Conexões:** **Citada no diário** (dias que ligam ou mencionam a nota), **Tarefas** (tarefas do diário ligadas à pessoa ou projeto da nota, com **Abrir dia**), quem cita a nota, quem a menciona sem ligar e quem fala de algo parecido, com as palavras em comum e o botão **Ligar**.
 - **Busca unificada (⌘K e Buscar):** encontra dias do diário e notas do acervo na mesma lista, identificados por tipo, ou cria uma nota nova.
@@ -57,7 +58,7 @@ As tarefas de um bloco não se repetem em **Conexões → Tarefas** durante a le
 
 ## Conversas e combinados
 
-Cada pessoa tem uma nota só. Os blocos vivos ficam no alto, e cada conversa é uma seção com a data, da mais recente à mais antiga. Nada é enviado à IA.
+Cada pessoa tem uma nota só. Os blocos vivos ficam no alto, e cada conversa é uma seção com a data, da mais recente à mais antiga. Nada é enviado à IA, a não ser quando você usa [Reescrever](#reescrever-com-ia) na nota.
 
 **Anotar conversa**, em **Buscar → Pessoas e decisões**, abre a nota da pessoa em Escrever, com o cursor na conversa de hoje:
 
@@ -81,6 +82,21 @@ O bloco compara o nome exato da pessoa. Se a ficha dela tem outros nomes, as tar
 
 O texto das conversas é tratado em [`conversas.js`](../notas/conversas.js).
 
+## Reescrever com IA
+
+No modo Escrever, **Reescrever** abre um menu com **Melhorar**, **Encurtar** e **Organizar em tópicos**. O menu informa se vale para a seleção ou para a nota inteira e que o texto vai para a OpenAI. Escolher uma opção já envia o pedido, também em notas de pessoas.
+
+O diálogo mostra o original e a proposta lado a lado. **Substituir** troca só o texto enviado, **Tentar de novo** pede outra versão, e **Descartar** ou Esc fecha sem mudar a nota. Depois da troca, o aviso e ⌘Z desfazem. Se a nota mudou enquanto o diálogo estava aberto, nada é substituído.
+
+| Conteúdo | O que acontece |
+| --- | --- |
+| Texto e título da nota | São enviados ao modo `rewrite`, até 12.000 caracteres de texto. Acima disso, o Rastro pede um trecho menor. O resto da nota, as notas ligadas e o diário não são enviados. |
+| Propriedades do Obsidian | Não são enviadas nem alteradas. |
+| Blocos vivos e código entre linhas de três crases | Vão como marcadores e voltam iguais. Um bloco selecionado pela metade entra inteiro. Se a IA perder, repetir ou criar um bloco, a proposta é recusada. |
+| Ligações, imagens, etiquetas e tarefas | São enviadas. O diálogo lista as que saem ou entram e a mudança no número de tarefas, e você decide. |
+
+Os dias do diário mostrados em Notas são somente leitura e não têm a opção. A separação do texto e as conferências ficam em [`reescrita.js`](../notas/reescrita.js).
+
 ## Gravação
 
 - O Rust ([`vault.rs`](../src-tauri/src/vault.rs)) escolhe a pasta pelo seletor do sistema e aceita da interface só caminhos relativos, sem itens ocultos nem atalhos.
@@ -93,7 +109,7 @@ O texto das conversas é tratado em [`conversas.js`](../notas/conversas.js).
 
 ## Limites
 
-- A semelhança é TF-IDF, calculada no dispositivo. Ela aproxima textos com as mesmas palavras, não com o mesmo sentido. Nada é enviado à OpenAI.
+- A semelhança é TF-IDF, calculada no dispositivo. Ela aproxima textos com as mesmas palavras, não com o mesmo sentido. Esse cálculo não envia nada à OpenAI.
 - A sincronização de Notas é opcional e precisa ser ativada em cada dispositivo com **Configurações → Sincronizar Notas neste dispositivo**, usando a mesma chave `RSTR-…` do diário. O acervo inteiro viaja cifrado em um cofre próprio (sal `rastro-notas-v1`) e em um único registro de até 16 MiB ([`mesclar.js`](../notas/mesclar.js), [`notes-sync.ts`](../src/notes-sync.ts) e [`sync_notes.rs`](../src-tauri/src/sync_notes.rs)). Exclusões também são sincronizadas; edições simultâneas preservam a versão remota no caminho original e salvam a cópia local como `Nome (conflito N).md`. Trocar a pasta no desktop desativa a sincronização de Notas até ser reativada. As imagens ficam só no dispositivo em que foram adicionadas (arquivos na pasta no desktop, IndexedDB na versão web) e não entram na sincronização; nos outros dispositivos aparecem como aviso.
 - No Linux, editar uma nota renova a data de criação do arquivo, usada na linha do tempo. Dias do diário usam a data do nome.
 - O mapa compara todas as notas entre si. Acima de cerca de mil notas, o cálculo precisa sair da linha principal.
@@ -102,7 +118,7 @@ O texto das conversas é tratado em [`conversas.js`](../notas/conversas.js).
 
 ## Desenvolvimento
 
-`npm run dev:pwa` abre a interface no navegador usando o armazenamento local em `rastro.notas` (vazio em um perfil novo). `npm run test:web` cobre a fila de gravação ([`acervo-aberto.test.mjs`](../notas/acervo-aberto.test.mjs)), a mesclagem de Notas ([`mesclar.test.mjs`](../notas/mesclar.test.mjs)), os blocos vivos ([`blocos.test.mjs`](../notas/blocos.test.mjs)), as conversas ([`conversas.test.mjs`](../notas/conversas.test.mjs)) e o índice entre dias e notas ([`vetores.test.mjs`](../notas/vetores.test.mjs)).
+`npm run dev:pwa` abre a interface no navegador usando o armazenamento local em `rastro.notas` (vazio em um perfil novo). `npm run test:web` cobre a fila de gravação ([`acervo-aberto.test.mjs`](../notas/acervo-aberto.test.mjs)), a mesclagem de Notas ([`mesclar.test.mjs`](../notas/mesclar.test.mjs)), os blocos vivos ([`blocos.test.mjs`](../notas/blocos.test.mjs)), as conversas ([`conversas.test.mjs`](../notas/conversas.test.mjs)), a reescrita ([`reescrita.test.mjs`](../notas/reescrita.test.mjs)) e o índice entre dias e notas ([`vetores.test.mjs`](../notas/vetores.test.mjs)).
 
 Para rodar o desktop sem tocar no seu diário, use outro identificador. A migração 008 impede versões anteriores do Rastro de abrir o banco:
 

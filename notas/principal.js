@@ -3,6 +3,7 @@ import {
   classificationOptions, days as diaryDays, editTask, hasRecord as diaryHasRecord, isPending, knownProjects, navigate as navigateDiary,
   newTask, setTaskStatus, shortDate, showWorkspace, statusLabels, today as diaryToday, updateDiary,
 } from '../app.js';
+import { runIntelligence } from '../src/desktop';
 import { matchesWords, matchExcerpt, searchWords } from '../diary-search.js';
 import { localDate } from './acervo.js';
 import { openVault } from './acervo-aberto.js';
@@ -10,6 +11,7 @@ import { blockCompletions, knownName, noteFilters, renderBlock } from './blocos.
 import { addConversation, sentItem } from './conversas.js';
 import { createMap, dayLabel } from './mapa.js';
 import { escapeHTML, highlightSource, openTasks, plainText, renderMarkdown, taskLine, toggleTask } from './markdown.js';
+import { prepareRewrite, restoreBlocks, REWRITE_ACTIONS, rewriteChanges, rewriteProblem } from './reescrita.js';
 import { buildIndex, fold, folderOf, isDateName, isDay, layout, nameOf, resolver } from './vetores.js';
 
 import markup from './painel.html?raw';
@@ -485,7 +487,7 @@ function startRename(item) {
   });
 }
 
-function showMenu(anchor, entries) {
+function showMenu(anchor, entries, about = '') {
   const menu = $('#menu');
   menu.replaceChildren(...entries.map(([label, action]) => {
     const button = document.createElement('button');
@@ -495,17 +497,21 @@ function showMenu(anchor, entries) {
     button.onclick = () => { menu.hidePopover(); action(); };
     return button;
   }));
+  if (about) {
+    menu.prepend(Object.assign(document.createElement('p'), { id: 'menu-about', textContent: about }));
+    menu.setAttribute('aria-describedby', 'menu-about');
+  } else menu.removeAttribute('aria-describedby');
   menu.showPopover();
   const box = anchor.getBoundingClientRect();
   menu.style.left = Math.min(box.left, innerWidth - menu.offsetWidth - 8) + 'px';
   menu.style.top = Math.min(box.bottom + 4, innerHeight - menu.offsetHeight - 8) + 'px';
-  menu.firstElementChild.focus();
+  menu.querySelector('button').focus();
 }
 $('#menu').addEventListener('keydown', (event) => {
   const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
   if (!step) return;
   event.preventDefault();
-  const buttons = [...event.currentTarget.children];
+  const buttons = [...event.currentTarget.querySelectorAll('button')];
   buttons.at((buttons.indexOf(root.activeElement) + step) % buttons.length).focus();
 });
 
@@ -795,7 +801,7 @@ function renderNote() {
   const folder = folderOf(note.path);
   panel.innerHTML = `<article class="note">
     <div class="note-top"><span class="where">${escapeHTML(folder.replaceAll('/', ' / ') || 'Raiz do acervo')}</span>
-      ${writing ? '<button type="button" class="plain" data-insert-image>Inserir imagem</button>' : ''}
+      ${writing ? '<button type="button" class="plain" data-insert-image>Inserir imagem</button><button type="button" class="plain" data-rewrite aria-haspopup="menu">Reescrever</button>' : ''}
       <div class="segmented" role="group" aria-label="Modo da nota"><button type="button" data-mode="read" aria-pressed="${!writing}">Ler</button><button type="button" data-mode="write" aria-pressed="${writing}" title="Alternar com ${shortcut('E')}">Escrever</button></div></div>
     <h1 class="sr-title"><textarea class="title" rows="1" aria-label="Nome da nota" spellcheck="false">${escapeHTML(nameOf(note.path))}</textarea></h1>
     ${writing ? '<div class="source"><pre aria-hidden="true"></pre><textarea aria-label="Texto da nota em Markdown" spellcheck="true"></textarea></div>'
@@ -950,6 +956,79 @@ function insert(field, text) {
   document.execCommand(text ? 'insertText' : 'delete', false, text);
 }
 
+/* Reescrever com IA: só o trecho escolhido e o título são enviados, e nada muda na nota antes de Substituir. */
+
+function rewriteMenu(anchor) {
+  const field = panel.querySelector('.source textarea');
+  const request = prepareRewrite(field.value, field.selectionStart, field.selectionEnd);
+  const problem = rewriteProblem(request);
+  if (problem) { toast(problem); return; }
+  const rewrite = { ...request, noteId: openId, text: field.value };
+  showMenu(anchor, REWRITE_ACTIONS.map((action) => [action.label, () => openRewrite(rewrite, action)]),
+    `${request.selected ? 'Reescrever a seleção.' : 'Reescrever a nota inteira.'} Envia este texto à OpenAI.`);
+}
+
+function openRewrite(rewrite, action) {
+  const dialog = $('#rewrite');
+  const [status, after, changes, retry, apply] = ['status', 'after', 'changes', 'retry', 'apply'].map((name) => $('#rewrite-' + name));
+  const controller = new AbortController();
+  let proposal = '';
+  $('#rewrite-title').textContent = `${action.label} · ${rewrite.selected ? 'seleção' : 'nota inteira'}`;
+  $('#rewrite-before').textContent = rewrite.source;
+
+  const generate = async () => {
+    status.textContent = 'Reescrevendo…';
+    after.textContent = '';
+    after.setAttribute('aria-busy', 'true');
+    changes.hidden = true;
+    retry.disabled = apply.disabled = true;
+    try {
+      const answer = await runIntelligence('rewrite', { action: action.id, title: nameOf(find(rewrite.noteId).path), text: rewrite.sent }, controller.signal);
+      if (controller.signal.aborted) return;
+      proposal = restoreBlocks(answer.text, rewrite.blocks);
+      after.textContent = proposal;
+      const found = rewriteChanges(rewrite.source, proposal);
+      changes.hidden = !found.length;
+      changes.querySelector('ul').replaceChildren(...found.map((text) => Object.assign(document.createElement('li'), { textContent: text })));
+      apply.disabled = proposal === rewrite.source;
+      status.textContent = apply.disabled ? 'A IA não sugeriu mudanças.' : 'Compare os textos. A nota só muda ao substituir.';
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      status.textContent = error.message;
+    }
+    after.removeAttribute('aria-busy');
+    retry.disabled = false;
+  };
+
+  retry.onclick = generate;
+  apply.onclick = () => {
+    const field = panel.querySelector('.source textarea');
+    if (!field || openId !== rewrite.noteId || field.value !== rewrite.text) {
+      status.textContent = 'A nota mudou depois do pedido, e nada foi substituído. Descarte e peça de novo.';
+      retry.disabled = apply.disabled = true;
+      return;
+    }
+    dialog.close();
+    replaceText(field, rewrite.start, rewrite.end, proposal);
+    const replaced = field.value;
+    toast('Texto substituído.', () => {
+      if (!field.isConnected || field.value !== replaced) { toast('A nota mudou depois da troca. Use ' + shortcut('Z') + ' no texto para desfazer.'); return; }
+      replaceText(field, rewrite.start, rewrite.start + proposal.length, rewrite.source);
+    });
+  };
+  dialog.onclose = () => controller.abort();
+  dialog.showModal();
+  void generate();
+}
+
+function replaceText(field, start, end, text) {
+  field.focus();
+  field.setSelectionRange(start, end);
+  insert(field, text);
+  field.setSelectionRange(start, start + text.length);
+  $('#suggest').hidden = true;
+}
+
 /** Opções para o texto antes do cursor: `[[nota`, `/bloco` ou o filtro de um bloco. */
 function completions(before) {
   const link = before.match(/\[\[([^\]\n[]*)$/);
@@ -1049,6 +1128,7 @@ panel.addEventListener('click', (event) => {
     return;
   }
   if (target.matches('[data-insert-image]')) { $('#image-file').click(); return; }
+  if (target.matches('[data-rewrite]')) { rewriteMenu(target); return; }
   if (editDay) openDiaryAt(editDay, taskId);
   else if (toDiary) sendToDiary(target.dataset.note, Number(toDiary));
   else if (open) openNote(open);
@@ -1253,7 +1333,7 @@ for (const input of [$('#import-files'), $('#import-folder')]) input.addEventLis
 $('#open-search').addEventListener('click', () => openSearch());
 
 root.addEventListener('keydown', (event) => {
-  if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
+  if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey || $('#rewrite').open) return;
   const key = event.key.toLowerCase();
   if (key === 'k') { if (!$('#search').open) openSearch(); } else if (key === 'e') setWriting(!writing);
   else return;

@@ -252,8 +252,23 @@ dialog::backdrop { background: rgb(10 30 20 / .22); }
 .move-dialog h2 { font-size: 18px; }
 .move-dialog select { background: var(--panel); border: 1px solid var(--muted); border-radius: 6px; height: 36px; padding: 0 8px; }
 .move-dialog .actions { display: flex; gap: 8px; justify-content: end; margin-top: 10px; }
+.rewrite-dialog { margin-top: 6vh; width: min(980px, calc(100vw - 24px)); }
+.rewrite-dialog form { display: grid; gap: 12px; max-height: 88vh; overflow: auto; padding: 20px; }
+.rewrite-dialog h2 { font-size: 18px; }
+.rewrite-dialog h3 { color: var(--muted); font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.rewrite-texts { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rewrite-texts pre { background: var(--field); border: 1px solid var(--line); border-radius: 8px; font: 450 15px/1.6 var(--sans); height: 46vh; overflow: auto; overflow-wrap: break-word; padding: 12px 14px; white-space: pre-wrap; }
+.rewrite-changes ul { padding-left: 18px; }
+.rewrite-changes li { overflow-wrap: anywhere; }
+.rewrite-dialog .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: end; }
+.rewrite-dialog button:disabled { cursor: default; opacity: .5; }
+@media (max-width: 760px) {
+  .rewrite-texts { grid-template-columns: minmax(0, 1fr); }
+  .rewrite-texts pre { height: auto; max-height: 26vh; min-height: 90px; }
+}
 .menu { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); color: inherit; inset: auto; list-style: none; min-width: 190px; padding: 5px; position: fixed; z-index: 5; }
 .menu button { border-radius: 5px; display: block; min-height: 32px; padding: 0 10px; text-align: left; width: 100%; }
+.menu p { color: var(--muted); font-size: 12.5px; max-width: 240px; padding: 5px 10px 7px; }
 .menu button:is(:hover, :focus-visible) { background: var(--hover); outline: none; }
 .suggest li { border-radius: 5px; cursor: pointer; max-width: 320px; overflow: hidden; padding: 5px 10px; text-overflow: ellipsis; white-space: nowrap; }
 .toast { align-items: center; background: var(--ink); border-radius: 8px; bottom: 74px; box-shadow: var(--shadow); color: var(--panel); display: flex; gap: 8px; left: 50%; max-width: calc(100vw - 24px); padding: 6px 8px 6px 16px; position: absolute; transform: translateX(-50%); z-index: 6; }
@@ -282,6 +297,8 @@ dialog::backdrop { background: rgb(10 30 20 / .22); }
   .app[data-view='split'] .note-panel { visibility: hidden; }
   .note-panel { margin-left: 0; }
   .note { padding: 12px 20px 80px; }
+  .note-top:has([data-rewrite]) { flex-wrap: wrap; }
+  .note-top:has([data-rewrite]) .where { flex-basis: 100%; }
 
   .legend label span { font-size: 13px; }
   .segmented button { min-height: 34px; padding: 0 9px; }
