@@ -71,3 +71,41 @@ test('o backup preserva os registros e deixa dias vazios de fora', () => {
   assert.deepEqual(backup.days['2026-02-01'], days['2026-02-01']);
   assert.deepEqual([backup.reports, backup.subjects], [reports, subjects]);
 });
+
+test('o Markdown inclui anotação de conclusão apenas em tarefas concluídas', () => {
+  const withNotes = {
+    '2026-02-03': {
+      notes: '',
+      tasks: [
+        {
+          id: 'e',
+          title: 'Publicar guia',
+          category: 'Docs',
+          project: 'Portal',
+          status: 'done',
+          completedOn: '2026-02-03',
+          completionNote: '  Primeira linha\nSegunda <linha>  ',
+        },
+        {
+          id: 'f',
+          title: 'Revisar envio',
+          category: '',
+          status: 'open',
+          completionNote: 'Não deve aparecer',
+        },
+        {
+          id: 'g',
+          title: 'Sem anotação útil',
+          category: '',
+          status: 'done',
+          completedOn: '2026-02-03',
+          completionNote: '   \n\t  ',
+        },
+      ],
+    },
+  };
+  const md = periodMarkdown(withNotes, '2026-02-03', '2026-02-03');
+  assert.match(md, /- \[x\] Publicar guia\n  - Concluída em 03\/02\/2026 · Anotação: Primeira linha Segunda \\<linha> · Projeto: Portal · Assunto: Docs/);
+  assert.doesNotMatch(md, /Não deve aparecer/);
+  assert.match(md, /- \[x\] Sem anotação útil\n  - Concluída em 03\/02\/2026$/m);
+});

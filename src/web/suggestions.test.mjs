@@ -16,7 +16,15 @@ test('o contrato comporta mais de quatro resoluções, exige a ação liberada e
   for (const field of ['title', 'status', 'person', 'reason', 'date', 'dateEvidence', 'reminder', 'evidence']) {
     assert.ok(newTasks.items.required.includes(field));
   }
-  assert.deepEqual(modes.resolve.format.required, ['matches', 'newTasks']);
+  const noteSuggestions = modes.resolve.format.properties.noteSuggestions;
+  assert.equal(noteSuggestions.type, 'array');
+  assert.equal(noteSuggestions.maxItems, 3);
+  assert.deepEqual(noteSuggestions.items.properties.action.enum, ['create', 'append']);
+  assert.equal(noteSuggestions.items.additionalProperties, false);
+  assert.deepEqual(noteSuggestions.items.required, ['action', 'noteId', 'folder', 'title', 'content', 'evidence']);
+  assert.deepEqual(Object.keys(noteSuggestions.items.properties), noteSuggestions.items.required);
+  assert.equal(modes.resolve.format.additionalProperties, false);
+  assert.deepEqual(modes.resolve.format.required, ['matches', 'newTasks', 'noteSuggestions']);
 });
 
 test('findEvidence recupera o trecho literal mesmo com marcador ou pontuação omitida', () => {

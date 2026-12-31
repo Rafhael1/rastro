@@ -43,3 +43,18 @@ test('o item levado para o diário vira texto com a ligação do dia, no mesmo l
   assert.equal(sentItem(once, 1, today, '23 dez'), '- Enviar a proposta · [[2026-12-23|23 dez]]\n  2. Rever [[Contrato|o contrato]] · [[2026-12-23|23 dez]]\n- [ ] Outro');
   assert.equal(sentItem('- [ ] Enviar\r\nFim', 0, today, '23 dez'), '- Enviar · [[2026-12-23|23 dez]]\r\nFim');
 });
+
+test('reconhece cabeçalhos com ligação para o dia e insere conversas novas acima deles', () => {
+  const older = `${blocks}\n\n## 16 de dezembro de 2026 · [[2026-12-16|16 dez]]\n\nCombinamos o prazo.\n`;
+  assert.equal(at(addConversation(older, 'Marina', today)), `${blocks}\n\n${heading}\n\n|\n\n## 16 de dezembro de 2026 · [[2026-12-16|16 dez]]\n\nCombinamos o prazo.\n`);
+
+  const todayEmpty = `${blocks}\n\n${heading} · [[2026-12-23|23 dez]]\n\n\n## 16 de dezembro de 2026 · [[2026-12-16|16 dez]]\n\nPrazo.`;
+  const reopenedEmpty = addConversation(todayEmpty, 'Marina', today);
+  assert.equal(reopenedEmpty.text, todayEmpty);
+  assert.ok(at(reopenedEmpty).includes(`${heading} · [[2026-12-23|23 dez]]\n\n|\n## 16 de dezembro de 2026`));
+
+  const todayWritten = `${blocks}\n\n${heading} · [[2026-12-23|23 dez]]\n\nAlinhado escopo.\n\n## 16 de dezembro de 2026`;
+  const reopenedWritten = addConversation(todayWritten, 'Marina', today);
+  assert.equal(reopenedWritten.text, todayWritten);
+  assert.ok(at(reopenedWritten).includes('Alinhado escopo.|\n\n## 16 de dezembro de 2026'));
+});

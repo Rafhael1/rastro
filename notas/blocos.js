@@ -4,7 +4,7 @@
  * O diário continua sendo a única fonte. Este módulo não acessa a página, por isso os testes rodam no Node.
  */
 import { isPending } from '../briefing.js';
-import { projectForText, projectTag } from '../tags.js';
+import { projectForText, projectTag, subjectForText, subjectTag } from '../tags.js';
 import { localDate } from './acervo.js';
 import { BLOCK_FENCE, escapeHTML } from './markdown.js';
 import { fold } from './vetores.js';
@@ -19,7 +19,11 @@ const KINDS = new Map([
 const FILTER_LABELS = { project: 'projeto', person: 'pessoa', category: 'assunto', mention: 'citam' };
 const FILTER_FIELDS = new Map([...KINDS.values()].flatMap(({ filters }) => [...filters]));
 
-const sameName = (field, a, b) => field === 'project' ? projectTag(a) === projectTag(b) : fold(a.trim()) === fold(b.trim());
+const sameName = (field, a, b) => {
+  if (field === 'project') return projectTag(a) === projectTag(b);
+  if (field === 'category') return fold(subjectTag(a)) === fold(subjectTag(b));
+  return fold(a.trim()) === fold(b.trim());
+};
 /** O nome já usado que corresponde ao valor, para um filtro não criar variações de caixa ou acento. */
 export const knownName = (field, value, names) => names.find((name) => sameName(field, name, value));
 
@@ -72,6 +76,8 @@ export function blockTasks(days, filters, today) {
 function cites(day, { text, context = '' }, term) {
   const project = projectForText(day.notes, text);
   if (project && projectTag(project) === projectTag(term)) return true;
+  const subject = subjectForText(day.notes, text);
+  if (subject && fold(subjectTag(subject)) === fold(subjectTag(term))) return true;
   const name = fold(term).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return new RegExp(`(?<![\\p{L}\\d])${name}(?![\\p{L}\\d])`, 'u').test(fold(`${text} ${context}`));
 }
@@ -92,6 +98,7 @@ function taskRow({ date, task }, filters, { today, shortDate, statusLabels }) {
     !filters.category && task.category,
     !filters.person && task.person && (task.status === 'waiting' ? 'Aguardando ' + task.person : task.person),
     task.status === 'blocked' && task.blockerReason,
+    task.status === 'done' && task.completionNote?.trim(),
     isPending(task) && task.reviewOn && `${task.status === 'waiting' ? 'Cobrar' : 'Retomar'} em ${shortDate(task.reviewOn)}`,
     task.status === 'done' ? `Concluída em ${shortDate(task.completedOn)}` : date === today ? 'Hoje' : `Desde ${shortDate(date)}`,
   ].filter(Boolean).join(' · ');

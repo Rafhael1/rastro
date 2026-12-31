@@ -12,6 +12,7 @@ import { addConversation, sentItem } from './conversas.js';
 import { createMap, dayLabel } from './mapa.js';
 import { escapeHTML, highlightSource, openTasks, plainText, renderMarkdown, taskLine, toggleTask } from './markdown.js';
 import { prepareRewrite, restoreBlocks, REWRITE_ACTIONS, rewriteChanges, rewriteProblem } from './reescrita.js';
+import { applySuggestionInVault, buildNoteCatalog, cleanName, hasAppliedSuggestion } from './sugestoes.js';
 import { buildIndex, fold, folderOf, isDateName, isDay, layout, nameOf, resolver } from './vetores.js';
 
 import markup from './painel.html?raw';
@@ -200,8 +201,6 @@ function uniquePath(path, except) {
   return candidate;
 }
 
-/** Caracteres que quebram nomes de arquivo ou a sintaxe `[[nota]]`. */
-const cleanName = (name) => name.replace(/[\\/:*?"<>|#^[\]\n]/g, ' ').replace(/\s+/g, ' ').replace(/^\.+/, '').trim();
 const join = (folder, name) => folder ? `${folder}/${name}` : name;
 
 /** Muda caminhos e reescreve as ligações que apontavam para as notas movidas. */
@@ -1184,13 +1183,19 @@ function openSearch(query = '') {
   search();
 }
 
+function matchTagInNote(text, prefix, wanted) {
+  const pattern = prefix === '##' ? /(?:^|[\s(])##([\p{L}\d_/-]+)/gu : /(?:^|[\s(])#([\p{L}\d_/-]+)/gu;
+  return [...text.matchAll(pattern)].some((match) => fold(match[1]).startsWith(wanted));
+}
+
 function search() {
   const query = $('#query').value.trim();
-  const tag = query.startsWith('#') ? fold(query.slice(1)) : null;
+  const tagMatch = query.match(/^(#{1,2})([^#].*)?$/u);
+  const tag = tagMatch ? { prefix: tagMatch[1], term: fold(tagMatch[2] ?? '') } : null;
   const words = fold(query).split(/\s+/).filter(Boolean);
   const items = allNotes();
   const scored = items.map((note) => {
-    if (tag) return { note, score: [...note.text.matchAll(/(?:^|\s)#([\p{L}\d_/-]+)/gu)].some((match) => fold(match[1]).startsWith(tag)) ? 1 : 0, text: '' };
+    if (tag) return { note, score: matchTagInNote(note.text, tag.prefix, tag.term) ? 1 : 0, text: '' };
     const name = fold(titleOf(note) + ' ' + nameOf(note.path));
     const body = fold(note.text);
     if (!words.every((word) => name.includes(word) || body.includes(word))) return { score: 0 };
@@ -1477,7 +1482,8 @@ export function openVaultNoteById(id) {
 export function searchVaultNotes(rawQuery = '') {
   if (!app.dataset.open) return [];
   const query = rawQuery.trim();
-  const tag = /^#\S+$/u.test(query) ? fold(query.slice(1)) : null;
+  const tagMatch = query.match(/^(#{1,2})([^#\s]\S*)$/u);
+  const tag = tagMatch ? { prefix: tagMatch[1], term: fold(tagMatch[2]) } : null;
   const words = searchWords(query);
   if (!words.length) {
     return [...vault.notes]
@@ -1491,7 +1497,7 @@ export function searchVaultNotes(rawQuery = '') {
     return missing.length ? missing : words;
   };
   return vault.notes.map((note) => {
-    if (tag) return { note, score: [...note.text.matchAll(/(?:^|\s)#([\p{L}\d_/-]+)/gu)].some((match) => fold(match[1]).startsWith(tag)) ? 1 : 0 };
+    if (tag) return { note, score: matchTagInNote(note.text, tag.prefix, tag.term) ? 1 : 0 };
     const name = fold(nameOf(note.path) + ' ' + folderOf(note.path));
     if (!matchesWords(name + '\n' + note.text, words)) return { score: 0 };
     return { note, score: 1 + words.filter((word) => name.includes(word)).length * 3 };
@@ -1499,6 +1505,37 @@ export function searchVaultNotes(rawQuery = '') {
     .sort((a, b) => b.score - a.score || b.note.created.localeCompare(a.note.created))
     .slice(0, 10)
     .map(({ note }) => ({ id: note.id, name: nameOf(note.path), folder: folderOf(note.path), excerpt: matchExcerpt(excerpt(note.text), shown(note), 110) }));
+}
+
+export function catalogVaultNotes(notesText = '') {
+  if (!app.dataset.open) return null;
+  return buildNoteCatalog({ notes: vault.notes, folders: allFolders(), notesText });
+}
+
+export function listVaultNotes() {
+  if (!app.dataset.open) return [];
+  return vault.notes
+    .filter((note) => !isDay(note))
+    .map((note) => ({ id: note.id, path: note.path, name: nameOf(note.path), folder: folderOf(note.path) }))
+    .sort((a, b) => a.path.localeCompare(b.path, 'pt-BR', { numeric: true }));
+}
+
+export function hasAppliedNoteSuggestion(suggestion) {
+  if (!app.dataset.open) return false;
+  return hasAppliedSuggestion(vault.notes, suggestion);
+}
+
+export async function applyNoteSuggestion(suggestion) {
+  if (!app.dataset.open) throw new Error('O acervo de Notas não está aberto.');
+  return applySuggestionInVault({
+    vault,
+    folders: allFolders(),
+    uniquePath,
+    expandTo,
+    reindex,
+    renderTree,
+    onUpdated: (id) => { if (openId === id) renderNote(); },
+  }, suggestion);
 }
 
 export async function flushNotes() {

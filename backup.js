@@ -31,7 +31,7 @@ const day = shape({
     id, title: text, category: text, project: optional(text),
     status: oneOf('open', 'waiting', 'blocked', 'done', 'moved'),
     completedOn: optional(date), blockedOn: optional(date), unblockedOn: optional(date),
-    blockerReason: optional(text), reviewOn: optional(date), deferrals: optional(count), movedTo: optional(date),
+    blockerReason: optional(text), completionNote: optional(text), reviewOn: optional(date), deferrals: optional(count), movedTo: optional(date),
     source: optional(shape({ date, text })), question: optional(text), person: optional(text),
     history: optional(list(shape({ on: date, kind: oneOf('status', 'review', 'moved'), from: optional(text), to: optional(text) }))),
     attachments: validAttachments,

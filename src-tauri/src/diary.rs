@@ -38,6 +38,8 @@ struct Task {
     blocked_on: Option<NaiveDate>,
     unblocked_on: Option<NaiveDate>,
     blocker_reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    completion_note: Option<String>,
     review_on: Option<NaiveDate>,
     deferrals: Option<u32>,
     moved_to: Option<NaiveDate>,
@@ -717,5 +719,51 @@ mod tests {
             assert_eq!(database.import(&file).unwrap_err(), INVALID_BACKUP);
         }
         assert_eq!(counts(&database), (0, 0, 0));
+    }
+
+    #[test]
+    fn serializes_and_imports_completion_note_omitting_when_none() {
+        let database = Database::open(Path::new(":memory:")).unwrap();
+        let with_note = json!({
+            "id": "e".repeat(32),
+            "title": "Publicar guia",
+            "category": "",
+            "status": "done",
+            "completedOn": "2026-12-11",
+            "completionNote": "Publicado no portal interno\nLink validado com o time"
+        });
+        let without_note = json!({
+            "id": "f".repeat(32),
+            "title": "Revisar texto",
+            "category": "",
+            "status": "done",
+            "completedOn": "2026-12-11"
+        });
+        let diary = json!({
+            "2026-12-11": {
+                "notes": "",
+                "tasks": [with_note, without_note]
+            }
+        });
+        database
+            .write(serde_json::from_value(diary.clone()).unwrap())
+            .unwrap();
+        let saved = database.read().unwrap();
+        assert_eq!(
+            saved["2026-12-11"]["tasks"][0]["completionNote"],
+            "Publicado no portal interno\nLink validado com o time"
+        );
+        assert!(saved["2026-12-11"]["tasks"][1].get("completionNote").is_none());
+
+        let imported = Database::open(Path::new(":memory:")).unwrap();
+        let mut full_backup = backup();
+        full_backup["days"]["2026-12-11"]["tasks"] = diary["2026-12-11"]["tasks"].clone();
+        imported.import(&full_backup.to_string()).unwrap();
+        let loaded = imported.read().unwrap();
+        assert_eq!(
+            loaded["2026-12-11"]["tasks"][0]["completionNote"],
+            "Publicado no portal interno\nLink validado com o time"
+        );
+        assert!(loaded["2026-12-11"]["tasks"][1].get("completionNote").is_none());
     }
 }

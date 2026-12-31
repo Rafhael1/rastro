@@ -12,6 +12,7 @@ export const IMAGE = /\.(?:png|jpe?g|gif|webp|avif|bmp|svg)$/i;
 const EMBED = /!\[\[([^\]|#\n]+?)(?:\|([^\]\n]*))?\]\]|!\[([^\]\n]*)\]\((?!https?:|mailto:)([^\s)]+)\)/g;
 const WIKILINK = /\[\[([^\]|#\n]+)(?:#[^\]|\n]*)?(?:\|([^\]\n]+))?\]\]/g;
 const TAG = /(^|[\s(])#([\p{L}][\p{L}\d_/-]*)/gu;
+const SUBJECT_TAG = /(^|[\s(])##([\p{L}][\p{L}\d_/-]*)/gu;
 
 /** Separa as propriedades (frontmatter) do corpo da nota. `offset` é a linha em que o corpo começa. */
 export function splitFrontmatter(text) {
@@ -69,6 +70,7 @@ function inline(text, resolve) {
     .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
     .replace(/~~(.+?)~~/g, '<del>$1</del>')
     .replace(/==(.+?)==/g, '<mark>$1</mark>')
+    .replace(SUBJECT_TAG, '$1<button type="button" class="tag is-subject" data-tag="#$2">##$2</button>')
     .replace(TAG, '$1<button type="button" class="tag" data-tag="$2">$2</button>');
   return html.replace(/\u0000(\d+)\u0000/g, (_, index) => `<code>${codes[index]}</code>`);
 }
@@ -156,7 +158,7 @@ export function highlightSource(source) {
     .replace(/^(#{1,6}\s.*)$/gm, '<b class="s-heading">$1</b>')
     .replace(/^(\s*(?:[-*+]|\d+\.)(?:\s\[[ xX]\])?)(?=\s)/gm, '<b class="s-mark">$1</b>')
     .replace(/(\[\[[^\]\n]*\]\])/g, '<b class="s-link">$1</b>')
-    .replace(/(^|[\s(])(#[\p{L}][\p{L}\d_/-]*)/gmu, '$1<b class="s-link">$2</b>') + '\n';
+    .replace(/(^|[\s(])(#{1,2}[\p{L}][\p{L}\d_/-]*)/gmu, '$1<b class="s-link">$2</b>') + '\n';
 }
 
 /** O item `- [ ]` em aberto da linha, ou `null`. */

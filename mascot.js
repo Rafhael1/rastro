@@ -13,6 +13,8 @@ let reviewDue = false;
  */
 export function readBico() {
   const signals = [];
+  const hasNotes = Boolean(document.querySelector('#ai-scan-result [data-kind="note"]'));
+  const hasTasks = Boolean(document.querySelector('#ai-scan-result .ai-proposal:not([data-kind="note"])'));
   if (document.querySelector('#ai-scan-result [data-proposal-accept]')) {
     signals.push({ action: 'updates', text: 'Revisar sugestões das anotações', headline: 'Sugestões nas anotações' });
   }
@@ -28,11 +30,16 @@ export function readBico() {
   if (!signals.length) return { signals, state: 'rest', title: 'Bico', message: 'Pergunte sobre decisões, tarefas e anotações do diário.' };
   const [first] = signals;
   const others = signals.length - 1;
+  const updatesMessage = hasNotes && hasTasks
+    ? 'Encontrei tarefas, atualizações e sugestões de nota nas anotações.'
+    : hasNotes
+      ? 'Encontrei sugestões de nota com evidência nas anotações.'
+      : 'Encontrei tarefas e atualizações com evidência nas anotações.';
   const message = first.action === 'timeline'
     ? 'Um assunto parado há semanas apareceu nas anotações de hoje.'
     : first.action === 'review'
       ? 'Faz uma semana que a memória não é revisada. Nada é enviado à IA até você pedir.'
-      : 'Encontrei tarefas e atualizações com evidência nas anotações.';
+      : updatesMessage;
   return {
     signals, state: 'found', title: first.headline,
     message: others ? `${message} Tenho mais ${others === 1 ? '1 ponto' : `${others} pontos`} para você conferir.` : message,

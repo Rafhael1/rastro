@@ -23,13 +23,13 @@ Com **Reduzir movimento** ativo no sistema, ou acima de 400 notas visíveis, os 
 ## O que dá para fazer
 
 - **Árvore:** grupo fixo **Diário** no topo (recolhido por padrão, do dia mais recente ao mais antigo) e pastas/notas do acervo com criar, renomear, mover (arrastando ou pelo menu), excluir com desfazer e importar arquivos `.md`. Renomear ou mover atualiza os `[[links]]`.
-- **Hoje + Notas:** no editor de **Hoje**, `[[` autocompleta notas do acervo, a faixa **Ligações** lista chips para as notas citadas no dia, e tarefas cuja pessoa ou projeto tenham nota homônima exibem **Abrir nota** (também em **Pessoas e decisões** e **Projetos e assuntos**). Em **Notas**, abrir um dia mostra a leitura do registro e suas tarefas com o botão **Editar no Hoje**.
-- **Notas:** modos Ler e Escrever, autocompletar em `[[`, continuação de listas, tarefas, tabelas, código, citações, etiquetas e propriedades do Obsidian (ocultas na leitura).
+- **Hoje + Notas:** no editor de **Hoje**, `[[` autocompleta notas do acervo, a faixa **Ligações** lista chips para as notas citadas no dia, e tarefas cuja pessoa ou projeto tenham nota homônima exibem **Abrir nota** (também em **Pessoas e decisões** e **Projetos e assuntos**). Na análise de anotações em **Hoje**, com o acervo aberto, a IA também pode sugerir criar uma nota nova ou acrescentar uma seção datada em uma nota existente sem enviar o corpo das notas. Em **Notas**, abrir um dia mostra a leitura do registro e suas tarefas com o botão **Editar no Hoje**.
+- **Notas:** modos Ler e Escrever, autocompletar em `[[`, continuação de listas, tarefas, tabelas, código, citações, etiquetas (`#etiqueta` e `##assunto`, sem colidir com cabeçalhos `## Título`) e propriedades do Obsidian (ocultas na leitura). No mapa de assuntos, as regiões continuam sendo definidas pelas `#etiquetas` simples.
 - **Imagens:** no modo Escrever, cole, arraste para o texto ou use **Inserir imagem** (PNG, JPG, GIF, WebP, AVIF, BMP ou SVG, até 10 MB cada). A imagem é salva como arquivo na pasta da nota, com um nome único no acervo, e entra no texto como `![[nome.png]]`. O modo Ler mostra `![[nome.png]]`, `![[nome.png|300]]` (largura) e `![texto](pasta/nome.png)`, procurando ao lado da nota, pelo caminho completo e pelo nome em qualquer pasta, como o Obsidian. Uma imagem que não está no dispositivo aparece como aviso. Excluir a nota não apaga as imagens.
 - **Reescrever:** no modo Escrever, melhora, encurta ou organiza em tópicos a seleção ou a nota inteira com IA. Veja [Reescrever com IA](#reescrever-com-ia).
 - **Mapa:** abrir notas e dias, arrastar uma nota até outra para ligá-las, filtrar camadas e voltar no tempo com **Refazer percurso** sobre o traçado cronológico dos dias do diário.
 - **Conexões:** **Citada no diário** (dias que ligam ou mencionam a nota), **Tarefas** (tarefas do diário ligadas à pessoa ou projeto da nota, com **Abrir dia**), quem cita a nota, quem a menciona sem ligar e quem fala de algo parecido, com as palavras em comum e o botão **Ligar**.
-- **Busca unificada (⌘K e Buscar):** encontra dias do diário e notas do acervo na mesma lista, identificados por tipo, ou cria uma nota nova.
+- **Busca unificada (⌘K e Buscar):** encontra dias do diário e notas do acervo na mesma lista, identificados por tipo, aceita busca por `#etiqueta` e `##assunto` (inclusive nos dias projetados `Diário/AAAA-MM-DD`) ou cria uma nota nova.
 - **Pendências:** reúne os `- [ ]` de todo o acervo.
 - **Levar para Hoje:** em Ler e em Pendências, cada `- [ ]` em aberto tem um botão que cria a tarefa no diário de hoje. Veja [Conversas e combinados](#conversas-e-combinados).
 
@@ -47,11 +47,11 @@ projeto: Portal do cliente
 | Primeira linha | Filtros | O que aparece |
 | --- | --- | --- |
 | `tarefas` | `projeto:`, `pessoa:` e `assunto:`, combináveis. Sem filtro, todas. | Pendências de qualquer dia, do mais recente ao mais antigo, e depois as concluídas nos últimos 7 dias. Tarefas reprogramadas aparecem só no dia de destino. |
-| `decisões` | `citam:` com um projeto, uma pessoa ou um termo. Sem filtro, todas. | Decisões dos fechamentos que contêm o termo inteiro no texto ou no motivo, ou que vieram de uma linha com esse `#projeto`. Somente leitura. |
+| `decisões` | `citam:` com um projeto, uma pessoa ou um termo. Sem filtro, todas. | Decisões dos fechamentos que contêm o termo inteiro no texto ou no motivo, ou que vieram de uma linha com esse `#projeto` ou `##assunto`. Somente leitura. |
 
 - **Inserir:** no modo Escrever, digite `/` no início de uma linha e escolha o bloco. Se a nota tem o nome de um projeto, pessoa ou assunto do diário, o filtro já vem preenchido. Na linha do filtro, o editor sugere os nomes usados no diário.
-- **Usar:** no modo Ler, o seletor muda o status com a data de hoje, mesmo em tarefas de outros dias. Escolher **Aguardando** em uma tarefa sem pessoa abre o formulário dela em **Hoje**. **Nova tarefa para hoje** cria a tarefa no diário de hoje com o projeto, a pessoa e o assunto do filtro. Clicar no título abre o dia do registro.
-- **Comparação:** projetos seguem a regra de `#projeto` (`novo-onboarding` corresponde a “Novo onboarding”). Pessoas e assuntos ignoram acentos e caixa. Os outros nomes de uma ficha de pessoa não entram na comparação.
+- **Usar:** no modo Ler, o seletor muda o status com a data de hoje, mesmo em tarefas de outros dias (mudar para **Concluída** conclui imediatamente, sem modal, e tarefas concluídas exibem a anotação de conclusão nos metadados quando existir). Escolher **Aguardando** em uma tarefa sem pessoa abre o formulário dela em **Hoje**. **Nova tarefa para hoje** cria a tarefa no diário de hoje com o projeto, a pessoa e o assunto do filtro. Clicar no título abre o dia do registro.
+- **Comparação:** projetos seguem a regra de `#projeto` (`novo-onboarding` corresponde a “Novo onboarding”) e assuntos seguem a regra de `##assunto` (`##novo-fluxo` corresponde a “Novo fluxo”, ignorando acentos, caixa e hífens). Pessoas ignoram acentos e caixa. Os outros nomes de uma ficha de pessoa não entram na comparação.
 - **Erros:** um tipo ou filtro desconhecido, ou um filtro sem valor, mostra o que corrigir e o texto do bloco.
 
 As tarefas de um bloco não se repetem em **Conexões → Tarefas** durante a leitura. O filtro e o desenho ficam em [`blocos.js`](../notas/blocos.js), e as mudanças passam pelas mesmas funções de [`app.js`](../app.js) que **Hoje** usa.
@@ -80,7 +80,7 @@ Cada pessoa tem uma nota só. Os blocos vivos ficam no alto, e cada conversa é 
 
 O bloco compara o nome exato da pessoa. Se a ficha dela tem outros nomes, as tarefas registradas com eles aparecem na ficha, mas não na nota.
 
-O texto das conversas é tratado em [`conversas.js`](../notas/conversas.js).
+O texto das conversas é tratado em [`conversas.js`](../notas/conversas.js), que também reconhece títulos com ligação para o dia (`## 23 de dezembro de 2026 · [[2026-12-23|23 dez]]`) ao abrir uma conversa existente.
 
 ## Reescrever com IA
 
@@ -96,6 +96,22 @@ O diálogo mostra o original e a proposta lado a lado. **Substituir** troca só 
 | Ligações, imagens, etiquetas e tarefas | São enviadas. O diálogo lista as que saem ou entram e a mudança no número de tarefas, e você decide. |
 
 Os dias do diário mostrados em Notas são somente leitura e não têm a opção. A separação do texto e as conferências ficam em [`reescrita.js`](../notas/reescrita.js).
+
+## Sugestões de nota na análise do diário
+
+Quando o acervo de **Notas** está aberto (no desktop e na versão web publicada; nunca na POC web nem quando o acervo está fechado), **Analisar anotações** em **Hoje** (modo `resolve`) também pode sugerir criar uma nota nova ou acrescentar uma seção datada em uma nota existente.
+
+| O que vai para a IA | Como é montado |
+| --- | --- |
+| Pastas (`folders`) | Caminhos das pastas existentes no acervo (sem entradas vazias), ordenados. |
+| Notas (`notes`) | Até 30 notas do acervo (excluindo dias projetados `Diário/AAAA-MM-DD`), priorizadas no dispositivo por TF-IDF contra a anotação do dia, com reforço para notas citadas em `[[nota]]` ou pelo nome. Cada item leva apenas `{ id, path, tags }` (até 8 etiquetas por nota) — **o corpo das notas (`note.text`) nunca é enviado**. |
+| Etiquetas (`tags`) | Até 30 etiquetas mais frequentes no acervo (sem `#`). |
+
+Se o pedido se aproximar do limite de 50.000 bytes, o catálogo é aparado progressivamente (notas menos relevantes, etiquetas e pastas). A IA pode propor até 3 sugestões para conteúdo durável de referência (reuniões, especificações, ideias, aprendizados, decisões com contexto) ou atualização relevante de uma nota existente, ignorando rotina e lembretes puros; o mesmo trecho do diário pode gerar tarefas e uma sugestão de nota ao mesmo tempo.
+
+- **Confirmar e editar:** cada sugestão aparece abaixo das anotações em **Hoje** com o selo **Nova nota** ou **Acrescentar na nota**, prévia do Markdown, o trecho literal de evidência e ações para confirmar em um clique (**Criar nota** / **Acrescentar**), **Editar** (permite alternar entre criar e acrescentar em qualquer nota do acervo, escolher pasta ou nota de destino, título e conteúdo Markdown) ou **Dispensar**. A proteção contra clique duplo bloqueia reenvios enquanto a gravação roda.
+- **Formato e ordem cronológica:** ao criar uma nota, o link `[[AAAA-MM-DD|DD mmm]]` é acrescentado ao fim quando ainda não estiver no texto. Ao acrescentar em uma nota existente, o conteúdo entra sob `## DD de mês de AAAA · [[AAAA-MM-DD|DD mmm]]` em ordem cronológica reversa (ignorando frontmatter YAML e blocos de código, ou no fim da seção da mesma data quando ela já existe).
+- **Permanência em Hoje e histórico:** confirmar ou editar uma sugestão grava no acervo sem sair de **Hoje**, deixa o texto do diário intacto e mostra um aviso com **Abrir nota**. Sugestões de nota não entram em **Fechar o dia**, são filtradas em reanálises quando já constam na nota e têm dispensas e edições registradas em `rastro.sinais` para orientar análises futuras. A preparação do catálogo, a formatação das seções datadas e a deduplicação local ficam em [`sugestoes.js`](../notas/sugestoes.js), conectadas ao diário pela ponte em [`src/notes.ts`](../src/notes.ts).
 
 ## Gravação
 
@@ -118,7 +134,7 @@ Os dias do diário mostrados em Notas são somente leitura e não têm a opção
 
 ## Desenvolvimento
 
-`npm run dev:pwa` abre a interface no navegador usando o armazenamento local em `rastro.notas` (vazio em um perfil novo). `npm run test:web` cobre a fila de gravação ([`acervo-aberto.test.mjs`](../notas/acervo-aberto.test.mjs)), a mesclagem de Notas ([`mesclar.test.mjs`](../notas/mesclar.test.mjs)), os blocos vivos ([`blocos.test.mjs`](../notas/blocos.test.mjs)), as conversas ([`conversas.test.mjs`](../notas/conversas.test.mjs)), a reescrita ([`reescrita.test.mjs`](../notas/reescrita.test.mjs)) e o índice entre dias e notas ([`vetores.test.mjs`](../notas/vetores.test.mjs)).
+`npm run dev:pwa` abre a interface no navegador usando o armazenamento local em `rastro.notas` (vazio em um perfil novo). `npm run test:web` cobre a fila de gravação ([`acervo-aberto.test.mjs`](../notas/acervo-aberto.test.mjs)), a mesclagem de Notas ([`mesclar.test.mjs`](../notas/mesclar.test.mjs)), os blocos vivos ([`blocos.test.mjs`](../notas/blocos.test.mjs)), as conversas ([`conversas.test.mjs`](../notas/conversas.test.mjs)), a reescrita ([`reescrita.test.mjs`](../notas/reescrita.test.mjs)), as sugestões de nota ([`sugestoes.test.mjs`](../notas/sugestoes.test.mjs)) e o índice entre dias e notas ([`vetores.test.mjs`](../notas/vetores.test.mjs)).
 
 Para rodar o desktop sem tocar no seu diário, use outro identificador. A migração 008 impede versões anteriores do Rastro de abrir o banco:
 

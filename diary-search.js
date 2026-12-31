@@ -63,7 +63,14 @@ function keywords(text) {
 }
 
 function taskKeywords(task) {
-  return keywords([task.title, task.project, task.category, task.person, task.blockerReason].join(' '));
+  return keywords([
+    task.title,
+    task.project,
+    task.category,
+    task.person,
+    task.blockerReason,
+    task.status === 'done' ? task.completionNote : '',
+  ].join(' '));
 }
 
 export function relevance(task, words) {

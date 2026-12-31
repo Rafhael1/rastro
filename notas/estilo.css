@@ -166,6 +166,8 @@ input[type='checkbox'] { accent-color: var(--course); flex: none; }
 .prose th { border-color: var(--muted); font-weight: 650; }
 .tag { background: var(--active); border-radius: 4px; font: 500 14px/1.3 var(--sans); padding: 2px 8px; }
 .tag:hover { background: var(--field); }
+.tag.is-subject { background: color-mix(in srgb, var(--stream) 12%, var(--active)); border: 1px solid color-mix(in srgb, var(--stream) 28%, var(--line)); color: var(--ink); }
+.tag.is-subject:hover { background: color-mix(in srgb, var(--stream) 20%, var(--field)); }
 .prose .empty { color: var(--muted); }
 
 /* Blocos vivos: as linhas repetem as tarefas de Hoje, já que `styles.css` não alcança esta árvore. */

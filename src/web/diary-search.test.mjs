@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { titleKey } from '../../briefing.js';
-import { matchesWords, matchExcerpt, matchRanges, searchWords } from '../../diary-search.js';
+import { matchesWords, matchExcerpt, matchRanges, relevance, searchWords, terms } from '../../diary-search.js';
 
 const found = (text, query) => matchesWords(text, searchWords(query));
 const marked = (text, query) => matchRanges(text, searchWords(query)).map(([start, end]) => text.slice(start, end));
@@ -34,4 +34,16 @@ test('recorta em torno da correspondência distante', () => {
 
 test('a comparação de tarefas repetidas continua a diferenciar acentos', () => {
   assert.notEqual(titleKey('Validação'), titleKey('Validacao'));
+});
+
+test('relevance considera completionNote apenas quando a tarefa está concluída', () => {
+  const words = terms('portal homologacao');
+  assert.equal(
+    relevance({ title: 'Publicar guia', status: 'done', completionNote: 'Publicado no portal após homologação' }, words),
+    2,
+  );
+  assert.equal(
+    relevance({ title: 'Publicar guia', status: 'open', completionNote: 'Publicado no portal após homologação' }, words),
+    0,
+  );
 });
