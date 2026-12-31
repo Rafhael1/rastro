@@ -1,5 +1,5 @@
 import {
-  $, classificationKey, classificationOptions, days, escapeHTML, findNote, icon, isPending, newTask, notesBridge, setNavigation, shiftDate,
+  $, classificationKey, classificationOptions, completionPreview, days, escapeHTML, findNote, icon, isPending, newTask, notesBridge, setNavigation, shiftDate,
   shortDate, showToast, showWorkspace, statusLabels, taskClassification, today, updateDiary,
 } from './app.js';
 import { mentionsPerson, prepareOneOnOne } from './intelligence.js';
@@ -41,6 +41,7 @@ function taskLink({ date, task }) {
     <li>
       <button class="project-task-link" type="button" data-date="${escapeHTML(date)}" data-task-id="${escapeHTML(task.id)}">
         <span class="task-copy"><span class="task-name">${escapeHTML(task.title)}</span>
+          ${completionPreview(task)}
           <span class="task-meta">${taskClassification(task)}<span>${statusLabels[task.status]}</span>${task.reviewOn && isPending(task) ? `<span>${task.status === 'waiting' ? 'Cobrar' : 'Retomar'} em ${shortDate(task.reviewOn)}</span>` : ''}</span>
         </span>
         <time datetime="${escapeHTML(date)}">${shortDate(date)}</time>

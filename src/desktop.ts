@@ -16,6 +16,7 @@ type Task = {
   blockedOn?: DateKey | null;
   unblockedOn?: DateKey | null;
   blockerReason?: string | null;
+  completionNote?: string | null;
   reviewOn?: DateKey | null;
   deferrals?: number | null;
   movedTo?: DateKey | null;

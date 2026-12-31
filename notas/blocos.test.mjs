@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { blockCompletions, blockDecisions, blockTasks, noteFilters, parseBlock, renderBlock } from './blocos.js';
-import { renderMarkdown } from './markdown.js';
+import { blockCompletions, blockDecisions, blockTasks, knownName, noteFilters, parseBlock, renderBlock } from './blocos.js';
+import { highlightSource, renderMarkdown, tagsOf } from './markdown.js';
 
 const today = '2026-12-23';
 const days = {
@@ -130,4 +130,61 @@ test('a linha do filtro completa nomes do diário até o nome ficar inteiro', ()
   assert.equal(blockCompletions(open + 'projeto: Portal', '', names), null);
   assert.equal(blockCompletions(open + 'status: a', '', names), null);
   assert.equal(blockCompletions('projeto: por', '', names), null);
+});
+
+test('assunto casa ##assunto com nome com espaços e decisões herdadas de ##assunto', () => {
+  const extraDays = {
+    '2026-12-22': {
+      notes: '#novo-onboarding\n##novo-fluxo\n• Decidimos simplificar o cadastro',
+      tasks: [
+        { id: 't1', title: 'Desenhar tela', category: 'Novo fluxo', project: 'Novo onboarding', status: 'open' },
+      ],
+      closing: [
+        { kind: 'decision', text: 'Decidimos simplificar o cadastro' },
+      ],
+    },
+  };
+  assert.deepEqual(blockTasks(extraDays, { category: '##novo-fluxo' }, today).map(({ task }) => task.id), ['t1']);
+  assert.equal(knownName('category', 'novo-fluxo', ['Novo fluxo']), 'Novo fluxo');
+  assert.deepEqual(blockDecisions(extraDays, { mention: 'Novo fluxo' }).map(({ decision }) => decision.text), ['Decidimos simplificar o cadastro']);
+  assert.deepEqual(blockDecisions(extraDays, { mention: '##novo-fluxo' }).map(({ decision }) => decision.text), ['Decidimos simplificar o cadastro']);
+});
+
+test('bloco exibe anotação de conclusão escapada apenas quando a tarefa está concluída', () => {
+  const sampleDays = {
+    [today]: {
+      notes: '',
+      tasks: [
+        { id: 'feita', title: 'Publicar API', category: '', status: 'done', completedOn: today, completionNote: '  Versão <v2> no ar  ' },
+        { id: 'vazia', title: 'Limpar fila', category: '', status: 'done', completedOn: today, completionNote: '   \n  ' },
+        { id: 'reaberta', title: 'Revisar logs', category: '', status: 'open', completionNote: 'Nota antiga não exibida' },
+      ],
+    },
+  };
+  const { html } = renderBlock(['tarefas'], 0, { ...context, days: sampleDays });
+  assert.ok(html.includes(`<span>Versão &lt;v2&gt; no ar · Concluída em ${today}</span>`));
+  assert.ok(html.includes(`<span>Concluída em ${today}</span>`));
+  assert.ok(!html.includes('Nota antiga não exibida'));
+});
+
+test('markdown destaca ##assunto na leitura e na escrita sem colidir com títulos ou #projeto', () => {
+  const md = '## Título\n\nTexto com #projeto, ##assunto, (##outro-tema), `##codigo`, ###ignorar, site.com/##x e item##2.\n\n### Subtítulo';
+  const html = renderMarkdown(md, () => null);
+  assert.ok(html.includes('<h3>Título</h3>'));
+  assert.ok(html.includes('<h4>Subtítulo</h4>'));
+  assert.ok(html.includes('<button type="button" class="tag" data-tag="projeto">projeto</button>'));
+  assert.ok(html.includes('<button type="button" class="tag is-subject" data-tag="#assunto">##assunto</button>'));
+  assert.ok(html.includes('(<button type="button" class="tag is-subject" data-tag="#outro-tema">##outro-tema</button>)'));
+  assert.ok(html.includes('<code>##codigo</code>'));
+  assert.ok(html.includes('###ignorar'));
+  assert.ok(html.includes('site.com/##x'));
+  assert.ok(html.includes('item##2'));
+
+  assert.deepEqual(tagsOf(md), ['projeto']);
+
+  const hl = highlightSource('## Título com #proj e ##subj\n##assunto\n###ignorar item##2');
+  assert.ok(hl.includes('<b class="s-heading">## Título com <b class="s-link">#proj</b> e <b class="s-link">##subj</b></b>'));
+  assert.ok(hl.includes('\n<b class="s-link">##assunto</b>\n'));
+  assert.ok(!hl.includes('<b class="s-link">###ignorar</b>'));
+  assert.ok(!hl.includes('<b class="s-link">##2</b>'));
 });

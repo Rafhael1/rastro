@@ -98,6 +98,7 @@
             <section class="panel journal" id="notes-attachments" aria-labelledby="journal-heading">
               <div class="section-heading"><h2 id="journal-heading">Anotações</h2></div>
               <div class="project-bar" id="project-bar" role="group" aria-label="Filtrar o dia por projeto" hidden></div>
+              <div class="project-bar subject-bar" id="subject-bar" role="group" aria-label="Filtrar projeto por assunto" hidden></div>
               <div class="editor">
                 <ul class="notes-filtered" id="notes-filtered" aria-label="Anotações do projeto" hidden></ul>
                 <div class="notes-field" id="notes-field"><textarea id="notes" aria-label="Anotações do dia" placeholder="O que aconteceu hoje? Use #projeto para separar trabalho e projetos pessoais." spellcheck="true"></textarea></div>
@@ -482,12 +483,13 @@
       <label for="task-title">Tarefa</label><input id="task-title" name="title" maxlength="100" placeholder="O que você precisa fazer?" required>
       <label for="task-project">Projeto <span>(opcional)</span></label><input id="task-project" name="project" maxlength="48" list="task-projects" placeholder="Ex.: Novo onboarding">
       <datalist id="task-projects"></datalist>
-      <label for="task-subject">Assunto <span>(opcional)</span></label><input id="task-subject" name="subject" maxlength="24" list="task-subjects" placeholder="Ex.: Validação">
+      <label for="task-subject">Assunto <span>(opcional)</span></label><input id="task-subject" name="subject" maxlength="48" list="task-subjects" placeholder="Ex.: Validação">
       <datalist id="task-subjects"></datalist>
       <div id="task-details">
         <label for="task-status">Status</label>
         <div class="select-field"><select id="task-status"></select></div>
         <div id="task-blocked-fields" hidden><label for="blocked-reason">Motivo do bloqueio <span>(opcional)</span></label><input id="blocked-reason" maxlength="160" placeholder="O que impede o avanço?"></div>
+        <div id="task-done-fields" hidden><label for="task-completion-note">Anotação de conclusão <span>(opcional)</span></label><textarea id="task-completion-note" rows="2" maxlength="500" placeholder="O que foi entregue ou decidido?"></textarea></div>
         <label for="task-person" id="task-person-label">Pessoa relacionada <span>(opcional)</span></label><input id="task-person" maxlength="60" list="task-people" placeholder="Ex.: Ana">
         <datalist id="task-people"></datalist>
         <div id="task-waiting-fields" hidden>

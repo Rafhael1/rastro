@@ -39,18 +39,24 @@ function notesMarkdown(notes) {
   }).join('\n');
 }
 
+const labeled = (label, value) => {
+  const clean = value ? inline(value) : '';
+  return clean && `${label}: ${clean}`;
+};
+
 function taskMarkdown(task) {
   const details = [
     task.status === 'moved' && task.movedTo ? `Reprogramada para ${numericDate(task.movedTo)}`
       : task.status === 'done' && task.completedOn ? `Concluída em ${numericDate(task.completedOn)}`
         : task.status === 'blocked' && task.blockedOn ? `Bloqueada desde ${numericDate(task.blockedOn)}`
           : taskStatus[task.status],
-    task.status === 'blocked' && task.blockerReason && `Motivo: ${inline(task.blockerReason)}`,
-    task.person && `Pessoa: ${inline(task.person)}`,
+    labeled('Motivo', task.status === 'blocked' && task.blockerReason),
+    labeled('Anotação', task.status === 'done' && task.completionNote),
+    labeled('Pessoa', task.person),
     ['open', 'waiting', 'blocked'].includes(task.status) && task.reviewOn
       && `${task.status === 'waiting' ? 'Cobrar' : 'Retomar'} em ${numericDate(task.reviewOn)}`,
-    task.project && `Projeto: ${inline(task.project)}`,
-    task.category && `Assunto: ${inline(task.category)}`,
+    labeled('Projeto', task.project),
+    labeled('Assunto', task.category),
     task.attachments?.length && `Anexos: ${names(task.attachments)}`,
   ].filter(Boolean);
   return `- [${task.status === 'done' ? 'x' : ' '}] ${inline(task.title)}\n  - ${details.join(' · ')}`;

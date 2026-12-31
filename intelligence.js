@@ -2,7 +2,7 @@ import { hasTask, titleKey } from './briefing.js';
 import { findEvidence, terms, relevance, validResolution } from './diary-search.js';
 import {
   $, currentTask, openClosing, reviewTitle, activeDate, activeDay, appendNote, dateFromKey, dateKey, dateLabel, days, escapeHTML, firstDate, icon,
-  isPending, lastDate, navigate, newId, newTask, notesProject, scheduleReview, setNavigation, setTaskStatus, shiftDate, shortDate,
+  isPending, lastDate, navigate, newId, newTask, notesBridge, notesScope, scheduleReview, setNavigation, setTaskStatus, shiftDate, shortDate,
   showToast, showWorkspace, statusLabels, today, updateDiary,
 } from './app.js';
 import { mascotSVG } from './mascot-art.js';
@@ -95,7 +95,10 @@ function sourceCatalog(start = firstDate, end = lastDate, forChat = false, subje
         if (forChat) add(date, date, 'Reprogramações', task.title + context + ' · Reprogramada para ' + task.movedTo, quote, task.id, taskText(task));
         continue;
       }
-      if (task.status === 'done') add(reference, task.completedOn ?? date, 'Entregas', 'Concluída: ' + task.title + context, quote, task.id, taskText(task));
+      if (task.status === 'done') {
+        const completionNote = task.completionNote ? task.completionNote.replace(/\s+/gu, ' ').trim() : '';
+        add(reference, task.completedOn ?? date, 'Entregas', 'Concluída: ' + task.title + context + (completionNote ? ' · Anotação: ' + completionNote : ''), quote, task.id, taskText(task));
+      }
       if (task.blockedOn || task.status === 'blocked') {
         const reason = task.blockerReason ? ' · Motivo: ' + task.blockerReason : '';
         const review = task.reviewOn ? ' · Retomar em ' + task.reviewOn : '';
@@ -628,7 +631,27 @@ function clearScan() {
   $('scan-action').textContent = 'Analisar anotações';
 }
 
+const cleanNoteTitle = (name = '') => String(name ?? '')
+  .replace(/[\\/:*?"<>|#^[\]\n]/g, ' ')
+  .replace(/\s+/g, ' ')
+  .trim()
+  .replace(/\.md$/iu, '')
+  .replace(/^[.\s]+/, '')
+  .trim();
+const utf8Encoder = new TextEncoder();
+const CONTEXT_SOFT_LIMIT = 45_000;
+
+function noteDestination(note) {
+  if (note.action === 'append') return (note.targetPath || note.targetName || '').replace(/\.md$/i, '').replaceAll('/', ' / ');
+  return (note.folder ? note.folder.replaceAll('/', ' / ') + ' / ' : 'Raiz · ') + note.title;
+}
+
 function proposalBadge(proposal) {
+  if (proposal.kind === 'note') {
+    return proposal.note.action === 'create'
+      ? { tone: 'create', label: 'Nova nota' }
+      : { tone: 'open', label: 'Acrescentar na nota' };
+  }
   if (proposal.kind === 'update') {
     if (proposal.update.to === 'done') return { tone: 'done', label: 'Concluir tarefa' };
     return { tone: 'open', label: proposal.update.from === 'waiting' ? 'Resposta recebida' : 'Bloqueio resolvido' };
@@ -639,6 +662,9 @@ function proposalBadge(proposal) {
 }
 
 function proposalMeta(proposal) {
+  if (proposal.kind === 'note') {
+    return '<pre class="proposal-note-preview">' + escapeHTML(proposal.note.content) + '</pre>';
+  }
   if (proposal.kind === 'update') {
     const items = ['<span>' + escapeHTML(statusLabels[proposal.update.from] + ' → ' + statusLabels[proposal.update.to]) + '</span>'];
     return '<div class="proposal-meta">' + items.join('') + '</div>'
@@ -661,6 +687,7 @@ function proposalMeta(proposal) {
 }
 
 function proposalAcceptLabel(proposal) {
+  if (proposal.kind === 'note') return icon('plus') + (proposal.note.action === 'create' ? ' Criar nota' : ' Acrescentar');
   if (proposal.kind === 'create') return icon('plus') + (proposal.create.status === 'blocked' ? ' Criar bloqueio' : ' Criar tarefa');
   if (proposal.create) return icon('check') + ' Aplicar';
   return icon('check') + (proposal.update.to === 'done' ? ' Concluir' : ' Desbloquear');
@@ -673,7 +700,12 @@ function renderProposals() {
   $('dismiss-all-proposals').hidden = proposals.length < 2;
   $('ai-scan-result').innerHTML = proposals.map((proposal, index) => {
     const badge = proposalBadge(proposal);
-    const title = proposal.kind === 'update' ? reviewTitle(proposal.update) : proposal.create.title;
+    const title = proposal.kind === 'update'
+      ? reviewTitle(proposal.update)
+      : proposal.kind === 'note'
+        ? noteDestination(proposal.note)
+        : proposal.create.title;
+    const disabled = proposal.busy ? ' disabled' : '';
     return '<article class="ai-proposal" data-kind="' + escapeHTML(proposal.kind) + '">'
       + '<div class="proposal-body">'
       + '<small class="proposal-badge" data-tone="' + escapeHTML(badge.tone) + '">' + escapeHTML(badge.label) + '</small>'
@@ -683,9 +715,9 @@ function renderProposals() {
       + (proposal.error ? '<p class="intel-message" data-state="error">' + escapeHTML(proposal.error) + '</p>' : '')
       + '</div>'
       + '<div class="proposal-actions">'
-      + '<button type="button" class="button button-new" data-proposal-accept="' + index + '">' + proposalAcceptLabel(proposal) + '</button>'
-      + '<button type="button" class="button button-secondary" data-proposal-edit="' + index + '">Editar</button>'
-      + '<button type="button" class="button button-quiet" data-proposal-dismiss="' + index + '" aria-label="Dispensar sugestão">Dispensar</button>'
+      + '<button type="button" class="button button-new" data-proposal-accept="' + index + '"' + disabled + '>' + proposalAcceptLabel(proposal) + '</button>'
+      + '<button type="button" class="button button-secondary" data-proposal-edit="' + index + '"' + disabled + '>Editar</button>'
+      + '<button type="button" class="button button-quiet" data-proposal-dismiss="' + index + '" aria-label="Dispensar sugestão"' + disabled + '>Dispensar</button>'
       + '</div></article>';
   }).join('');
   document.dispatchEvent(new Event('rastro:proposals'));
@@ -724,7 +756,46 @@ export async function scanNotes({ quiet = false } = {}) {
       relatedHistory(days, date, pending, notes, controller.signal),
       relevantMemory([...noteChunks(notes), ...pending.map(taskText)], date, controller.signal),
     ]);
-    const result = await runIntelligence('resolve', { date, calendar: calendarFrom(date), notes, tasks, history, ...withMemory(memory), ...withFeedback('resolve') }, controller.signal);
+    const rawCatalog = notesBridge?.catalog?.(notes) ?? null;
+    const allCatalogFolders = [...(rawCatalog?.folders ?? [])];
+    const catalogMap = new Map();
+    const noteCatalog = rawCatalog ? {
+      folders: [...allCatalogFolders],
+      notes: (rawCatalog.notes ?? []).map((note, index) => {
+        const shortId = 'N' + (index + 1);
+        const cleanPath = String(note.path ?? '');
+        const slash = cleanPath.lastIndexOf('/');
+        const folder = slash === -1 ? '' : cleanPath.slice(0, slash);
+        const name = (slash === -1 ? cleanPath : cleanPath.slice(slash + 1)).replace(/\.md$/i, '');
+        catalogMap.set(shortId, { id: note.id, path: cleanPath, name, folder });
+        return { id: shortId, path: cleanPath, tags: [...(note.tags ?? [])] };
+      }),
+      tags: [...(rawCatalog.tags ?? [])],
+    } : null;
+    const payload = {
+      date,
+      calendar: calendarFrom(date),
+      notes,
+      tasks,
+      history,
+      ...withMemory(memory),
+      ...withFeedback('resolve'),
+      ...(noteCatalog ? { noteCatalog } : {}),
+    };
+    const payloadBytes = () => utf8Encoder.encode(JSON.stringify(payload)).length;
+    if (noteCatalog) {
+      while (payloadBytes() > CONTEXT_SOFT_LIMIT && noteCatalog.notes.length) {
+        const removed = noteCatalog.notes.pop();
+        catalogMap.delete(removed.id);
+      }
+      while (payloadBytes() > CONTEXT_SOFT_LIMIT && noteCatalog.tags.length) {
+        noteCatalog.tags.pop();
+      }
+      while (payloadBytes() > CONTEXT_SOFT_LIMIT && noteCatalog.folders.length) {
+        noteCatalog.folders.pop();
+      }
+    }
+    const result = await runIntelligence('resolve', payload, controller.signal);
     const dismissed = dismissedKeys('resolve');
     if (controller.signal.aborted) return;
     const seen = new Set();
@@ -777,8 +848,78 @@ export async function scanNotes({ quiet = false } = {}) {
         error: '',
       });
     }
+    const seenNotes = new Set();
+    for (const item of (noteCatalog ? (result.noteSuggestions ?? []).slice(0, 3) : [])) {
+      const action = item?.action;
+      if (action !== 'create' && action !== 'append') continue;
+      const evidence = findEvidence(notes, item.evidence);
+      const content = String(item.content ?? '').trim().slice(0, 4000);
+      if (!evidence || !content) continue;
+      if (action === 'append') {
+        const target = catalogMap.get(item.noteId);
+        if (!target) continue;
+        if (notesBridge?.hasAppliedSuggestion?.({ action: 'append', noteId: target.id, content, date })) continue;
+        const key = signalKey('resolve', 'note', 'append', target.id, evidence);
+        const batchKey = signalKey('resolve', 'note', 'append', target.id, content);
+        if (seenNotes.has(key) || seenNotes.has(batchKey) || dismissed.has(key)) continue;
+        seenNotes.add(key);
+        seenNotes.add(batchKey);
+        proposals.push({
+          kind: 'note',
+          key,
+          heading: 'Revisar sugestão de nota',
+          reason: '',
+          evidence: { date, text: evidence },
+          update: null,
+          create: null,
+          note: {
+            action: 'append',
+            noteId: target.id,
+            targetPath: target.path,
+            targetName: target.name,
+            folder: '',
+            title: '',
+            content,
+            catalogFolders: allCatalogFolders,
+          },
+          busy: false,
+          error: '',
+        });
+      } else {
+        const title = cleanNoteTitle(item.title).slice(0, 100).trim();
+        if (!title) continue;
+        const folder = allCatalogFolders.includes(item.folder) ? item.folder : '';
+        if (notesBridge?.hasAppliedSuggestion?.({ action: 'create', folder, title, content, date })) continue;
+        const key = signalKey('resolve', 'note', 'create', title, evidence);
+        const batchKey = signalKey('resolve', 'note', 'create', (folder ? folder + '/' : '') + title, content);
+        if (seenNotes.has(key) || seenNotes.has(batchKey) || dismissed.has(key)) continue;
+        seenNotes.add(key);
+        seenNotes.add(batchKey);
+        proposals.push({
+          kind: 'note',
+          key,
+          heading: 'Revisar sugestão de nota',
+          reason: '',
+          evidence: { date, text: evidence },
+          update: null,
+          create: null,
+          note: {
+            action: 'create',
+            noteId: '',
+            targetPath: '',
+            targetName: '',
+            folder,
+            title,
+            content,
+            catalogFolders: allCatalogFolders,
+          },
+          busy: false,
+          error: '',
+        });
+      }
+    }
     if (proposals.length) renderProposals();
-    else if (!quiet) statusMessage(target, 'Nenhuma tarefa nova ou atualização encontrada nas anotações.');
+    else if (!quiet) statusMessage(target, noteCatalog ? 'Nenhuma sugestão de tarefa, atualização ou nota encontrada nas anotações.' : 'Nenhuma tarefa nova ou atualização encontrada nas anotações.');
     await signalReturn(date, notes, controller.signal);
   } catch (error) {
     if (!quiet && !controller.signal.aborted) statusMessage(target, error.message, 'error');
@@ -807,10 +948,55 @@ async function signalReturn(date, notes, signal) {
 }
 
 function proposalUpdate(update) {
+  const isDone = update.to === 'done';
   return '<div class="action-item"><label class="action-choice"><input type="checkbox" id="accept-update" checked> Atualizar tarefa existente</label>'
     + '<p>' + escapeHTML(reviewTitle(update)) + '</p><label for="proposed-status">Novo status</label><div class="select-field"><select id="proposed-status">'
-    + '<option value="done"' + (update.to === 'done' ? ' selected' : '') + '>Concluída</option>'
-    + '<option value="open"' + (update.to === 'open' ? ' selected' : '') + '>Em aberto</option></select></div></div>';
+    + '<option value="done"' + (isDone ? ' selected' : '') + '>Concluída</option>'
+    + '<option value="open"' + (!isDone ? ' selected' : '') + '>Em aberto</option></select></div>'
+    + '<div id="proposed-done-fields"' + (isDone ? '' : ' hidden') + '>'
+    + '<label for="proposed-completion-note">Anotação de conclusão <span>(opcional)</span></label>'
+    + '<textarea id="proposed-completion-note" rows="2" maxlength="500" placeholder="O que foi entregue ou decidido?"' + (isDone ? '' : ' disabled') + '></textarea>'
+    + '</div></div>';
+}
+
+function folderOptions(folders, current) {
+  const list = [...new Set([...(folders ?? []), ...(current ? [current] : [])].filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  return '<option value=""' + (!current ? ' selected' : '') + '>Raiz do acervo</option>'
+    + list.map((folder) => '<option value="' + escapeHTML(folder) + '"' + (folder === current ? ' selected' : '') + '>'
+      + escapeHTML(folder.replaceAll('/', ' / ')) + '</option>').join('');
+}
+
+function targetNoteOptions(vaultNotes, currentId) {
+  return vaultNotes.map((item) => '<option value="' + escapeHTML(item.id) + '"' + (item.id === currentId ? ' selected' : '') + '>'
+    + escapeHTML(item.path.replace(/\.md$/i, '').replaceAll('/', ' / ')) + '</option>').join('');
+}
+
+function proposalNote(note) {
+  const vaultNotes = notesBridge?.listNotes?.() ?? [];
+  const hasVaultNotes = vaultNotes.length > 0;
+  const action = note.action === 'append' && hasVaultNotes ? 'append' : 'create';
+  const isCreate = action === 'create';
+  const allFolders = [...new Set([...(note.catalogFolders ?? []), ...vaultNotes.map((item) => item.folder).filter(Boolean)])];
+  return '<div class="action-item">'
+    + '<label for="proposed-note-action">Ação</label>'
+    + '<div class="select-field"><select id="proposed-note-action">'
+    + '<option value="create"' + (isCreate ? ' selected' : '') + '>Criar nova nota</option>'
+    + '<option value="append"' + (!isCreate ? ' selected' : '') + (hasVaultNotes ? '' : ' disabled') + '>Acrescentar em nota existente</option>'
+    + '</select></div>'
+    + '<div id="proposed-note-create-fields"' + (isCreate ? '' : ' hidden') + '>'
+    + '<label for="proposed-note-folder">Pasta</label>'
+    + '<div class="select-field"><select id="proposed-note-folder"' + (isCreate ? '' : ' disabled') + '>' + folderOptions(allFolders, note.folder) + '</select></div>'
+    + '<label for="proposed-note-title">Título</label>'
+    + '<input id="proposed-note-title" maxlength="100" required' + (isCreate ? '' : ' disabled') + ' value="' + escapeHTML((note.title ?? '').trim().slice(0, 100)) + '">'
+    + '</div>'
+    + '<div id="proposed-note-append-fields"' + (!isCreate ? '' : ' hidden') + '>'
+    + '<label for="proposed-note-target">Nota</label>'
+    + '<div class="select-field"><select id="proposed-note-target"' + (!isCreate && hasVaultNotes ? '' : ' disabled') + '>' + targetNoteOptions(vaultNotes, note.noteId) + '</select></div>'
+    + '</div>'
+    + '<label for="proposed-note-content">Conteúdo em Markdown</label>'
+    + '<textarea id="proposed-note-content" rows="6" maxlength="4000" required>' + escapeHTML((note.content ?? '').slice(0, 4000)) + '</textarea>'
+    + '</div>';
 }
 
 function proposalCreate(create, optional, showStatus = false) {
@@ -839,16 +1025,45 @@ function reviewActions(plan) {
   $('ai-action-content').innerHTML =
     (plan.evidence ? '<blockquote class="action-evidence">' + escapeHTML(plan.evidence.text) + '</blockquote>' : '')
     + (plan.reason ? '<p class="dialog-description">' + escapeHTML(plan.reason) + '</p>' : '')
+    + (plan.kind === 'note' && plan.note ? proposalNote(plan.note) : '')
     + (plan.update ? proposalUpdate(plan.update) : '')
     + (plan.create ? proposalCreate(plan.create, Boolean(plan.update), !plan.update) : '');
   $('save-ai-actions').disabled = false;
-  $('save-ai-actions').textContent = plan.update ? 'Aplicar ações' : 'Criar tarefa';
+  $('save-ai-actions').textContent = plan.kind === 'note'
+    ? ($('proposed-note-action')?.value === 'append' ? 'Acrescentar na nota' : 'Criar nota')
+    : plan.update ? 'Aplicar ações' : 'Criar tarefa';
+  updateActionFields();
   $('ai-action-dialog').showModal();
-  ($('proposed-title') ?? $('proposed-status')).focus();
+  ($('proposed-title') ?? $('proposed-status') ?? $('proposed-note-action')).focus();
 }
 
 function updateActionFields() {
-  if ($('accept-update')) $('proposed-status').disabled = !$('accept-update').checked;
+  if (actionPlan?.kind === 'note') {
+    const action = $('proposed-note-action')?.value ?? 'create';
+    const isCreate = action === 'create';
+    const createFields = $('proposed-note-create-fields');
+    const appendFields = $('proposed-note-append-fields');
+    if (createFields) createFields.hidden = !isCreate;
+    if (appendFields) appendFields.hidden = isCreate;
+    if ($('proposed-note-folder')) $('proposed-note-folder').disabled = !isCreate;
+    if ($('proposed-note-title')) $('proposed-note-title').disabled = !isCreate;
+    const target = $('proposed-note-target');
+    if (target) target.disabled = isCreate || !target.options.length;
+    $('save-ai-actions').disabled = !isCreate && !target?.options.length;
+    $('save-ai-actions').textContent = isCreate ? 'Criar nota' : 'Acrescentar na nota';
+    return;
+  }
+  if ($('accept-update')) {
+    const updateChecked = $('accept-update').checked;
+    $('proposed-status').disabled = !updateChecked;
+    const doneFields = $('proposed-done-fields');
+    const doneNote = $('proposed-completion-note');
+    if (doneFields && doneNote) {
+      const showDone = $('proposed-status').value === 'done';
+      doneFields.hidden = !updateChecked || !showDone;
+      doneNote.disabled = !updateChecked || !showDone;
+    }
+  }
   if ($('accept-create')) {
     for (const id of ['proposed-title', 'proposed-task-status', 'proposed-reason', 'proposed-person', 'proposed-date', 'proposed-reminder']) {
       if ($(id)) $(id).disabled = !$('accept-create').checked;
@@ -892,10 +1107,10 @@ function commitProposal({ update, create, evidence, sourceTask }) {
     if (hasTask(days, targetDay, title)) {
       return { ok: false, error: 'Esta tarefa já está registrada.' };
     }
-    const task = newTask(title, '');
+    const { project, subject } = evidence ? notesScope(evidence.date, evidence.text) : { project: null, subject: null };
+    const task = newTask(title, (subject ?? '').slice(0, 48));
     if (person) task.person = person;
     if (evidence) task.source = evidence;
-    const project = evidence && notesProject(evidence.date, evidence.text);
     if (project) task.project = project;
     if (status === 'blocked') setTaskStatus(task, 'blocked', targetDay, reason);
     else if (status === 'waiting') setTaskStatus(task, 'waiting', targetDay);
@@ -907,7 +1122,7 @@ function commitProposal({ update, create, evidence, sourceTask }) {
     (days[targetDay] ??= { notes: '', tasks: [] }).tasks.push(task);
     createdTask = { task, status, date, reminder: Boolean(create.reminder) };
   }
-  if (existing) setTaskStatus(existing, update.to, update.date);
+  if (existing) setTaskStatus(existing, update.to, update.date, '', update.to === 'done' ? update.completionNote : undefined);
   if (!createdTask && !existing) return { ok: false, error: 'Nenhuma ação selecionada.' };
   updateDiary();
   let message = 'Tarefa atualizada';
@@ -922,7 +1137,12 @@ function commitProposal({ update, create, evidence, sourceTask }) {
 }
 
 /** Uma sugestão de análise em uma linha, como a IA recebe no retorno: ação, título, status, pessoa e data. */
-function describeProposal({ update, create }) {
+function describeProposal({ kind, update, create, note }) {
+  if (kind === 'note' && note) {
+    const dest = noteDestination(note);
+    const preview = note.content.replace(/\s+/gu, ' ').trim().slice(0, 80);
+    return (note.action === 'create' ? 'Nova nota: ' : 'Acrescentar na nota: ') + dest + (preview ? ' · ' + preview : '');
+  }
   const parts = [];
   if (update) parts.push(statusLabels[update.to] + ': ' + update.title);
   if (create) {
@@ -932,16 +1152,53 @@ function describeProposal({ update, create }) {
   return parts.join(' + ') || 'Nenhuma ação';
 }
 
-function finishProposal(plan, message) {
+function finishProposal(plan, message, toastAction = null) {
   proposals = proposals.filter((item) => item !== plan);
   renderProposals();
   ($('ai-scan-result').querySelector('[data-proposal-accept]') ?? $('scan-notes')).focus();
-  showToast(message);
+  showToast(message, 'ok', toastAction);
 }
 
-function acceptProposal(index) {
+async function acceptProposal(index) {
   const plan = proposals[index];
-  if (!plan) return;
+  if (!plan || plan.busy) return;
+  if (plan.kind === 'note') {
+    if (plan.evidence && !days[plan.evidence.date]?.notes.includes(plan.evidence.text)) {
+      plan.error = 'O trecho da anotação mudou. Analise novamente antes de aplicar.';
+      renderProposals();
+      return;
+    }
+    if (!notesBridge?.applySuggestion) {
+      plan.error = 'O acervo de Notas não está aberto.';
+      renderProposals();
+      return;
+    }
+    const { action, noteId, folder, title, content } = plan.note;
+    const date = plan.evidence?.date ?? activeDate;
+    plan.busy = true;
+    plan.error = '';
+    renderProposals();
+    try {
+      const result = await notesBridge.applySuggestion({
+        action,
+        noteId,
+        folder,
+        title,
+        content,
+        date,
+        shortDateLabel: shortDate(date),
+      });
+      const message = result.created ? 'Nota criada' : 'Conteúdo acrescentado à nota';
+      const toastAction = { label: 'Abrir nota', run: () => notesBridge?.openById?.(result.id) };
+      if (proposals.includes(plan)) finishProposal(plan, message, toastAction);
+      else showToast(message, 'ok', toastAction);
+    } catch (error) {
+      plan.busy = false;
+      plan.error = error?.message ?? 'Não foi possível salvar a nota.';
+      if (proposals.includes(plan)) renderProposals();
+    }
+    return;
+  }
   const result = commitProposal({ update: plan.update, create: plan.create, evidence: plan.evidence });
   if (!result.ok) {
     plan.error = result.error;
@@ -951,13 +1208,99 @@ function acceptProposal(index) {
   finishProposal(plan, result.message);
 }
 
-function applyActions(event) {
+async function applyActions(event) {
   event.preventDefault();
+  if (actionPlan?.kind === 'note') {
+    if ($('save-ai-actions').disabled) return;
+    const { evidence, note } = actionPlan;
+    if (evidence && !days[evidence.date]?.notes.includes(evidence.text)) {
+      statusMessage($('ai-action-error'), 'O trecho da anotação mudou. Analise novamente antes de aplicar.', 'error');
+      return;
+    }
+    const action = $('proposed-note-action').value === 'append' ? 'append' : 'create';
+    const content = $('proposed-note-content').value.trim().slice(0, 4000);
+    if (!content) {
+      statusMessage($('ai-action-error'), 'O conteúdo da nota não pode ficar vazio.', 'error');
+      $('proposed-note-content').focus();
+      return;
+    }
+    const vaultNotes = notesBridge?.listNotes?.() ?? [];
+    const folder = action === 'create' ? $('proposed-note-folder').value : '';
+    const title = action === 'create' ? cleanNoteTitle($('proposed-note-title').value).slice(0, 100).trim() : '';
+    const noteId = action === 'append' ? $('proposed-note-target').value : '';
+    const target = action === 'append' ? vaultNotes.find((item) => item.id === noteId) : null;
+    if (action === 'create' && !title) {
+      statusMessage($('ai-action-error'), 'Informe um título válido para a nova nota.', 'error');
+      $('proposed-note-title').focus();
+      return;
+    }
+    if (action === 'append' && !target) {
+      statusMessage($('ai-action-error'), 'Selecione uma nota existente para acrescentar o conteúdo.', 'error');
+      $('proposed-note-target').focus();
+      return;
+    }
+    if (!notesBridge?.applySuggestion) {
+      statusMessage($('ai-action-error'), 'O acervo de Notas não está aberto.', 'error');
+      return;
+    }
+    const date = evidence?.date ?? activeDate;
+    $('save-ai-actions').disabled = true;
+    $('ai-action-error').replaceChildren();
+    try {
+      const result = await notesBridge.applySuggestion({
+        action,
+        noteId,
+        folder,
+        title,
+        content,
+        date,
+        shortDateLabel: shortDate(date),
+      });
+      $('ai-action-dialog').close();
+      if (actionPlan.key) {
+        const suggested = describeProposal(actionPlan);
+        const final = describeProposal({
+          kind: 'note',
+          note: {
+            ...note,
+            action,
+            noteId,
+            targetPath: target?.path ?? '',
+            targetName: target?.name ?? '',
+            folder,
+            title,
+            content,
+          },
+        });
+        if (final !== suggested) {
+          recordSignal({
+            on: today,
+            mode: 'resolve',
+            action: 'edited',
+            key: actionPlan.key,
+            suggested,
+            final,
+            ...(evidence ? { sources: [{ date: evidence.date, quote: evidence.text }] } : {}),
+          });
+        }
+      }
+      const message = result.created ? 'Nota criada' : 'Conteúdo acrescentado à nota';
+      const toastAction = { label: 'Abrir nota', run: () => notesBridge?.openById?.(result.id) };
+      if (evidence && proposals.includes(actionPlan)) finishProposal(actionPlan, message, toastAction);
+      else showToast(message, 'ok', toastAction);
+    } catch (error) {
+      updateActionFields();
+      statusMessage($('ai-action-error'), error?.message ?? 'Não foi possível salvar a nota.', 'error');
+    }
+    return;
+  }
   const { update, create, evidence, sourceTask } = actionPlan;
   const shouldUpdate = Boolean(update && $('accept-update')?.checked);
   const shouldCreate = Boolean(create && !$('proposed-title').disabled);
+  const nextStatus = $('proposed-status')?.value;
+  const completionNote = shouldUpdate && nextStatus === 'done' ? ($('proposed-completion-note')?.value ?? '') : undefined;
   const result = commitProposal({
-    update: shouldUpdate ? { ...update, to: $('proposed-status').value } : null,
+    update: shouldUpdate ? { ...update, to: nextStatus, completionNote } : null,
     create: shouldCreate ? {
       title: $('proposed-title').value,
       status: $('proposed-task-status')?.value ?? create.status ?? 'open',
@@ -976,10 +1319,20 @@ function applyActions(event) {
   $('ai-action-dialog').close();
   if (actionPlan.key) {
     const suggested = describeProposal(actionPlan);
-    const final = describeProposal({ update: shouldUpdate ? { ...update, to: $('proposed-status').value } : null, create: shouldCreate ? {
+    const final = describeProposal({ update: shouldUpdate ? { ...update, to: nextStatus } : null, create: shouldCreate ? {
       title: $('proposed-title').value, status: $('proposed-task-status')?.value ?? create.status, person: $('proposed-person').value, date: $('proposed-date').value,
     } : null });
-    if (final !== suggested) recordSignal({ on: today, mode: 'resolve', action: 'edited', key: actionPlan.key, suggested, final });
+    if (final !== suggested) {
+      recordSignal({
+        on: today,
+        mode: 'resolve',
+        action: 'edited',
+        key: actionPlan.key,
+        suggested,
+        final,
+        ...(evidence ? { sources: [{ date: evidence.date, quote: evidence.text }] } : {}),
+      });
+    }
   }
   if (evidence) finishProposal(actionPlan, result.message);
   else showToast(result.message);
@@ -1201,17 +1554,20 @@ $('dismiss-all-proposals').addEventListener('click', () => {
 $('ai-scan-result').addEventListener('click', (event) => {
   const accept = event.target.closest('[data-proposal-accept]');
   if (accept) {
-    acceptProposal(Number(accept.dataset.proposalAccept));
+    void acceptProposal(Number(accept.dataset.proposalAccept));
     return;
   }
   const edit = event.target.closest('[data-proposal-edit]');
   if (edit) {
-    reviewActions(proposals[Number(edit.dataset.proposalEdit)]);
+    const plan = proposals[Number(edit.dataset.proposalEdit)];
+    if (plan && !plan.busy) reviewActions(plan);
     return;
   }
   const dismiss = event.target.closest('[data-proposal-dismiss]');
   if (dismiss) {
-    const [plan] = proposals.splice(Number(dismiss.dataset.proposalDismiss), 1);
+    const index = Number(dismiss.dataset.proposalDismiss);
+    if (!proposals[index] || proposals[index].busy) return;
+    const [plan] = proposals.splice(index, 1);
     recordSignal({
       on: today, mode: 'resolve', action: 'dismissed', key: plan.key, suggested: describeProposal(plan) + ' · Trecho: ' + plan.evidence.text,
       sources: [{ date: plan.evidence.date, quote: plan.evidence.text }],
@@ -1252,9 +1608,12 @@ document.addEventListener('rastro:notes', resetAnalysis);
 document.addEventListener('rastro:day', resetAnalysis);
 document.addEventListener('rastro:change', () => {
   if (proposals.length) {
-    proposals = proposals.filter((proposal) => (proposal.update
-      ? currentTask(proposal.update)
-      : !hasTask(days, (proposal.create.status === 'waiting' || proposal.create.status === 'blocked') ? activeDate : proposal.create.date, proposal.create.title)));
+    proposals = proposals.filter((proposal) => {
+      if (proposal.kind === 'note') return true;
+      return proposal.update
+        ? currentTask(proposal.update)
+        : !hasTask(days, (proposal.create.status === 'waiting' || proposal.create.status === 'blocked') ? activeDate : proposal.create.date, proposal.create.title);
+    });
     for (const proposal of proposals) {
       if (proposal.update && proposal.create && hasTask(days, activeDate, proposal.create.title)) proposal.create = null;
     }

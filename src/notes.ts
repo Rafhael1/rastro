@@ -11,6 +11,10 @@ function loadEditor() {
       openById: mod.openVaultNoteById,
       openConversation: mod.openConversation,
       search: mod.searchVaultNotes,
+      catalog: mod.catalogVaultNotes,
+      listNotes: mod.listVaultNotes,
+      hasAppliedSuggestion: mod.hasAppliedNoteSuggestion,
+      applySuggestion: mod.applyNoteSuggestion,
     });
     return mod;
   });

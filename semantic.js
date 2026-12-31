@@ -24,7 +24,13 @@ export function decisionText(item) {
 }
 
 export function taskText(task) {
-  return task.blockerReason ? `${task.title} · ${task.blockerReason}` : task.title;
+  const raw = task.status === 'done'
+    ? task.completionNote
+    : (task.status === 'blocked' || !task.status)
+      ? task.blockerReason
+      : '';
+  const detail = raw ? raw.trim() : '';
+  return detail ? `${task.title} · ${detail}` : task.title;
 }
 
 /** Ocorrências de trechos por data. O mesmo texto em datas diferentes gera uma ocorrência por data. */

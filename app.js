@@ -4,7 +4,10 @@ import { createAttachmentEditor, createAttachmentPreview } from './attachments.j
 import { mascotSVG } from './mascot-art.js';
 import { backupText, periodMarkdown } from './diary-export.js';
 import { matchesWords, matchRanges, searchWords } from './diary-search.js';
-import { lineProjects, lineTags, linesOfProject, projectForText, projectTag, resolveProject, tagText, toggleLineTag } from './tags.js';
+import {
+  lineProjects, lineScopes, lineSubjectTags, lineTags, linesOfProject, projectForText, projectTag, resolveProject, resolveSubject,
+  scopeForText, subjectTag, tagText, toggleLineTag,
+} from './tags.js';
 
 const $ = (id) => document.getElementById(id);
 const icon = (name) => `<svg aria-hidden="true"><use href="#${name}"/></svg>`;
@@ -75,12 +78,19 @@ function scheduleReview(task, date, onDate) {
   logTaskEvent(task, { on: onDate, kind: 'review', to: date });
 }
 
-function setTaskStatus(task, status, onDate, reason = '') {
+function setTaskStatus(task, status, onDate, reason = '', completionNote) {
   const previous = task.status;
   task.status = status;
   if (status !== previous) logTaskEvent(task, { on: onDate, kind: 'status', from: previous, to: status });
   if (status === 'done' && previous !== 'done') task.completedOn = onDate;
-  if (status !== 'done') delete task.completedOn;
+  if (status !== 'done') {
+    delete task.completedOn;
+    delete task.completionNote;
+  } else if (completionNote !== undefined) {
+    const note = completionNote.trim().slice(0, 500);
+    if (note) task.completionNote = note;
+    else delete task.completionNote;
+  }
   if (status === 'blocked') {
     if (previous !== 'blocked') {
       task.blockedOn = onDate;
@@ -219,6 +229,14 @@ function taskClassification({ project, category: subject }) {
     + (subject ? `<span class="task-subject" data-tone="${tone}"><span class="sr-only">Assunto </span>${escapeHTML(subject)}</span>` : '');
 }
 
+function completionPreview(task) {
+  if (task.status !== 'done' || !task.completionNote) return '';
+  const collapsed = task.completionNote.replace(/\s+/gu, ' ').trim();
+  if (!collapsed) return '';
+  const truncated = collapsed.length > 120 ? `${collapsed.slice(0, 120).trimEnd()}…` : collapsed;
+  return `<span class="task-completion-preview">${escapeHTML(truncated)}</span>`;
+}
+
 let notesBridge = null;
 function findNote(name) {
   return notesBridge?.find(name) ?? null;
@@ -277,7 +295,9 @@ const statusIcons = { waiting: 'clock', blocked: 'pause', done: 'check' };
 
 function renderTasks() {
   renderProjectBar();
-  const tasks = activeDay().tasks.filter((task) => !dayProject || sameProject(task.project, dayProject));
+  const tasks = activeDay().tasks.filter((task) =>
+    (!dayProject || sameProject(task.project, dayProject))
+    && (!daySubject || sameSubject(task.category, daySubject)));
   const done = tasks.filter((task) => task.status === 'done').length;
   const blocked = tasks.filter((task) => task.status === 'blocked').length;
   const waiting = tasks.filter((task) => task.status === 'waiting').length;
@@ -289,7 +309,7 @@ function renderTasks() {
     blocked && `${blocked} ${blocked === 1 ? 'bloqueada' : 'bloqueadas'}`,
   ].filter(Boolean).join(' · ');
   $('task-list').innerHTML = tasks.map((task) => {
-    const { id, title, status, movedTo, reviewOn, blockerReason, person, attachments } = task;
+    const { id, title, status, movedTo, reviewOn, blockerReason, completionNote, person, attachments } = task;
     const safeTitle = escapeHTML(title);
     return `
       <li class="task-row ${escapeHTML(status)}" data-id="${escapeHTML(id)}">
@@ -297,7 +317,7 @@ function renderTasks() {
         <div class="task-copy">
           <span class="task-name">${safeTitle}</span>
           <div class="task-meta">
-            ${taskClassification({ project: dayProject ? '' : task.project, category: task.category })}
+            ${taskClassification({ project: dayProject ? '' : task.project, category: daySubject ? '' : task.category })}
             ${person ? `<span>${status === 'waiting' ? 'Aguardando ' : ''}${escapeHTML(person)}</span>` : ''}
             ${isPending({ status }) && reviewOn ? `<span>${status === 'waiting' ? 'Cobrar' : 'Retomar'} em ${shortDate(reviewOn)}</span>` : ''}
             ${status === 'moved' ? `<span>Reprogramada para ${shortDate(movedTo)}</span>` : ''}
@@ -307,11 +327,14 @@ function renderTasks() {
           ${status === 'blocked' ? blockerReason
             ? `<span class="blocker-note">${escapeHTML(blockerReason)}</span>`
             : '<button type="button" class="reason-link" data-action="reason">Adicionar motivo</button>' : ''}
+          ${status === 'done' ? completionNote?.trim()
+            ? `<span class="completion-note">${escapeHTML(completionNote.trim())}</span>`
+            : '<button type="button" class="reason-link completion-note-link" data-action="completion-note">Adicionar anotação</button>' : ''}
         </div>
         ${status === 'moved' ? '' : `<select class="row-status" aria-label="Status de ${safeTitle}">${statusOptions(status)}</select>`}
         <button type="button" class="icon-button task-edit" data-action="edit" aria-label="Editar ${safeTitle}" title="Editar tarefa">${icon('pen')}</button>
       </li>`;
-  }).join('') || `<li class="empty-tasks">${dayProject ? 'Nenhuma tarefa deste projeto neste dia.' : 'Nenhuma tarefa neste dia.'}</li>`;
+  }).join('') || `<li class="empty-tasks">${daySubject ? 'Nenhuma tarefa deste assunto neste dia.' : dayProject ? 'Nenhuma tarefa deste projeto neste dia.' : 'Nenhuma tarefa neste dia.'}</li>`;
 }
 
 function classificationKey(value = '') {
@@ -327,13 +350,13 @@ function classificationOptions(tasks, field) {
   return [...names.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
 }
 
-/** As anotações do dia aberto sem o #projeto que está sendo digitado no cursor. */
+/** As anotações do dia aberto sem o #projeto ou ##assunto que está sendo digitado no cursor. */
 function settledNotes(date) {
   const field = $('notes');
   const notes = days[date]?.notes ?? '';
   if (date !== activeDate || document.activeElement !== field || field.value !== notes) return notes;
   const caret = field.selectionStart;
-  const typing = notes.slice(0, caret).match(/(?:^|\s)#[\p{L}\p{N}_-]*$/u);
+  const typing = notes.slice(0, caret).match(/(?:^|\s)#{1,2}[\p{L}\p{N}_-]*$/u);
   return typing ? notes.slice(0, caret - typing[0].length) + notes.slice(caret) : notes;
 }
 
@@ -357,15 +380,53 @@ function notesProject(date, text) {
   return tag ? resolveProject(tag, knownProjects()) : null;
 }
 
+function projectSubjects(project) {
+  if (!project) return [];
+  const counts = new Map();
+  const add = (name, weight = 1) => {
+    if (!name) return;
+    const key = subjectTag(name);
+    const entry = counts.get(key) ?? { name, count: 0 };
+    entry.count += weight;
+    counts.set(key, entry);
+  };
+  for (const day of Object.values(days)) {
+    for (const task of day.tasks) {
+      if (task.project && sameProject(task.project, project) && task.category) add(task.category);
+    }
+  }
+  for (const date of Object.keys(days)) {
+    const weight = date === activeDate ? 0 : 1;
+    for (const scope of lineScopes(settledNotes(date))) {
+      if (scope.project && sameProject(scope.project, project) && scope.subject) add(scope.subject, weight);
+    }
+  }
+  return [...counts.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'pt-BR')).map(({ name }) => name);
+}
+
+/** O projeto e o assunto da linha das anotações em que o trecho começa, com os nomes já usados. */
+function notesScope(date, text) {
+  const scope = scopeForText(days[date]?.notes ?? '', text);
+  const project = scope.project ? resolveProject(scope.project, knownProjects()) : null;
+  const subject = project && scope.subject ? resolveSubject(scope.subject, projectSubjects(project)) : null;
+  return { project, subject };
+}
+
 let dayProject = '';
+let daySubject = '';
 
 function sameProject(a = '', b = '') {
   return projectTag(a) === projectTag(b);
 }
 
+function sameSubject(a = '', b = '') {
+  return subjectTag(a) === subjectTag(b);
+}
+
 function renderProjectBar() {
   const { notes, tasks } = activeDay();
-  const present = [...lineProjects(settledNotes(activeDate)), ...tasks.map((task) => task.project)].filter(Boolean);
+  const scopes = lineScopes(settledNotes(activeDate));
+  const present = [...scopes.map(({ project }) => project), ...tasks.map((task) => task.project)].filter(Boolean);
   const known = knownProjects();
   const names = [...new Map(present.map((tag) => [projectTag(tag), resolveProject(tag, known)])).values()];
   if (dayProject && !names.some((name) => sameProject(name, dayProject))) dayProject = '';
@@ -373,12 +434,27 @@ function renderProjectBar() {
   bar.hidden = !names.length;
   bar.innerHTML = names.length ? [['', 'Tudo'], ...names.map((name) => [name, `#${tagText(name)}`])].map(([value, label]) =>
     `<button type="button" class="project-chip" data-project="${escapeHTML(value)}" aria-pressed="${sameProject(value, dayProject) && Boolean(value) === Boolean(dayProject)}">${escapeHTML(label)}</button>`).join('') : '';
+
+  const subjectBar = $('subject-bar');
+  const projectSubjectTags = dayProject ? [
+    ...scopes.filter((scope) => scope.project && sameProject(scope.project, dayProject) && scope.subject).map((scope) => scope.subject),
+    ...tasks.filter((task) => sameProject(task.project, dayProject) && task.category).map((task) => task.category),
+  ] : [];
+  const knownSubjects = dayProject ? projectSubjects(dayProject) : [];
+  const subjectNames = [...new Map(projectSubjectTags.map((tag) => [subjectTag(tag), resolveSubject(tag, knownSubjects)])).values()];
+  if (!dayProject || !subjectNames.length || (daySubject && !subjectNames.some((name) => sameSubject(name, daySubject)))) {
+    daySubject = '';
+  }
+  subjectBar.hidden = !subjectNames.length;
+  subjectBar.innerHTML = subjectNames.length ? [['', 'Todos os assuntos'], ...subjectNames.map((name) => [name, `##${tagText(name)}`])].map(([value, label]) =>
+    `<button type="button" class="project-chip" data-subject="${escapeHTML(value)}" aria-pressed="${sameSubject(value, daySubject) && Boolean(value) === Boolean(daySubject)}">${escapeHTML(label)}</button>`).join('') : '';
+
   const filtered = $('notes-filtered');
   $('notes-field').hidden = Boolean(dayProject);
   filtered.hidden = !dayProject;
-  filtered.innerHTML = dayProject ? linesOfProject(notes, dayProject).map(({ text, start }) =>
+  filtered.innerHTML = dayProject ? linesOfProject(notes, dayProject, daySubject).map(({ text, start }) =>
     `<li><button type="button" data-start="${start}">${escapeHTML(text)}</button></li>`).join('')
-    || '<li class="empty-tasks">Nenhuma anotação deste projeto neste dia.</li>' : '';
+    || `<li class="empty-tasks">${daySubject ? 'Nenhuma anotação deste assunto neste dia.' : 'Nenhuma anotação deste projeto neste dia.'}</li>` : '';
 }
 
 function setClassificationFilter(filter, options, defaultLabel) {
@@ -419,6 +495,7 @@ function renderProjects() {
     <li>
       <button class="project-task-link" type="button" data-date="${escapeHTML(date)}" data-task-id="${escapeHTML(task.id)}">
         <span class="task-copy"><span class="task-name">${escapeHTML(task.title)}</span>
+          ${completionPreview(task)}
           <span class="task-meta">${taskClassification(task)}<span>${statusLabels[task.status] ?? 'Reprogramada'}</span></span>
         </span>
         <time datetime="${escapeHTML(date)}">${dateFromKey(date).toLocaleDateString('pt-BR')}</time>
@@ -456,6 +533,8 @@ function reviewPrompt(entry, others) {
       ${task.source ? `<blockquote>${escapeHTML(task.source.text)}</blockquote>` : ''}
       ${task.status === 'blocked' && task.blockerReason && task.blockerReason !== task.source?.text ? `<p class="review-blocker">${escapeHTML(task.blockerReason)}</p>` : ''}
       <button class="source-link" type="button" data-review-source>${icon('book')} Ver anotação de ${shortDate(task.source?.date ?? key)}</button>
+      <label class="sr-only" for="review-completion-note">Anotação de conclusão (opcional)</label>
+      <textarea id="review-completion-note" class="review-completion-note" rows="2" maxlength="500" placeholder="Anotação de conclusão (opcional)"></textarea>
       <div class="prompt-actions">
         <button class="button button-new" type="button" data-review="done">${icon('check')} ${task.status === 'waiting' ? 'Recebi e concluí' : 'Concluir'}</button>
         ${task.status === 'waiting' ? '<button class="button button-secondary" type="button" data-review="open">Recebi, agora depende de mim</button>' : ''}
@@ -607,7 +686,8 @@ export function openClosing(proposals) {
       </label>
       ${previous ? `<p><span class="bico-voice">Bico · </span>Confira a decisão de ${shortDate(previous.key)} — ${escapeHTML(previous.text)}</p>` : ''}
       ${update ? `<p>${escapeHTML(text)}</p><label for="change-${index}">Novo status</label>
-        <select id="change-${index}"><option value="done" ${update.to === 'done' ? 'selected' : ''}>Concluída</option><option value="open" ${update.to === 'open' ? 'selected' : ''}>Em aberto</option></select>` : ''}
+        <select id="change-${index}"><option value="done" ${update.to === 'done' ? 'selected' : ''}>Concluída</option><option value="open" ${update.to === 'open' ? 'selected' : ''}>Em aberto</option></select>
+        <div class="closing-done-fields" id="closing-done-${index}" ${update.to === 'done' ? '' : 'hidden'}><label for="closing-completion-${index}">Anotação de conclusão <span>(opcional)</span></label><textarea id="closing-completion-${index}" rows="2" maxlength="500" placeholder="O que foi entregue ou decidido?" ${update.to === 'done' ? '' : 'disabled'}></textarea></div>` : ''}
       ${title ? `<div class="closing-date"><label for="title-${index}">Tarefa</label><input required maxlength="100" pattern=".*\\S.*" id="title-${index}" value="${escapeHTML(title.slice(0, 100))}"></div>` : ''}
       ${kind === 'waiting' ? `<div class="closing-date"><label for="person-${index}">Quem?</label><input required pattern=".*\\S.*" id="person-${index}" maxlength="60" value="${escapeHTML(person)}"></div>` : ''}
       ${kind === 'decision' ? `
@@ -751,6 +831,7 @@ $('toast').addEventListener('keydown', (event) => {
 function renderStatusFields() {
   const status = $('task-status').value;
   $('task-blocked-fields').hidden = status !== 'blocked';
+  $('task-done-fields').hidden = status !== 'done';
   $('task-waiting-fields').hidden = !['waiting', 'blocked'].includes(status);
   $('waiting-review').disabled = $('task-waiting-fields').hidden;
   $('review-label').textContent = status === 'waiting' ? 'Cobrar em' : 'Retomar em';
@@ -773,6 +854,7 @@ function editTask(task, focusField = 'task-title', status = task?.status) {
   $('task-details').hidden = task?.status === 'moved';
   $('task-status').value = status === 'moved' ? 'open' : status ?? 'open';
   $('blocked-reason').value = task?.status === 'blocked' ? task.blockerReason ?? '' : '';
+  $('task-completion-note').value = task?.status === 'done' ? task.completionNote ?? '' : '';
   $('task-person').value = task?.person ?? '';
   $('task-people').replaceChildren(...classificationOptions(tasks, 'person').map((name) => new Option('', name)));
   $('waiting-review').min = activeDate;
@@ -786,10 +868,22 @@ function editTask(task, focusField = 'task-title', status = task?.status) {
 }
 
 function renderSubjectSuggestions() {
-  const project = classificationKey($('task-project').value.trim());
+  const rawProject = $('task-project').value.trim();
   const tasks = Object.values(days).flatMap((day) => day.tasks)
-    .filter((task) => classificationKey(task.project) === project);
-  $('task-subjects').replaceChildren(...classificationOptions(tasks, 'category').map((name) => new Option('', name)));
+    .filter((task) => rawProject ? sameProject(task.project, rawProject) : !task.project);
+  const fromTasks = classificationOptions(tasks, 'category');
+  const fromNotes = rawProject
+    ? Object.keys(days).flatMap((date) => lineScopes(settledNotes(date))
+        .filter((scope) => scope.project && sameProject(scope.project, rawProject) && scope.subject)
+        .map((scope) => scope.subject))
+    : [];
+  const names = new Map();
+  for (const name of [...fromTasks, ...fromNotes]) {
+    const key = subjectTag(name);
+    if (!names.has(key)) names.set(key, name);
+  }
+  const options = [...names.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  $('task-subjects').replaceChildren(...options.map((name) => new Option('', name)));
 }
 
 function appendNote(date, note) {
@@ -856,6 +950,7 @@ palettePicker.addEventListener('change', () => {
 /** Abre o dia sem o filtro de projeto, seleciona o trecho das anotações e rola até ele. */
 function openNoteText(date, text) {
   dayProject = '';
+  daySubject = '';
   navigate(date);
   const field = $('notes');
   field.focus({ preventScroll: true });
@@ -907,11 +1002,22 @@ function updateDiarySuggest() {
   if (!list) return;
   const before = field.value.slice(0, field.selectionStart);
   const match = notesBridge && before.match(/\[\[([^\]\n[]*)$/);
-  const tagMatch = !match && before.match(/(?:^|\s)#([\p{L}\p{N}_-]*)$/u);
-  const options = match ? notesBridge.suggest(match[1]) : tagMatch && tagSuggestions(tagMatch[1]);
+  const subjectMatch = !match && before.match(/(?:^|\s)##([\p{L}\p{N}_-]*)$/u);
+  const tagMatch = !match && !subjectMatch && before.match(/(?:^|\s)#([\p{L}\p{N}_-]*)$/u);
+  let options;
+  if (match) {
+    options = notesBridge.suggest(match[1]);
+  } else if (subjectMatch) {
+    const probe = before.replace(/(^|\s)##[\p{L}\p{N}_-]*$/u, '$1x');
+    const scopeProject = lineProjects(probe).at(-1) ?? null;
+    options = subjectSuggestions(subjectMatch[1], scopeProject);
+  } else if (tagMatch) {
+    options = tagSuggestions(tagMatch[1]);
+  }
   list.hidden = !options?.length;
   if (list.hidden) { diarySuggestion = null; return; }
-  diarySuggestion = { options, at: 0, typed: (match ?? tagMatch)[1].length, kind: match ? 'note' : 'tag' };
+  const kind = match ? 'note' : subjectMatch ? 'subject' : 'tag';
+  diarySuggestion = { options, at: 0, typed: (match ?? subjectMatch ?? tagMatch)[1].length, kind };
   list.innerHTML = options.map((item, i) => `<li role="option" aria-selected="${!i}" data-at="${i}"><span>${escapeHTML(item.name)}</span>${item.folder ? `<small>${escapeHTML(item.folder)}</small>` : ''}</li>`).join('');
   positionDiarySuggest(field, list);
 }
@@ -927,13 +1033,58 @@ function tagSuggestions(typed) {
   return options;
 }
 
+function subjectSuggestions(typed, scopeProject) {
+  const key = subjectTag(typed);
+  if (scopeProject) {
+    const ranked = projectSubjects(scopeProject);
+    const options = ranked.map((name) => ({
+      name: `##${tagText(name)}`,
+      linkText: `${tagText(name)} `,
+      folder: '',
+      replacePrefix: 0,
+    })).filter(({ linkText }) => subjectTag(linkText).startsWith(key)).slice(0, 8);
+    if (/^\p{L}/u.test(typed) && !ranked.some((name) => subjectTag(name) === key)) {
+      options.push({ name: `Criar ##${typed}`, linkText: `${typed} `, folder: 'novo assunto', replacePrefix: 0 });
+    }
+    return options;
+  }
+  const known = knownProjects();
+  const pairs = new Map();
+  const addPair = (rawProject, rawSubject, weight = 1) => {
+    if (!rawProject || !rawSubject) return;
+    const project = resolveProject(rawProject, known);
+    const pairKey = `${projectTag(project)}\0${subjectTag(rawSubject)}`;
+    const entry = pairs.get(pairKey) ?? { project, subject: rawSubject, count: 0 };
+    entry.count += weight;
+    pairs.set(pairKey, entry);
+  };
+  for (const day of Object.values(days)) {
+    for (const task of day.tasks) addPair(task.project, task.category, 1);
+  }
+  for (const date of Object.keys(days)) {
+    const weight = date === activeDate ? 0 : 1;
+    for (const scope of lineScopes(settledNotes(date))) addPair(scope.project, scope.subject, weight);
+  }
+  return [...pairs.values()]
+    .sort((a, b) => b.count - a.count || a.subject.localeCompare(b.subject, 'pt-BR') || a.project.localeCompare(b.project, 'pt-BR'))
+    .filter(({ subject }) => subjectTag(subject).startsWith(key))
+    .slice(0, 8)
+    .map(({ project, subject }) => ({
+      name: `##${tagText(subject)}`,
+      folder: `#${tagText(project)}`,
+      linkText: `#${tagText(project)} ##${tagText(subject)} `,
+      replacePrefix: 2,
+    }));
+}
+
 function acceptDiarySuggest() {
   if (!diarySuggestion) return;
   const field = $('notes');
   const { options, at, typed, kind } = diarySuggestion;
   const end = field.selectionStart;
-  if (kind === 'tag') {
-    field.setSelectionRange(end - typed, end);
+  if (kind === 'tag' || kind === 'subject') {
+    const replacePrefix = options[at].replacePrefix ?? 0;
+    field.setSelectionRange(end - typed - replacePrefix, end);
     $('diary-note-suggest').hidden = true;
     diarySuggestion = null;
     insertNote(options[at].linkText);
@@ -1066,14 +1217,24 @@ $('project-bar').addEventListener('click', (event) => {
   const chip = event.target.closest('[data-project]');
   if (!chip) return;
   dayProject = chip.dataset.project;
+  daySubject = '';
   renderTasks();
   $('project-bar').querySelector(`[data-project="${CSS.escape(dayProject)}"]`)?.focus();
+});
+
+$('subject-bar').addEventListener('click', (event) => {
+  const chip = event.target.closest('[data-subject]');
+  if (!chip) return;
+  daySubject = chip.dataset.subject;
+  renderTasks();
+  $('subject-bar').querySelector(`[data-subject="${CSS.escape(daySubject)}"]`)?.focus();
 });
 
 $('notes-filtered').addEventListener('click', (event) => {
   const line = event.target.closest('[data-start]');
   if (!line) return;
   dayProject = '';
+  daySubject = '';
   renderTasks();
   const start = Number(line.dataset.start);
   const end = $('notes').value.indexOf('\n', start);
@@ -1092,14 +1253,28 @@ $('task-project').addEventListener('input', renderSubjectSuggestions);
 $('task-status').addEventListener('change', renderStatusFields);
 $('task-title').addEventListener('input', () => $('task-title').setCustomValidity(''));
 $('task-person').addEventListener('input', () => $('task-person').setCustomValidity(''));
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+}
+
 $('task-form').addEventListener('submit', (event) => {
   event.preventDefault();
   if (taskAttachments.pending) return;
   const typedTitle = $('task-title').value.trim();
   const [titleTag] = lineTags(typedTitle);
-  const title = titleTag && !$('task-project').value.trim() ? typedTitle.replace(`#${titleTag}`, '').replace(/\s{2,}/gu, ' ').trim() : typedTitle;
-  const project = $('task-project').value.trim() || (titleTag ? resolveProject(titleTag, knownProjects()) : '');
-  const category = $('task-subject').value.trim();
+  const [subjectToken] = lineSubjectTags(typedTitle);
+  const typedProject = $('task-project').value.trim();
+  const project = typedProject || (titleTag ? resolveProject(titleTag, knownProjects()) : '');
+  const typedSubject = $('task-subject').value.trim();
+  const category = typedSubject || (project && subjectToken ? resolveSubject(subjectToken, projectSubjects(project)).slice(0, 48) : '');
+  let title = typedTitle;
+  if (titleTag && !typedProject) {
+    title = title.replace(new RegExp(`(^|\\s)#${escapeRegExp(titleTag)}(?=\\s|$)`, 'u'), '$1');
+  }
+  if (project && subjectToken && !typedSubject) {
+    title = title.replace(new RegExp(`(^|\\s)##${escapeRegExp(subjectToken)}(?=\\s|$)`, 'u'), '$1');
+  }
+  title = title.replace(/\s{2,}/gu, ' ').trim();
   if (!title) {
     $('task-title').setCustomValidity('Digite o nome da tarefa.');
     $('task-title').reportValidity();
@@ -1122,7 +1297,14 @@ $('task-form').addEventListener('submit', (event) => {
   else delete task.attachments;
   if (task.status !== 'moved') {
     const previousReview = task.reviewOn;
-    setTaskStatus(task, $('task-status').value, activeDate, $('blocked-reason').value.trim());
+    const nextStatus = $('task-status').value;
+    setTaskStatus(
+      task,
+      nextStatus,
+      activeDate,
+      $('blocked-reason').value.trim(),
+      nextStatus === 'done' ? $('task-completion-note').value : undefined,
+    );
     if (!$('waiting-review').disabled) {
       const review = $('waiting-review').value;
       if (review && review !== previousReview) scheduleReview(task, review, activeDate);
@@ -1191,15 +1373,35 @@ $('task-list').addEventListener('click', (event) => {
     $('task-attachments').querySelector('.attachment-name').focus();
     return;
   }
-  editTask(task, action.dataset.action === 'reason' ? 'blocked-reason' : 'task-title');
+  editTask(task, action.dataset.action === 'reason' ? 'blocked-reason'
+    : action.dataset.action === 'completion-note' ? 'task-completion-note' : 'task-title');
 });
 
 
 $('closing-suggestions').addEventListener('change', (event) => {
-  const checkbox = event.target.closest('input[type="checkbox"]');
-  if (!checkbox) return;
-  for (const field of checkbox.closest('[data-closing-item]').querySelectorAll('.closing-date input, select')) field.disabled = !checkbox.checked;
-  renderClosingAction();
+  const item = event.target.closest('[data-closing-item]');
+  if (!item) return;
+  const checkbox = item.querySelector('input[name="suggestion"]');
+  const changeSelect = item.querySelector('select[id^="change-"]');
+  if (event.target === checkbox) {
+    for (const field of item.querySelectorAll('.closing-date input, select, textarea')) field.disabled = !checkbox.checked;
+    if (changeSelect) {
+      const doneFields = item.querySelector('.closing-done-fields');
+      const showDone = changeSelect.value === 'done';
+      if (doneFields) doneFields.hidden = !showDone;
+      const completion = doneFields?.querySelector('textarea');
+      if (completion) completion.disabled = !checkbox.checked || !showDone;
+    }
+    renderClosingAction();
+    return;
+  }
+  if (event.target === changeSelect) {
+    const doneFields = item.querySelector('.closing-done-fields');
+    const showDone = changeSelect.value === 'done';
+    if (doneFields) doneFields.hidden = !showDone;
+    const completion = doneFields?.querySelector('textarea');
+    if (completion) completion.disabled = !checkbox.checked || !showDone;
+  }
 });
 $('closing-form').addEventListener('submit', (event) => {
   event.preventDefault();
@@ -1237,7 +1439,14 @@ $('closing-form').addEventListener('submit', (event) => {
   for (const index of chosen) {
     const { kind, text, question, update } = closingSuggestions[index];
     if (update) {
-      setTaskStatus(currentTask(update), $(`change-${index}`).value, activeDate);
+      const nextStatus = $(`change-${index}`).value;
+      setTaskStatus(
+        currentTask(update),
+        nextStatus,
+        activeDate,
+        '',
+        nextStatus === 'done' ? $(`closing-completion-${index}`)?.value : undefined,
+      );
       continue;
     }
     const title = $(`title-${index}`)?.value.trim();
@@ -1251,9 +1460,9 @@ $('closing-form').addEventListener('submit', (event) => {
       continue;
     }
     day.closing.push({ kind: kind === 'waiting' ? 'task' : kind, text });
-    const task = newTask(title, '');
+    const { project, subject } = notesScope(activeDate, text);
+    const task = newTask(title, (subject ?? '').slice(0, 48));
     task.source = { date: activeDate, text };
-    const project = notesProject(activeDate, text);
     if (project) task.project = project;
     if (kind === 'blocker') {
       setTaskStatus(task, 'blocked', activeDate, text);
@@ -1321,7 +1530,13 @@ $('assistant-content').addEventListener('click', (event) => {
     task.status = 'moved';
     task.movedTo = activeDate;
   } else {
-    setTaskStatus(task, action === 'open' ? 'open' : 'done', activeDate);
+    setTaskStatus(
+      task,
+      action === 'open' ? 'open' : 'done',
+      activeDate,
+      '',
+      action === 'done' ? ($('review-completion-note')?.value ?? '') : undefined,
+    );
   }
   finishReview(received ? 'Resposta recebida. Tarefa em aberto neste dia.' : action === 'carry' ? 'Tarefa trazida para este dia' : action === 'open' ? 'Tarefa desbloqueada' : 'Tarefa marcada como concluída');
 });
@@ -1381,7 +1596,17 @@ function searchDiary() {
   for (const key of Object.keys(days).sort().reverse()) {
     const day = days[key];
     const rows = day.tasks.filter((task) => task.status !== 'moved' && (searching || isPending(task)))
-      .map((task) => ({ id: task.id, text: [statusLabels[task.status], task.title, task.project, task.category, task.person].filter(Boolean).join(' · ') }));
+      .map((task) => ({
+        id: task.id,
+        text: [
+          statusLabels[task.status],
+          task.title,
+          task.project,
+          task.category,
+          task.person,
+          task.status === 'done' && task.completionNote ? task.completionNote.replace(/\s+/gu, ' ').trim() : '',
+        ].filter(Boolean).join(' · '),
+      }));
     if (searching) {
       for (const text of new Set([...day.notes.split(/\n/u), ...(day.closing ?? []).map((item) => item.text)])) rows.push({ text });
     }
@@ -1558,7 +1783,10 @@ document.addEventListener('click', (event) => {
     }
     const focusTarget = $('nav-scrim').hidden ? $('open-calendar') : $('mobile-menu');
     // O filtro de projeto pode esconder a tarefa procurada.
-    if (link.dataset.taskId) dayProject = '';
+    if (link.dataset.taskId) {
+      dayProject = '';
+      daySubject = '';
+    }
     navigate(link.dataset.date);
     const taskEdit = link.dataset.taskId && $('task-list').querySelector(`[data-id="${CSS.escape(link.dataset.taskId)}"] .task-edit`);
     const trailDay = link.classList.contains('trail-day') && $('day-trail').querySelector('[aria-current]');
@@ -1569,7 +1797,7 @@ document.addEventListener('click', (event) => {
 });
 
 export {
-  $, activeDate, activeDay, appendNote, classificationKey, classificationOptions, connectNotes, dateFromKey, dateKey, dateLabel, days, editTask, escapeHTML,
-  findNote, firstDate, hasRecord, icon, isPending, knownProjects, lastDate, navigate, newId, newTask, notesBridge, notesProject, pendingReview, scheduleReview, setNavigation, setTaskStatus,
+  $, activeDate, activeDay, appendNote, classificationKey, classificationOptions, completionPreview, connectNotes, dateFromKey, dateKey, dateLabel, days, editTask, escapeHTML,
+  findNote, firstDate, hasRecord, icon, isPending, knownProjects, lastDate, navigate, newId, newTask, notesBridge, notesProject, notesScope, pendingReview, scheduleReview, setNavigation, setTaskStatus,
   shiftDate, shortDate, showToast, showWorkspace, startDiary, statusLabels, taskClassification, today, updateDiary,
 };

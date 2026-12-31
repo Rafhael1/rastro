@@ -55,3 +55,23 @@ test('um dia só com espaços está vazio', () => {
   assert.ok(isEmptyDay({ notes: ' \n', tasks: [] }));
   assert.ok(!isEmptyDay({ notes: '', tasks: [], closing: [] }));
 });
+
+test('aceita e valida completionNote no backup', () => {
+  const file = backup();
+  file.days['2026-12-11'].tasks[0] = {
+    id: id('e'),
+    title: 'Publicar guia',
+    category: '',
+    status: 'done',
+    completedOn: '2026-12-11',
+    completionNote: 'Publicado no portal\nCom revisão da equipe',
+  };
+  const parsed = parseBackup(JSON.stringify(file));
+  assert.equal(parsed.days['2026-12-11'].tasks[0].completionNote, 'Publicado no portal\nCom revisão da equipe');
+
+  file.days['2026-12-11'].tasks[0].completionNote = null;
+  assert.equal(parseBackup(JSON.stringify(file)).days['2026-12-11'].tasks[0].completionNote, null);
+
+  file.days['2026-12-11'].tasks[0].completionNote = 123;
+  assert.throws(() => parseBackup(JSON.stringify(file)), { message: INVALID_BACKUP });
+});

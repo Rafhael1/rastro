@@ -7,7 +7,7 @@ import { noteFilters } from './blocos.js';
 import { BLOCK_FENCE, taskLine } from './markdown.js';
 
 const longDate = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' });
-const CONVERSATION = /^## \d{1,2}º? de \p{L}+ de \d{4}\s*$/u;
+const CONVERSATION = /^## \d{1,2}º? de \p{L}+ de \d{4}(?:\s*·\s*\[\[\d{4}-\d{2}-\d{2}(?:\|[^\]\n]*)?\]\])?\s*$/u;
 
 /** Início de cada linha fora de trechos de código, com o texto dela. */
 function proseLines(text) {
@@ -29,12 +29,16 @@ function proseLines(text) {
 export function addConversation(text, person, date) {
   const heading = `## ${longDate.format(new Date(date + 'T12:00'))}`;
   const lines = proseLines(text);
-  const today = lines.findIndex(({ line }) => line.trimEnd() === heading);
+  const today = lines.findIndex(({ line }) => {
+    const trimmed = line.trimEnd();
+    return trimmed === heading || (CONVERSATION.test(trimmed) && (trimmed.startsWith(heading) || trimmed.includes(`[[${date}`)));
+  });
   if (today !== -1) {
+    const todayHeading = lines[today].line.trimEnd();
     const next = lines.slice(today + 1).find(({ line }) => /^#{1,2}\s/.test(line))?.start ?? text.length;
     const written = text.slice(0, next).trimEnd();
     // Sem nada escrito na seção, o cursor vai para a linha em branco abaixo do título.
-    return { text, caret: written.endsWith(heading) ? Math.min(written.length + 2, next) : written.length };
+    return { text, caret: written.endsWith(todayHeading) ? Math.min(written.length + 2, next) : written.length };
   }
   const position = lines.find(({ line }) => CONVERSATION.test(line))?.start ?? text.length;
   const before = text.slice(0, position).trimEnd();

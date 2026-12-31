@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { excerptsOf, hashExcerpt, nearest, normalizeExcerpt, relatedExcerpts, similarity, unit } from '../../semantic.js';
+import { excerptsOf, hashExcerpt, nearest, normalizeExcerpt, relatedExcerpts, similarity, taskText, unit } from '../../semantic.js';
 
 const days = {
   '2026-11-03': {
@@ -58,4 +58,31 @@ test('o histórico relacionado usa qualquer data anterior, sem a janela de dias 
     { date: '2026-09-01', text: 'Começamos a ' },
   ]);
   assert.deepEqual(relatedExcerpts([query], candidates, { date: '2026-12-14', limit: 8, threshold: 1.01, length: 400 }), []);
+});
+
+test('taskText usa completionNote em tarefas concluídas e preserva blockerReason em bloqueadas ou sem status', () => {
+  assert.equal(
+    taskText({ title: 'Validar cluster', status: 'done', completionNote: 'Aprovado em produção', blockerReason: 'Falta acesso antigo' }),
+    'Validar cluster · Aprovado em produção',
+  );
+  assert.equal(
+    taskText({ title: 'Validar cluster', status: 'done', blockerReason: 'Falta acesso antigo' }),
+    'Validar cluster',
+  );
+  assert.equal(
+    taskText({ title: 'Validar cluster', status: 'done', completionNote: '   \n\t  ' }),
+    'Validar cluster',
+  );
+  assert.equal(
+    taskText({ title: 'Validar cluster', status: 'blocked', blockerReason: 'Falta acesso', completionNote: 'Ignorada' }),
+    'Validar cluster · Falta acesso',
+  );
+  assert.equal(
+    taskText({ title: 'Validar cluster', status: 'open', blockerReason: 'Antigo', completionNote: 'Ignorada' }),
+    'Validar cluster',
+  );
+  assert.equal(
+    taskText({ title: 'Validar cluster', blockerReason: 'Falta acesso' }),
+    'Validar cluster · Falta acesso',
+  );
 });
